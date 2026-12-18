@@ -7,7 +7,10 @@ const { execFileSync } = require("child_process");
 const ROOT = __dirname, DIST = path.join(ROOT, "dist");
 // версия берётся из server.js (APP_VERSION) — она же тег релиза на GitHub: v1.0.0
 const VERSION = (fs.readFileSync(path.join(ROOT, "server.js"), "utf8").match(/const APP_VERSION = "([\d.]+)"/) || [])[1] || "0.0.0";
-const EXE = path.join(DIST, process.platform === "win32" ? "BluePy.exe" : "bluepy");
+// BLUEPY_OUT — другая папка для exe (если dist/BluePy.exe сейчас запущен и его нельзя перезаписать)
+const OUT = process.env.BLUEPY_OUT ? path.resolve(process.env.BLUEPY_OUT) : DIST;
+fs.mkdirSync(OUT, { recursive: true });
+const EXE = path.join(OUT, process.platform === "win32" ? "BluePy.exe" : "bluepy");
 fs.mkdirSync(DIST, { recursive: true });
 
 // 1. один js-файл: gen.js встраивается вместо require("./gen")
@@ -66,7 +69,7 @@ catch (e) {
 // инструкция — ещё и отдельным файлом рядом с exe
 // (иконка встраивается прямо в файл, чтобы он открывался сам по себе)
 const ico = "data:image/png;base64," + fs.readFileSync(path.join(ROOT, "public", "favicon.png")).toString("base64");
-fs.writeFileSync(path.join(DIST, "Инструкция.html"),
+fs.writeFileSync(path.join(OUT, "Инструкция.html"),
   fs.readFileSync(path.join(ROOT, "public", "help.html"), "utf8").replace(/(href|src)="(?:favicon|icon)\.png"/g, `$1="${ico}"`));
 for (const f of ["sea-main.js", "sea-config.json", "sea-prep.blob"]) fs.rmSync(path.join(DIST, f), { force: true });
 console.log(`\nГотово (версия ${VERSION}): ${EXE} (${(fs.statSync(EXE).size / 1048576).toFixed(0)} МБ)`);
