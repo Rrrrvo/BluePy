@@ -87,6 +87,9 @@ const PIPE_SLOTS = [["board", "Рамка поля"], ["tile", "Плитка п�
   ["corner", "Угол ┏"], ["cornerOn", "Угол ┏ — с потоком"], ["tee", "Тройник ┳"], ["teeOn", "Тройник ┳ — с потоком"],
   ["src", "Вход (источник)"], ["sink", "Выход"], ["sinkOn", "Выход — с потоком"]];
 const PIPE_DEFAULTS = { pipes: {}, wires: {} };
+// экраны «Сохранить» и «Загрузить»
+const SAVES_DEFAULTS = { enabled: false, bg: "", saveTitle: "Сохранить", loadTitle: "Загрузить", back: "Назад", cols: 3, rows: 2, pages: 9,
+  auto: true, quick: true, autoText: "Авто", quickText: "Быстрые", empty: "Пустой слот", showName: true, del: true };
 const winConf = project => {
   const w = uiConf(project, "win", WIN_DEFAULTS);
   return { ...w, titles: { ...(w.titles || {}) }, images: { ...(w.images || {}) } };
@@ -271,7 +274,7 @@ function generate(project) {
       .replace(/text_hover_color "#ffffff"/g, `text_hover_color "${wc(WC.btnHover, "#ffffff")}"`)
       .replace(/"#ffd27a"/g, `"${wc(WC.accent, "#ffd27a")}"`)
       .replace(/"#c8ccd8"/g, `"${wc(WC.btn, "#c8ccd8")}"`)
-      .replace(/"#(8a8fa0|b8bfd0|aaaaaa)"/g, `"${wc(WC.muted, "#9aa0b4")}"`)
+      .replace(/"#(8a8fa0|b8bfd0|aaaaaa|9aa0b4)"/g, `"${wc(WC.muted, "#9aa0b4")}"`)
       .replace(/color "#ffffff"/g, `color "${wc(WC.text, "#ffffff")}"`)
       .replace(/"Закрыть"/g, str(String(WC.close || "").trim() || "Закрыть"));
   };
@@ -857,6 +860,70 @@ function generate(project) {
         emit(ind + 1, bar(pref) + " yalign 0.5");
       }
     }
+    out.push("");
+  }
+  // --- экраны сохранения и загрузки ---
+  const SV = uiConf(project, "saves", SAVES_DEFAULTS);
+  if (SV.enabled) {
+    const cols = Math.max(1, Math.min(6, Math.floor(num(SV.cols, 3)))), rows = Math.max(1, Math.min(5, Math.floor(num(SV.rows, 2))));
+    const pages = Math.max(1, Math.min(30, Math.floor(num(SV.pages, 9))));
+    const t = (v, d) => str(String(v || "").trim() || d);
+    const nav = `text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff" text_selected_color "#ffd27a"`;
+    for (const [scr, title] of [["save", t(SV.saveTitle, "Сохранить")], ["load", t(SV.loadTitle, "Загрузить")]]) {
+      out.push(`screen ${scr}():`);
+      emit(1, "tag menu");
+      emit(1, `use vne_file_slots(${title})`);
+      out.push("");
+    }
+    out.push("screen vne_file_slots(title):");
+    for (const l of [
+      "python:",
+      `    _fw, _fh = int(${W} * ${winW}), int(${H} * ${winH})`,
+      `    _sw = (_fw - ${winPad * 2} - ${(cols - 1) * 16}) // ${cols}`,
+      `    _sh = (_fh - ${Math.round(winPad * 1.6)} - 150 - ${(rows - 1) * 16}) // ${rows}`,
+      `    _th = max(40, _sh - ${SV.showName === false ? 46 : 70})`,
+      "    _pg = FileCurrentPage()",
+      `    _pgname = ${t(SV.autoText, "Авто")} if _pg == "auto" else ${t(SV.quickText, "Быстрые")} if _pg == "quick" else "Страница " + str(_pg)`,
+      SV.bg ? `add Transform(${str(SV.bg)}, xysize=(${W}, ${H}))` : "add gui.game_menu_background",
+      'key "game_menu" action Return()',
+      "frame:",
+      `    align (0.5, 0.5) xysize (_fw, _fh) padding (${winPad}, ${Math.round(winPad * 0.8)})`,
+      `    background ${winBg("saves")}`,
+      "    vbox:",
+      "        spacing 14",
+      "        hbox:",
+      "            xfill True",
+      '            text title size 36 color "#ffd27a"',
+      '            text _pgname size 24 color "#9aa0b4" xalign 0.5 yalign 0.5',
+      `            textbutton ${t(SV.back, "Назад")} action Return() xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"`,
+      `        grid ${cols} ${rows}:`,
+      "            spacing 16",
+      `            for _i in range(${cols * rows}):`,
+      "                $ _slot = _i + 1",
+      "                button:",
+      "                    xysize (_sw, _sh)",
+      '                    background Solid("#ffffff10")',
+      '                    hover_background Solid("#ffffff26")',
+      '                    insensitive_background Solid("#ffffff08")',
+      "                    action FileAction(_slot)",
+      '                    key "save_delete" action FileDelete(_slot)',
+      "                    vbox:",
+      "                        spacing 4 xalign 0.5 yalign 0.5",
+      '                        add Transform(FileScreenshot(_slot, empty=Solid("#00000040")), xysize=(_sw - 16, _th), fit="contain") xalign 0.5',
+      `                        text FileTime(_slot, format="%d.%m.%Y  %H:%M", empty=${t(SV.empty, "Пустой слот")}) size 18 color "#ffffff" xalign 0.5`,
+      ...(SV.showName === false ? [] : ['                        text FileSaveName(_slot) size 15 color "#9aa0b4" xalign 0.5']),
+      ...(SV.del === false ? [] : [
+        "                    if FileLoadable(_slot):",
+        '                        textbutton "✕" action FileDelete(_slot) xalign 1.0 yalign 0.0 text_size 20 text_idle_color "#9aa0b4" text_hover_color "#ff8a8a"']),
+      "        hbox:",
+      "            xalign 0.5 spacing 14",
+      `            textbutton "‹" action FilePagePrevious(max=${pages}) ${nav}`,
+      ...(SV.auto === false ? [] : [`            textbutton ${t(SV.autoText, "Авто")} action FilePage("auto") ${nav}`]),
+      ...(SV.quick === false ? [] : [`            textbutton ${t(SV.quickText, "Быстрые")} action FilePage("quick") ${nav}`]),
+      `            for _p in range(1, ${pages + 1}):`,
+      `                textbutton str(_p) action FilePage(_p) ${nav}`,
+      `            textbutton "›" action FilePageNext(max=${pages}) ${nav}`,
+    ]) emit(1, l);
     out.push("");
   }
   themeLines(winFrom);
@@ -2192,7 +2259,7 @@ function generate(project) {
 
 const API = { generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

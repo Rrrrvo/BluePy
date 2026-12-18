@@ -16,6 +16,7 @@ function winEdit() {
   const w = P.ui.win; w.titles ||= {}; w.images ||= {};
   return w;
 }
+function savesEdit() { P.ui.saves ||= {}; return P.ui.saves; }
 function prefsEdit() {
   P.ui.prefs ||= {};
   const p = P.ui.prefs; p.hidden ||= { voice: true }; p.labels ||= {};
@@ -29,7 +30,7 @@ function windowsSection(redraw) {
   const w = winEdit(), pf = prefsEdit(), D = VNGen.WIN_DEFAULTS;
   const num = (key, label, ph) => h("label", {}, label, inp(w, key, { type: "number", placeholder: String(ph ?? D[key]), after: redraw }));
   const col = (key, label) => h("label", {}, label, colorIn(w, key, D[key], redraw));
-  const kinds = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазины"], ["prefs", "Настройки"]];
+  const kinds = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазины"], ["prefs", "Настройки"], ["saves", "Сохранения"]];
   return h("section", { class: "v-form" },
     h("h2", {}, "Окна игры"),
     h("p", { class: "hint" }, "Общий вид окон, которые делает BluePy: сумка и крафт, задания, блокнот, отношения, магазины и экран «Настройки». Превью справа — выберите окно над ним."),
@@ -51,12 +52,32 @@ function windowsSection(redraw) {
       h("b", { class: "fixed", style: "width:90px" }, t),
       k === "shop" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "заголовок — имя магазина")
         : k === "prefs" ? inp(pf, "title", { placeholder: "Настройки", class: "fixed", style: "width:150px", after: redraw })
+        : k === "saves" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "заголовки — ниже")
         : inp(w.titles, k, { placeholder: WIN_TITLE_DEFS[k], class: "fixed", style: "width:150px", after: redraw }),
       ...imageField(w.images, k, "свой фон (необязательно)", () => "ui window " + k))),
     h("div", { class: "row win-kind" }, h("b", { class: "fixed", style: "width:90px" }, "Крафт"),
       inp(w.titles, "craft", { placeholder: "Создать", class: "fixed", style: "width:150px", after: redraw }),
       h("span", { class: "muted" }, "заголовок раздела в сумке")),
-    prefsSection(redraw));
+    prefsSection(redraw), savesSection(redraw));
+}
+
+function savesSection(redraw) {
+  const sv = savesEdit(), D = VNGen.SAVES_DEFAULTS;
+  const chk = (key, label) => h("label", { class: "chk" }, h("input", { type: "checkbox", checked: sv[key] ?? D[key], onchange: e => { sv[key] = e.target.checked; changed(false); redraw(); } }), h("span", {}, " " + label));
+  const txt = (key, label) => h("label", {}, label, inp(sv, key, { placeholder: D[key], after: redraw }));
+  const n = (key, label) => h("label", {}, label, inp(sv, key, { type: "number", min: "1", placeholder: String(D[key]), after: redraw }));
+  return h("div", {},
+    h("h3", {}, "Экраны «Сохранить» и «Загрузить»"),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!sv.enabled, onchange: e => { sv.enabled = e.target.checked; changed(true); } }),
+      h("span", {}, " Свои экраны сохранения и загрузки (иначе — стандартные из шаблона Ren'Py)")),
+    sv.enabled ? h("div", { class: "v-form", style: "padding:0" },
+      h("div", { class: "grid3" }, txt("saveTitle", "Заголовок сохранения"), txt("loadTitle", "Заголовок загрузки"), txt("back", "Кнопка «назад»")),
+      h("div", { class: "grid3" }, n("cols", "Слотов в ряд"), n("rows", "Рядов"), n("pages", "Страниц")),
+      h("div", { class: "grid3" }, txt("empty", "Пустой слот"), txt("autoText", "Кнопка автосохранений"), txt("quickText", "Кнопка быстрых")),
+      chk("auto", "страница автосохранений"), chk("quick", "страница быстрых сохранений"),
+      chk("showName", "подпись под датой (что сейчас в сюжете)"), chk("del", "кнопка ✕ — удалить сохранение"),
+      h("label", {}, "Фон экрана", h("div", { class: "row" }, ...imageField(sv, "bg", "пусто — фон меню из шаблона", () => "ui saves bg"))),
+      h("p", { class: "hint" }, "В слоте — снимок игры, дата и время. Цвета и рамка — как у остальных окон. Экраны открываются из главного меню, из меню игры и кнопками «Сохранить»/«Загрузить» на экране.")) : null);
 }
 
 function prefsSection(redraw) {
@@ -119,6 +140,19 @@ function windowsPreview() {
   if (kind === "shop") frame.append(
     h("div", { class: "row", style: "justify-content:space-between" }, T("Яблоко", 24, c("text")), T("10", 24, c("accent")), T("Купить", 22, c("btn"))),
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:" + px(14) }, T("Уйти", 24, c("btn"))));
+  if (kind === "saves") {
+    const sv = savesEdit(), D = VNGen.SAVES_DEFAULTS, g = (key) => sv[key] === "" || sv[key] == null ? D[key] : sv[key];
+    const cols = Math.max(1, Math.min(6, Number(g("cols")) || 3)), rows = Math.max(1, Math.min(5, Number(g("rows")) || 2));
+    frame.firstChild.replaceWith(h("div", { class: "row", style: "justify-content:space-between;margin-bottom:" + px(14) },
+      T(String(g("saveTitle")), Number(winVal("titleSize")) || 36, c("title")), T("Страница 1", 24, c("muted")), T(String(g("back")), 24, c("btn"))));
+    frame.append(h("div", { style: `display:grid;grid-template-columns:repeat(${cols},1fr);gap:${px(16)};height:calc(100% - ${px(130)})` },
+      ...Array.from({ length: cols * rows }, (_, i) => h("div", { style: `background:#ffffff10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${px(4)};min-height:0` },
+        h("div", { style: `width:85%;flex:1;margin-top:${px(8)};background:${i < 2 ? "linear-gradient(135deg,#4a5a70,#8a6a7a)" : "#00000040"}` }),
+        T(i < 2 ? "18.12.2026  14:3" + i : String(g("empty")), 18, c("text")), g("showName") && i < 2 ? T("Глава 1", 15, c("muted")) : null))),
+      h("div", { class: "row", style: `justify-content:center;gap:${px(14)};margin-top:${px(12)}` },
+        T("‹", 24, c("btn")), g("auto") ? T(String(g("autoText")), 24, c("btn")) : null, g("quick") ? T(String(g("quickText")), 24, c("btn")) : null,
+        ...Array.from({ length: Math.min(9, Number(g("pages")) || 9) }, (_, i) => T(String(i + 1), 24, i ? c("btn") : c("accent"))), T("›", 24, c("btn"))));
+  }
   if (kind === "prefs") {
     const lab = (x, d) => String(pf.labels[x] || "").trim() || d;
     const on = x => !pf.hidden[x];
@@ -129,14 +163,15 @@ function windowsPreview() {
         h("div", { class: "row", style: "gap:" + px(24) + ";margin-bottom:" + px(10) }, T(lab(x, d), 22, c("text"), `width:${px(GW() * (Number(winVal("width")) || 80) / 100 * 0.3)}`),
           h("div", { style: `width:${px(GW() * (Number(winVal("width")) || 80) / 100 * 0.4)};height:${px(16)};background:#ffffff25` }, h("div", { style: `width:60%;height:100%;background:${c("accent")}` })))));
   }
-  const bgUrl = kind === "prefs" ? imgUrlOf(pf.bg) : "";
+  const bgUrl = kind === "prefs" ? imgUrlOf(pf.bg) : kind === "saves" ? imgUrlOf(savesEdit().bg) : "";
   const stage = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;${bgUrl ? `background:url("${bgUrl}") center/cover` : ""}` },
-    kind === "prefs" ? null : h("div", { class: "winpv-dim", style: `background:#000000${alphaHex(winVal("dim"))}` }), frame);
+    kind === "prefs" || kind === "saves" ? null : h("div", { class: "winpv-dim", style: `background:#000000${alphaHex(winVal("dim"))}` }), frame);
   return h("div", {},
-    h("div", { class: "seg wrap", style: "margin-bottom:8px" }, ...[["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"], ["prefs", "Настройки"]].map(([v, t]) =>
+    h("div", { class: "seg wrap", style: "margin-bottom:8px" }, ...[["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"], ["prefs", "Настройки"], ["saves", "Сохранения"]].map(([v, t]) =>
       h("button", { class: kind === v ? "on" : "", onclick: () => { uiState.winKind = v; renderUI(); } }, t))),
     stage,
-    kind === "prefs" && !pf.enabled ? h("p", { class: "hint" }, "Свой экран настроек выключен — в игре будет стандартный из шаблона.") : null);
+    kind === "prefs" && !pf.enabled ? h("p", { class: "hint" }, "Свой экран настроек выключен — в игре будет стандартный из шаблона.") : null,
+    kind === "saves" && !savesEdit().enabled ? h("p", { class: "hint" }, "Свои экраны сохранения выключены — в игре будут стандартные из шаблона.") : null);
 }
 
 // ---------- спрайты мини-игры «Трубы и провода» ----------
