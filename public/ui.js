@@ -50,7 +50,7 @@ function renderUI() {
     else if (tab === "splash") preview.append(splashStage(), creditsStage());
     else if (tab === "fonts") preview.append(dialoguePreview(), menuPreview());
     else if (tab === "windows") preview.append(windowsPreview());
-    else if (tab === "minigames") preview.append(pipesPreview());
+    else if (tab === "minigames") preview.append(mgPreview());
     else preview.append(menuPreview(), dialoguePreview());
   };
 
@@ -127,7 +127,7 @@ function renderUI() {
   const tabs = h("div", { class: "subtabs" }, ...UI_TABS.map(([k, t]) =>
     h("button", { class: k === tab ? "on" : "", onclick: () => { uiState.tab = k; localStorage.setItem("vne_uitab", k); renderUI(); } }, t)));
   const form = tab === "screen" ? screenSection(redraw) : tab === "say" ? saySection(redraw) : tab === "splash" ? splashSection(redraw) : tab === "fonts" ? fontsSec
-    : tab === "windows" ? windowsSection(redraw) : tab === "minigames" ? pipesSection(redraw) : menuSec;
+    : tab === "windows" ? windowsSection(redraw) : tab === "minigames" ? h("div", {}, mgSection(redraw), pipesSection(redraw)) : menuSec;
   root.append(h("div", { class: "ui-forms" }, tabs, form),
     h("section", { class: "v-form ui-right" }, h("h2", {}, "Превью"), preview,
       h("p", { class: "hint" }, "Превью приблизительное. Точный вид — кнопка «▶ Запустить»: игра откроется с главного меню."),

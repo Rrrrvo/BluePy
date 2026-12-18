@@ -409,3 +409,99 @@ function pipesPreview() {
     h("div", { class: "pipepv-wrap" }, board),
     h("button", { class: "mini", onclick: () => renderUI() }, "🔀 Другое поле"));
 }
+
+// ---------- общий вид мини-игр ----------
+function mgEdit() { P.ui.mg ||= {}; P.ui.mg.images ||= {}; return P.ui.mg; }
+const mgVal = k => { const v = mgEdit()[k]; return v === "" || v == null ? VNGen.MG_DEFAULTS[k] : v; };
+function mgSection(redraw) {
+  const g = mgEdit(), D = VNGen.MG_DEFAULTS;
+  const col = (key, label) => h("label", { class: "row" }, colorIn(g, key, D[key], redraw), h("span", {}, " " + label));
+  const n = (key, label, extra = {}) => h("label", {}, label, inp(g, key, { type: "number", placeholder: String(D[key]), after: redraw, ...extra }));
+  const img = (key, label, ph) => h("label", {}, label, h("div", { class: "row" }, ...imageField(g, key, ph, () => "ui minigame " + key)));
+  return h("section", { class: "v-form" },
+    h("h2", {}, "Мини-игры: общий вид"),
+    h("p", { class: "hint" }, "Оформление всех мини-игр: кодового замка, улик, доски, пазлов, труб. Поиск предметов и обыск идут поверх своей картинки сцены — у них меняются только надписи и кнопки."),
+    h("h3", {}, "Фон и панели"),
+    h("div", { class: "grid3" }, h("label", {}, "Цвет фона", colorIn(g, "back", D.back, redraw)), n("backAlpha", "Непрозрачность фона, %", { min: "0", max: "100" }), n("dim", "Затемнение поверх картинки, %", { min: "0", max: "100" })),
+    img("backImage", "Картинка фона (для всех игр без своего фона)", "пусто — цвет"),
+    h("div", { class: "grid3" }, h("label", {}, "Цвет панели", colorIn(g, "panel", D.panel, redraw)), n("panelAlpha", "Непрозрачность панели, %", { min: "0", max: "100" }), n("panelBorder", "Края рамки панели, px", { min: "0" })),
+    img("panelImage", "Картинка-рамка панели (замок, улики)", "пусто — цвет"),
+    h("h3", {}, "Свой фон у игры"),
+    ...VNGen.MG_KINDS.map(([k, t]) => h("div", { class: "row win-kind" }, h("span", { class: "fixed", style: "width:150px" }, t),
+      ...imageField(g.images, k, "общий фон", () => "ui minigame bg " + k))),
+    h("h3", {}, "Надписи"),
+    h("div", { class: "grid3" }, col("title", "заголовок"), col("text", "текст"), col("muted", "подсказки")),
+    h("div", { class: "grid3" }, col("accent", "выделенное"), col("ok", "успех"), col("bad", "ошибка, таймер")),
+    n("titleSize", "Размер заголовка", { min: "10" }),
+    h("h3", {}, "Кнопки"),
+    h("div", { class: "grid3" }, col("btn", "фон кнопки"), col("btnHover", "под мышью"), col("btnText", "текст")),
+    h("div", { class: "grid3" }, col("btnTextHover", "текст под мышью"), n("btnSize", "Размер текста", { min: "10" }), n("btnBorder", "Края картинки, px", { min: "0" })),
+    img("btnImage", "Картинка кнопки", "пусто — цвет"), img("btnHoverImage", "Картинка кнопки под мышью", "пусто — та же"),
+    h("div", { class: "grid3" }, h("label", {}, "Кнопка выхода", inp(g, "quit", { placeholder: D.quit, after: redraw })),
+      h("label", {}, "Где", h("select", { onchange: e => { g.quitPos = e.target.value; changed(false); redraw(); } },
+        ...[["br", "справа внизу"], ["bl", "слева внизу"], ["tr", "справа вверху"], ["tl", "слева вверху"]].map(([v, t]) => h("option", { value: v, selected: (g.quitPos || "br") === v }, t)))),
+      h("label", {}, "Конец обыска", inp(g, "finish", { placeholder: D.finish, after: redraw }))),
+    h("h3", {}, "Замок и доска улик"),
+    h("div", { class: "grid3" }, col("display", "табло замка"), col("boardBg", "доска улик"), col("card", "карточки")),
+    col("thread", "нитки и кнопки на доске"));
+}
+
+function mgPreview() {
+  uiState.mgKind ||= "code";
+  const kind = uiState.mgKind, g = mgEdit(), v = mgVal;
+  const seg = h("div", { class: "seg wrap", style: "margin-bottom:8px" },
+    ...[["code", "Замок"], ["present", "Улика"], ["board", "Доска"], ["puzzle", "Пазл"], ["pipes", "Трубы"]].map(([k, t]) =>
+      h("button", { class: kind === k ? "on" : "", onclick: () => { uiState.mgKind = k; renderUI(); } }, t)));
+  if (kind === "pipes") return h("div", {}, seg, pipesPreview());
+  const SW = 380, k = SW / GW(), SH = Math.round(GH() * k), px = x => Math.max(1, Math.round(x * k)) + "px";
+  const aH = a => Math.round(Math.max(0, Math.min(100, Number(a) || 0)) * 2.55).toString(16).padStart(2, "0");
+  const T = (t, size, color, extra = "") => h("div", { style: `font-size:${px(size)};color:${color};${extra}` }, t);
+  const bgImg = imgUrlOf(g.images[kind] || g.backImage);
+  const stage = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;display:block;` + (kind === "board" ? `background:${v("boardBg")}` : bgImg ? `background:url("${bgImg}") center/cover` : "") });
+  if (kind !== "board") stage.append(h("div", { class: "winpv-dim", style: `background:${v("back")}${aH(bgImg || kind === "code" || kind === "present" ? v("dim") : v("backAlpha"))}` }));
+  const abs = (el, css) => { el.style.cssText += ";position:absolute;" + css; return el; };
+  stage.append(abs(T("Заголовок игры", Number(v("titleSize")) || 40, v("title"), "text-shadow:0 0 3px #000"), "top:3%;left:0;right:0;text-align:center"));
+  const btnCss = (hover) => {
+    const im = imgUrlOf(hover ? (g.btnHoverImage || g.btnImage) : g.btnImage), B = Number(v("btnBorder")) || 0;
+    return (im ? `border-style:solid;border-width:${px(B)};border-image:url("${im}") ${B} fill / ${px(B)} stretch;` : `background:${hover ? v("btnHover") : v("btn")};`) + `color:${hover ? v("btnTextHover") : v("btnText")};font-size:${px(Number(v("btnSize")) || 28)};padding:${px(10)} ${px(22)};display:inline-block`;
+  };
+  const QP = { br: "right:3%;bottom:4%", bl: "left:3%;bottom:4%", tr: "right:3%;top:10%", tl: "left:3%;top:10%" }[g.quitPos || "br"];
+  const panelCss = () => {
+    const im = imgUrlOf(g.panelImage), B = Number(v("panelBorder")) || 0;
+    return im ? `border-style:solid;border-width:${px(B)};border-image:url("${im}") ${B} fill / ${px(B)} stretch;` : `background:${v("panel")}${aH(v("panelAlpha"))};`;
+  };
+  if (kind === "code") {
+    const keys = h("div", { style: `display:grid;grid-template-columns:repeat(3,${px(96)});gap:${px(10)};justify-content:center` },
+      ..."123456789←0K".split("").map((d, i) => h("div", { style: btnCss(i === 4) + `;padding:0;height:${px(72)};display:flex;align-items:center;justify-content:center;font-size:${px(34)}` }, d === "K" ? "OK" : d)));
+    stage.append(abs(h("div", { style: panelCss() + `padding:${px(28)} ${px(36)};display:flex;flex-direction:column;gap:${px(14)};align-items:center` },
+      T("Код на обороте фото", 24, v("muted")),
+      h("div", { style: `background:${v("display")};width:${px(340)};text-align:center;padding:${px(8)}` }, T("4 7 _ _", 48, v("accent"))),
+      T("Попыток: 3", 22, v("muted")), keys), "left:50%;top:55%;transform:translate(-50%,-50%)"));
+  }
+  if (kind === "present") {
+    const card = (t, sel) => h("div", { style: `background:${sel ? v("btnHover") : v("btn")};width:${px(180)};height:${px(200)};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${px(8)}` },
+      h("div", { style: `width:${px(120)};height:${px(120)};background:#ffffff18` }), T(t, 22, v("text")));
+    stage.append(abs(h("div", { style: panelCss() + `padding:${px(24)} ${px(30)};display:flex;flex-direction:column;gap:${px(16)};align-items:center` },
+      h("div", { class: "row", style: `gap:${px(14)}` }, card("Ключ"), card("Письмо", true), card("Фото")),
+      T("Это здесь ни при чём.", 24, v("bad"))), "left:50%;top:50%;transform:translate(-50%,-50%)"));
+  }
+  if (kind === "board") {
+    const cards = [[0.25, 0.4, "Садовник"], [0.6, 0.35, "Нож"], [0.45, 0.72, "Письмо"]];
+    cards.forEach(([x, y, t], i) => stage.append(abs(h("div", { style: `background:${i === 0 ? v("accent") : v("card")};width:${px(GW() * 0.15)};height:${px(GH() * 0.2)};display:flex;align-items:center;justify-content:center;color:#2b2b2b;font-size:${px(20)}` }, t), `left:${x * 100}%;top:${y * 100}%;transform:translate(-50%,-50%)`)));
+    const svgNS = "http://www.w3.org/2000/svg", svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("style", "position:absolute;inset:0;width:100%;height:100%;pointer-events:none");
+    svg.innerHTML = `<line x1="${0.25 * SW}" y1="${(0.4 - 0.084) * SH}" x2="${0.6 * SW}" y2="${(0.35 - 0.084) * SH}" stroke="${v("thread")}" stroke-width="2"/>` +
+      cards.map(([x, y]) => `<rect x="${x * SW - 3}" y="${(y - 0.084) * SH - 3}" width="6" height="6" fill="${v("thread")}"/>`).join("");
+    stage.append(svg);
+    stage.append(abs(T("Связей: 1 / 2", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;right:3%"));
+  }
+  if (kind === "puzzle") {
+    const bw = GH() * 0.72 * 1.5, bh = GH() * 0.72, grid = h("div", { style: `display:grid;grid-template-columns:repeat(3,1fr);gap:${px(4)};background:${v("display")};width:${px(bw)};height:${px(bh)}` },
+      ...Array.from({ length: 9 }, (_, i) => h("div", { style: `background:linear-gradient(${i * 40}deg,#4a5a70,#8a6a7a);${i === 4 ? `outline:${px(6)} solid ${v("accent")};outline-offset:-${px(6)}` : ""}` })));
+    stage.append(abs(grid, "left:50%;top:55%;transform:translate(-50%,-50%)"));
+    stage.append(abs(T("Время: 42", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;left:3%"));
+  }
+  stage.append(abs(h("div", { style: btnCss(false) }, String(g.quit || "").trim() || "Уйти"), QP));
+  return h("div", {}, seg, stage,
+    h("p", { class: "hint" }, "Поиск предметов и обыск идут поверх картинки сцены — у них меняются только надписи и кнопки."));
+}

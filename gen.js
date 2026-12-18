@@ -87,6 +87,14 @@ const PIPE_SLOTS = [["board", "Рамка поля"], ["tile", "Плитка п�
   ["corner", "Угол ┏"], ["cornerOn", "Угол ┏ — с потоком"], ["tee", "Тройник ┳"], ["teeOn", "Тройник ┳ — с потоком"],
   ["src", "Вход (источник)"], ["sink", "Выход"], ["sinkOn", "Выход — с потоком"]];
 const PIPE_DEFAULTS = { pipes: {}, wires: {} };
+// общий вид мини-игр
+const MG_DEFAULTS = { back: "#15161c", backAlpha: 96, backImage: "", dim: 67, images: {},
+  panel: "#1e2026", panelAlpha: 95, panelImage: "", panelBorder: 24,
+  title: "#ffffff", titleSize: 40, text: "#ffffff", muted: "#8a8fa0", accent: "#ffd27a", ok: "#7affb0", bad: "#ff7a7a",
+  btn: "#2a2d38", btnHover: "#3d4256", btnImage: "", btnHoverImage: "", btnBorder: 12, btnText: "#ffffff", btnTextHover: "#ffd27a", btnSize: 28,
+  quit: "Уйти", finish: "Закончить обыск", quitPos: "br",
+  display: "#0b0c10", boardBg: "#6b4c33", card: "#f3ead2", thread: "#d33a2c" };
+const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"]];
 // экраны «Сохранить» и «Загрузить»
 const SAVES_DEFAULTS = { enabled: false, bg: "", saveTitle: "Сохранить", loadTitle: "Загрузить", back: "Назад", cols: 3, rows: 2, pages: 9,
   auto: true, quick: true, autoText: "Авто", quickText: "Быстрые", empty: "Пустой слот", showName: true, del: true };
@@ -933,11 +941,16 @@ function generate(project) {
   if (scenes.some(s => (s.lines || []).some(l => l.type === "game"))) {
     out.push("default vne_won = False");
     out.push("");
+    const MG = uiConf(project, "mg", MG_DEFAULTS), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
+    const mgFrom = out.length;
+    const bB = Math.max(0, Math.floor(num(MG.btnBorder, 12)));
+    const bImg = (img, col) => img ? `Frame(${str(img)}, ${bB}, ${bB})` : `Solid("${col}")`;
     out.push("style vne_mg_btn is button:");
-    emit(1, 'background Solid("#2a2d38")'); emit(1, 'hover_background Solid("#3d4256")'); emit(1, 'insensitive_background Solid("#1d1f26")');
+    emit(1, `background ${bImg(MG.btnImage, mc("btn"))}`); emit(1, `hover_background ${bImg(MG.btnHoverImage || MG.btnImage, mc("btnHover"))}`);
+    emit(1, `insensitive_background ${MG.btnImage ? `Transform(Frame(${str(MG.btnImage)}, ${bB}, ${bB}), alpha=0.5)` : 'Solid("#1d1f26")'}`);
     emit(1, "padding (22, 10)");
     out.push("style vne_mg_btn_text is button_text:");
-    emit(1, 'color "#ffffff"'); emit(1, 'hover_color "#ffd27a"'); emit(1, 'insensitive_color "#666a78"'); emit(1, "size 28"); emit(1, "xalign 0.5"); emit(1, "yalign 0.5");
+    emit(1, `idle_color "${mc("btnText")}"`); emit(1, `hover_color "${mc("btnTextHover")}"`); emit(1, 'insensitive_color "#666a78"'); emit(1, `size ${Math.max(10, Math.floor(num(MG.btnSize, 28)))}`); emit(1, "xalign 0.5"); emit(1, "yalign 0.5");
     out.push("style vne_mg_key is vne_mg_btn:");
     emit(1, "xysize (96, 72)");
     out.push("style vne_mg_key_text is vne_mg_btn_text:");
@@ -1484,6 +1497,34 @@ function generate(project) {
       "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
     ]) emit(1, l);
     out.push("");
+    // оформление из «Интерфейс → Мини-игры»: подменяем цвета и фоны в экранах выше
+    const pbB = Math.max(0, Math.floor(num(MG.panelBorder, 24)));
+    const panelBg = MG.panelImage ? `Frame(${str(MG.panelImage)}, ${pbB}, ${pbB})` : `Solid("${hexA(mc("panel"), MG.panelAlpha === "" ? 95 : MG.panelAlpha)}")`;
+    const backOf = kind => {
+      const img = String((MG.images || {})[kind] || MG.backImage || "").trim();
+      return img ? `Transform(${str(img)}, xysize=(${W}, ${H}))` : `Solid("${hexA(mc("back"), MG.backAlpha === "" ? 96 : MG.backAlpha)}")`;
+    };
+    const QP = { br: "xalign 0.97 yalign 0.96", bl: "xalign 0.03 yalign 0.96", tr: "xalign 0.97 yalign 0.1", tl: "xalign 0.03 yalign 0.1" }[MG.quitPos] || "xalign 0.97 yalign 0.96";
+    let kind = "";
+    for (let i = mgFrom; i < out.length; i++) {
+      let l = out[i];
+      const m = /^screen vne_mg_(\w+)/.exec(l); if (m) kind = m[1];
+      if (/^style vne_mg_/.test(l) || /^\s+(idle_|hover_)?color "/.test(l) && i < mgFrom + 14) continue;
+      if (kind === "top") l = l.replace(/size 40 color "#ffffff"/, `size ${Math.max(10, Math.floor(num(MG.titleSize, 40)))} color "@T@"`);
+      if (["torn", "pipes", "puzzle"].includes(kind)) l = l.replace('add Solid("#15161cf4")', `add ${backOf(kind)}`);
+      if (kind === "code") l = l.replace('add Solid("#000000aa")', (MG.images || {}).code || MG.backImage ? `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${backOf("code")})\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")`);
+      if (kind === "present") l = l.replace('add Solid("#000000c0")', (MG.images || {}).present || MG.backImage ? `add ${backOf("present")}\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), 75)}")`);
+      if (kind === "code") l = l.replace(/"#0b0c10"/, `"${mc("display")}"`);
+      if (kind === "board") l = l.replace('"#6b4c33"', `"${mc("boardBg")}"`).replace(/"#f3ead2"|"#fff8e4"/g, `"${mc("card")}"`).replace(/"#d33a2c"|"#b52a1f"/g, `"${mc("thread")}"`);
+      l = l.replace('background Solid("#1e2026f2")', `background ${panelBg}`)
+        .replace(/Solid\("#2a2d38"\)/g, `Solid("${mc("btn")}")`).replace(/Solid\("#3d4256"\)/g, `Solid("${mc("btnHover")}")`)
+        .replace(/#ffd27a/g, mc("accent")).replace(/#7affb0/g, mc("ok")).replace(/#ff7a7a/g, mc("bad"))
+        .replace(/"#(8a8fa0|c8ccd8)"/g, `"${mc("muted")}"`)
+        .replace(/color "#ffffff"/g, `color "${mc("text")}"`).replace("@T@", mc("title"));
+      if (/textbutton "Уйти"/.test(l)) l = l.replace('"Уйти"', str(String(MG.quit || "").trim() || "Уйти")).replace(/xalign 0\.97 yalign (\(.*?\)|0\.96)/, QP);
+      l = l.replace('"Закончить обыск"', str(String(MG.finish || "").trim() || "Закончить обыск"));
+      out[i] = l;
+    }
   }
 
   // --- панели на экране (HUD) ---
@@ -2259,7 +2300,7 @@ function generate(project) {
 
 const API = { generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 
