@@ -73,6 +73,24 @@ function creditLines(text) {
 }
 const uiConf = (project, key, defs) => Object.assign({}, defs, (project.ui && project.ui[key]) || {});
 const hexA = (c, a, d = "#000000") => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : d) + Math.round(Math.max(0, Math.min(100, Number(a) || 0)) * 2.55).toString(16).padStart(2, "0");
+// ---- окна игры: сумка, задания, блокнот, отношения, магазины ----
+const WIN_DEFAULTS = { bg: "#1d2030", alpha: 96, image: "", border: 24, dim: 63, width: 80, height: 80, pad: 30,
+  title: "#ffd27a", titleSize: 36, text: "#ffffff", muted: "#9aa0b4", btn: "#c8ccd8", btnHover: "#ffffff", accent: "#ffd27a",
+  close: "Закрыть", titles: {}, images: {} };
+const WIN_KINDS = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"]];
+// экран «Настройки» игры: свои пункты вместо стандартного из шаблона
+const PREFS_ITEMS = [["display", "Режим экрана"], ["skip", "Пропуск"], ["text", "Скорость текста"], ["auto", "Скорость авточтения"],
+  ["music", "Громкость музыки"], ["sound", "Громкость звуков"], ["voice", "Громкость голоса"], ["mute", "Выключить звук"]];
+const PREFS_DEFAULTS = { enabled: false, bg: "", title: "Настройки", back: "Назад", hidden: { voice: true }, labels: {} };
+// спрайты мини-игры «Трубы и провода»: основа куска — прямая ┃ (верх-низ), угол ┏ (право-низ), тройник ┳ (лево-право-низ)
+const PIPE_SLOTS = [["board", "Рамка поля"], ["tile", "Плитка под куском"], ["straight", "Прямая ┃"], ["straightOn", "Прямая ┃ — с потоком"],
+  ["corner", "Угол ┏"], ["cornerOn", "Угол ┏ — с потоком"], ["tee", "Тройник ┳"], ["teeOn", "Тройник ┳ — с потоком"],
+  ["src", "Вход (источник)"], ["sink", "Выход"], ["sinkOn", "Выход — с потоком"]];
+const PIPE_DEFAULTS = { pipes: {}, wires: {} };
+const winConf = project => {
+  const w = uiConf(project, "win", WIN_DEFAULTS);
+  return { ...w, titles: { ...(w.titles || {}) }, images: { ...(w.images || {}) } };
+};
 // ---- панели на экране игры (несколько HUD-окон) ----
 const PANEL_DEFAULTS = { name: "Панель", show: true, pos: "tr", offX: 12, offY: 12, layout: "v", look: "color", bg: "#000000", alpha: 63,
   image: "", padX: 16, padY: 10, spacing: 6, cond: "", items: [] };
@@ -237,6 +255,26 @@ function generate(project) {
   const statVar = {};
   for (const s of stats) statVar[s.id] = ident(s.var || s.id, "stat");
   const relStats = stats.filter(s => s.owner && chars.some(c => c.id === s.owner));
+  // оформление окон игры
+  const WC = winConf(project);
+  const wc = (c, d) => /^#[0-9a-f]{6}$/i.test(c || "") ? c : d;
+  const winBg = k => { const img = WC.images[k] || WC.image; const b = Math.max(0, Math.floor(num(WC.border, 24)));
+    return img ? `Frame(${str(img)}, ${b}, ${b})` : `Solid(${str(hexA(wc(WC.bg, "#1d2030"), WC.alpha === "" ? 96 : WC.alpha))})`; };
+  const winDim = () => `Solid(${str(hexA("#000000", WC.dim === "" ? 63 : WC.dim))})`;
+  const winTitle = (k, d) => String(WC.titles[k] || "").trim() || d;
+  const winW = Math.max(30, Math.min(100, num(WC.width, 80))) / 100, winH = Math.max(30, Math.min(100, num(WC.height, 80))) / 100;
+  const winPad = Math.max(0, num(WC.pad, 30));
+  // заменить стандартные цвета окна на выбранные (строки экрана уже сгенерированы)
+  const themeLines = from => {
+    for (let i = from; i < out.length; i++) out[i] = out[i]
+      .replace(/size 3[46] color "#(ffd27a|ffffff)"/g, `size ${num(WC.titleSize, 36)} color "${wc(WC.title, "#ffd27a")}"`)
+      .replace(/text_hover_color "#ffffff"/g, `text_hover_color "${wc(WC.btnHover, "#ffffff")}"`)
+      .replace(/"#ffd27a"/g, `"${wc(WC.accent, "#ffd27a")}"`)
+      .replace(/"#c8ccd8"/g, `"${wc(WC.btn, "#c8ccd8")}"`)
+      .replace(/"#(8a8fa0|b8bfd0|aaaaaa)"/g, `"${wc(WC.muted, "#9aa0b4")}"`)
+      .replace(/color "#ffffff"/g, `color "${wc(WC.text, "#ffffff")}"`)
+      .replace(/"Закрыть"/g, str(String(WC.close || "").trim() || "Закрыть"));
+  };
   const hasRel = relStats.length > 0;
 
   const target = (id, where) => {
@@ -538,28 +576,32 @@ function generate(project) {
   out.push("");
 
   // --- кнопки «Сумка» и «Задания», экраны сумки и журнала ---
-  const panel = (name, title, body) => {
+  const winFrom = out.length;
+  const panel = (name, title, body, kind) => {
     out.push(`screen ${name}():`);
     emit(1, "modal True");
     emit(1, "zorder 150");
-    emit(1, 'add Solid("#000000a0")');
+    emit(1, `key "game_menu" action Hide(${py(name)})`);
+    emit(1, `add ${winDim()}`);
     emit(1, "frame:");
     emit(2, "align (0.5, 0.5)");
-    emit(2, "xsize 820");
-    emit(2, "padding (30, 24)");
-    emit(2, 'background Solid("#1d2030f2")');
+    emit(2, `xysize (int(${W} * ${winW}), int(${H} * ${winH}))`);
+    emit(2, `padding (${winPad}, ${Math.round(winPad * 0.8)})`);
+    emit(2, `background ${winBg(kind)}`);
     emit(2, "vbox:");
     emit(3, "spacing 12");
-    emit(3, `text ${str(title)} size 34 color "#ffffff"`);
+    emit(3, "hbox:");
+    emit(4, "xfill True");
+    emit(4, `text ${str(winTitle(kind, title))} size 34 color "#ffffff"`);
+    emit(4, `textbutton "Закрыть" action Hide(${py(name)}) xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"`);
     body(3);
-    emit(3, `textbutton "Закрыть" action Hide(${py(name)}) xalign 1.0`);
     out.push("");
   };
   if (mods.items && items.length) panel("vne_inventory", "Сумка", ind => {
     emit(ind, "if not vne_inv:");
     emit(ind + 1, 'text "Пусто." color "#aaaaaa"');
     emit(ind, "viewport:");
-    emit(ind + 1, 'ymaximum 460 mousewheel True draggable True');
+    emit(ind + 1, `ymaximum (int(${H} * ${winH}) - ${Math.round(winPad * 1.6) + 70}) mousewheel True draggable True`);
     emit(ind + 1, "vbox:");
     emit(ind + 2, "spacing 10");
     emit(ind + 2, "for _i, _n in sorted(vne_inv.items()):");
@@ -576,7 +618,7 @@ function generate(project) {
     emit(ind + 2, "$ _known = [r for r in VNE_RECIPES if vne_craft_known(r)]");
     emit(ind + 2, "if _known:");
     emit(ind + 3, "null height 6");
-    emit(ind + 3, 'text "Создать" size 26 color "#ffd27a"');
+    emit(ind + 3, `text ${str(winTitle("craft", "Создать"))} size 26 color "#ffd27a"`);
     emit(ind + 3, "for _r in _known:");
     emit(ind + 4, "hbox:");
     emit(ind + 5, "spacing 14");
@@ -586,11 +628,11 @@ function generate(project) {
     emit(ind + 6, "xsize 420 yalign 0.5");
     emit(ind + 6, 'text (VNE_ITEMS[_r[0]][0] + ("" if _r[1] == 1 else "  ×%d" % _r[1])) size 22 color "#ffffff"');
     emit(ind + 6, 'text ", ".join(("{color=#7affb0}" if vne_count(_i) >= _n else "{color=#ff8a8a}") + VNE_ITEMS[_i][0] + ("" if _n == 1 else " ×%d" % _n) + " (%d)" % vne_count(_i) + "{/color}" for _i, _n in _r[2]) size 17');
-    emit(ind + 5, 'textbutton "Создать" action Function(vne_craft, _r) sensitive vne_can_craft(_r) yalign 0.5');
-  });
+    emit(ind + 5, 'textbutton "Создать" action Function(vne_craft, _r) sensitive vne_can_craft(_r) yalign 0.5 text_idle_color "#c8ccd8" text_hover_color "#ffffff" text_insensitive_color "#ffffff40"');
+  }, "bag");
   if (mods.quests && quests.length) panel("vne_journal", "Задания", ind => {
     emit(ind, "viewport:");
-    emit(ind + 1, 'ymaximum 460 mousewheel True draggable True');
+    emit(ind + 1, `ymaximum (int(${H} * ${winH}) - ${Math.round(winPad * 1.6) + 70}) mousewheel True draggable True`);
     emit(ind + 1, "vbox:");
     emit(ind + 2, "spacing 10");
     emit(ind + 2, 'if not [q for q in vne_quests if vne_quests[q] != "none"]:');
@@ -599,10 +641,10 @@ function generate(project) {
     emit(ind + 3, "for _q in VNE_QUESTS:");
     emit(ind + 4, "if vne_quests.get(_q) == _st:");
     emit(ind + 5, "vbox:");
-    emit(ind + 6, 'text (_mark + " " + VNE_QUESTS[_q][0]) size 24 color _col');
+    emit(ind + 6, 'text (_mark + " " + VNE_QUESTS[_q][0]) size 24 color (_col if _st != "active" else "#ffffff")');
     emit(ind + 6, 'if VNE_QUESTS[_q][1] and _st == "active":');
     emit(ind + 7, 'text VNE_QUESTS[_q][1] size 17 color "#b8bfd0"');
-  });
+  }, "journal");
 
   // --- отношения с персонажами ---
   if (hasRel) {
@@ -611,19 +653,19 @@ function generate(project) {
       "modal True", "zorder 150",
       "python:",
       "    _list = [c for c in VNE_REL_CHARS if any(vne_rel_shown(v) for v in c[3])]",
-      `    _fw, _fh = int(${W} * 0.8), int(${H} * 0.8)`,
+      `    _fw, _fh = int(${W} * ${winW}), int(${H} * ${winH})`,
       "    _pw = int(_fh * 0.2)",
       "    _bw = int(_fw * 0.3)",
       'key "game_menu" action Hide("vne_relations")',
-      'add Solid("#000000a0")',
+      `add ${winDim()}`,
       "frame:",
-      "    align (0.5, 0.5) xysize (_fw, _fh) padding (34, 26)",
-      '    background Solid("#1d2030")',
+      `    align (0.5, 0.5) xysize (_fw, _fh) padding (${winPad}, ${Math.round(winPad * 0.8)})`,
+      `    background ${winBg("relations")}`,
       "    vbox:",
       "        spacing 16",
       "        hbox:",
       "            xfill True",
-      '            text "Отношения" size 36 color "#ffd27a"',
+      `            text ${str(winTitle("relations", "Отношения"))} size 36 color "#ffd27a"`,
       '            textbutton "Закрыть" action Hide("vne_relations") xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"',
       "        if not _list:",
       '            text "Пока ни с кем не знакомы." size 24 color "#8a8fa0"',
@@ -666,19 +708,19 @@ function generate(project) {
       "    _cur = cat if cat in [c[0] for c in _cats] else (_cats[0][0] if _cats else None)",
       "    _list = [k for k in reversed(_have) if VNE_NOTES[k][3] == _cur]",
       "    _sel = sel if sel in _list else (_list[0] if _list else None)",
-      `    _fw, _fh = int(${W} * 0.8), int(${H} * 0.8)`,
+      `    _fw, _fh = int(${W} * ${winW}), int(${H} * ${winH})`,
       "    _lw = int(_fw * 0.3)",
       "    _rw, _bh = _fw - _lw - 110, _fh - 190",
       'key "game_menu" action Hide("vne_notebook")',
-      'add Solid("#000000a0")',
+      `add ${winDim()}`,
       "frame:",
-      "    align (0.5, 0.5) xysize (_fw, _fh) padding (34, 26)",
-      '    background Solid("#1d2030")',
+      `    align (0.5, 0.5) xysize (_fw, _fh) padding (${winPad}, ${Math.round(winPad * 0.8)})`,
+      `    background ${winBg("notebook")}`,
       "    vbox:",
       "        spacing 16",
       "        hbox:",
       "            xfill True",
-      '            text "Блокнот" size 36 color "#ffd27a"',
+      `            text ${str(winTitle("notebook", "Блокнот"))} size 36 color "#ffd27a"`,
       '            textbutton "Закрыть" action Hide("vne_notebook") xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"',
       "        if not _have:",
       '            text "Пока ничего не записано." size 24 color "#8a8fa0"',
@@ -719,10 +761,10 @@ function generate(project) {
     emit(1, "modal True");
     emit(1, "zorder 150");
     if (sh.bg) emit(1, `add Transform(${str(sh.bg)}, xysize=(${W}, ${H}))`);
-    emit(1, 'add Solid("#00000080")');
+    emit(1, `add ${winDim()}`);
     emit(1, "frame:");
-    emit(2, "align (0.5, 0.5) xsize 900 padding (30, 24)");
-    emit(2, 'background Solid("#1d2030f2")');
+    emit(2, `align (0.5, 0.5) xsize int(${W} * ${winW}) padding (${winPad}, ${Math.round(winPad * 0.8)})`);
+    emit(2, `background ${winBg("shop")}`);
     emit(2, "vbox:");
     emit(3, "spacing 12");
     emit(3, "hbox:");
@@ -733,7 +775,7 @@ function generate(project) {
       emit(4, `text ${str((cs.name || cur) + ": [" + cur + "]")} size 24 color "#ffd27a" xalign 1.0 yalign 0.5`);
     }
     emit(3, "viewport:");
-    emit(4, 'ymaximum 470 mousewheel True draggable True');
+    emit(4, `ymaximum (int(${H} * ${winH}) - ${Math.round(winPad * 1.6) + 120}) mousewheel True draggable True`);
     emit(4, "vbox:");
     emit(5, "spacing 10");
     const rows = (sh.items || []).filter(r => items.some(it => it.id === r.item));
@@ -745,15 +787,79 @@ function generate(project) {
       emit(6, "spacing 16 xfill True");
       if (it.icon) emit(6, `add Transform(${str(it.icon)}, xysize=(64, 64), fit="contain")`);
       emit(6, "vbox:");
-      emit(7, "xsize 520");
+      emit(7, `xsize int(${W} * ${winW} * 0.55)`);
       emit(7, `text ${label(it.name || itemKey(it))} size 24 color "#ffffff"`);
       if (it.desc) emit(7, `text ${label(it.desc)} size 17 color "#b8bfd0"`);
       emit(6, `text "${price}" size 24 color "#ffd27a" yalign 0.5 min_width 80 text_align 1.0`);
-      if (cur) emit(6, `textbutton "Купить" action Function(vne_buy, ${py(itemKey(it))}, ${price}, ${py(cur)}) sensitive ${cur} >= ${price} yalign 0.5`);
+      if (cur) emit(6, `textbutton "Купить" action Function(vne_buy, ${py(itemKey(it))}, ${price}, ${py(cur)}) sensitive ${cur} >= ${price} yalign 0.5 text_idle_color "#c8ccd8" text_hover_color "#ffffff" text_insensitive_color "#ffffff40"`);
     }
-    emit(3, 'textbutton "Уйти" action Return() xalign 1.0');
+    emit(3, 'textbutton "Уйти" action Return() xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"');
     out.push("");
   }
+  // --- экран настроек ---
+  const PF = uiConf(project, "prefs", PREFS_DEFAULTS);
+  if (PF.enabled) {
+    const on = k => !(PF.hidden || {})[k];
+    const lab = (k, d) => str(String((PF.labels || {})[k] || "").trim() || d);
+    const tb = (t, act) => `textbutton ${str(t)} action ${act} text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff" text_selected_color "#ffd27a"`;
+    const bar = v => `bar value Preference(${py(v)}) xsize int(${W} * ${winW} * 0.4) ysize 16 left_bar Solid("#ffd27a") right_bar Solid("#ffffff25") thumb None`;
+    out.push("screen preferences():");
+    emit(1, "tag menu");
+    emit(1, PF.bg ? `add Transform(${str(PF.bg)}, xysize=(${W}, ${H}))` : "add gui.game_menu_background");
+    emit(1, 'key "game_menu" action Return()');
+    emit(1, "frame:");
+    emit(2, `align (0.5, 0.5) xsize int(${W} * ${winW}) padding (${winPad}, ${Math.round(winPad * 0.8)})`);
+    emit(2, `background ${winBg("prefs")}`);
+    emit(2, "vbox:");
+    emit(3, "spacing 22");
+    emit(3, "hbox:");
+    emit(4, "xfill True");
+    emit(4, `text ${str(String(PF.title || "").trim() || "Настройки")} size 36 color "#ffd27a"`);
+    emit(4, `textbutton ${str(String(PF.back || "").trim() || "Назад")} action Return() xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"`);
+    // переключатели
+    emit(3, "hbox:");
+    emit(4, "spacing 70");
+    if (on("display")) {
+      emit(4, "if renpy.variant(\"pc\") or renpy.variant(\"web\"):");
+      emit(5, "vbox:");
+      emit(6, "spacing 6");
+      emit(6, `text ${lab("display", "Режим экрана")} size 24 color "#9aa0b4"`);
+      emit(6, tb("Оконный", 'Preference("display", "window")'));
+      emit(6, tb("Полный экран", 'Preference("display", "fullscreen")'));
+    }
+    if (on("skip")) {
+      emit(4, "vbox:");
+      emit(5, "spacing 6");
+      emit(5, `text ${lab("skip", "Пропуск")} size 24 color "#9aa0b4"`);
+      emit(5, tb("Весь текст", 'Preference("skip", "toggle")'));
+      emit(5, tb("После выборов", 'Preference("after choices", "toggle")'));
+      emit(5, tb("Переходы", 'InvertSelected(Preference("transitions", "toggle"))'));
+    }
+    if (on("mute")) {
+      emit(4, "vbox:");
+      emit(5, "spacing 6");
+      emit(5, `text ${lab("mute", "Выключить звук")} size 24 color "#9aa0b4"`);
+      emit(5, tb("Без звука", 'Preference("all mute", "toggle")'));
+    }
+    // ползунки
+    const sliders = [["text", "Скорость текста", "text speed", ""], ["auto", "Скорость авточтения", "auto-forward time", ""],
+      ["music", "Громкость музыки", "music volume", "config.has_music"], ["sound", "Громкость звуков", "sound volume", "config.has_sound"],
+      ["voice", "Громкость голоса", "voice volume", "config.has_voice"]].filter(x => on(x[0]));
+    if (sliders.length) {
+      emit(3, "vbox:");
+      emit(4, "spacing 12");
+      for (const [k, d, pref, cond] of sliders) {
+        let ind = 4;
+        if (cond) { emit(4, `if ${cond}:`); ind = 5; }
+        emit(ind, "hbox:");
+        emit(ind + 1, "spacing 24");
+        emit(ind + 1, `text ${lab(k, d)} size 22 color "#ffffff" min_width int(${W} * ${winW} * 0.3) yalign 0.5`);
+        emit(ind + 1, bar(pref) + " yalign 0.5");
+      }
+    }
+    out.push("");
+  }
+  themeLines(winFrom);
 
 
   // --- мини-игры: экраны подключаются, только если в сюжете есть команда «Мини-игра» ---
@@ -912,6 +1018,21 @@ function generate(project) {
       "    while vne_pp_done(st):",
       "        st['rot'] = [R.randint(0, 3) for _i in range(cols * rows)]",
       "    return st",
+      "VNE_PP_BASE = (('straight', 5), ('corner', 6), ('tee', 14))",
+      "def vne_pp_kind(m):",
+      "    for k, b in VNE_PP_BASE:",
+      "        x = b",
+      "        for r in range(4):",
+      "            if x == m:",
+      "                return k, r",
+      "            x = ((x << 1) | (x >> 3)) & 15",
+      "    return None, 0",
+      "def vne_pp_piece(sk, m, on, s):",
+      "    k, r = vne_pp_kind(m)",
+      "    img = k and (sk.get(k + 'On') if on else None) or (k and sk.get(k))",
+      "    if not img:",
+      "        return None",
+      "    return Transform(img, xysize=(s, s), rotate=r * 90, rotate_pad=False)",
       "def vne_pp_click(st, i):",
       "    st['rot'][i] = (st['rot'][i] + 1) % 4",
       "    renpy.restart_interaction()",
@@ -1167,14 +1288,21 @@ function generate(project) {
       "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
     ]) emit(1, l);
     out.push("");
-    // трубы и провода
+    // трубы и провода: свои спрайты из «Интерфейс → Мини-игры»
+    const PS = uiConf(project, "pipes", PIPE_DEFAULTS);
+    const skin = t => { const o = PS[t] || {}; return `{${PIPE_SLOTS.map(([k]) => k).filter(k => String(o[k] || "").trim()).map(k => `${py(k)}: ${str(o[k])}`).join(", ")}}`; };
+    out.push(`define VNE_PP_SKIN = {"pipes": ${skin("pipes")}, "wires": ${skin("wires")}}`);
+    out.push(`define VNE_PP_BORDER = {"pipes": ${Math.max(0, Math.floor(num((PS.pipes || {}).boardBorder, 40)))}, "wires": ${Math.max(0, Math.floor(num((PS.wires || {}).boardBorder, 40)))}}`);
+    out.push("");
     out.push('screen vne_mg_pipes(cols=5, rows=4, theme="pipes", limit=0, title="", cancel=True):');
     for (const l of [
       "modal True", "zorder 150",
       "default st = vne_pp_new(cols, rows)", "default t = limit",
       "python:",
       `    ts = min(int(${H} * 0.64) // rows, int(${W} * 0.66) // cols)`,
-      "    s = ts - 4",
+      "    sk = VNE_PP_SKIN.get(theme, {})",
+      "    pieces = any(k in sk for k in ('straight', 'corner', 'tee'))",
+      "    s = ts if pieces else ts - 4",
       "    gw, gh = ts * cols, ts * rows",
       `    ox, oy = (${W} - gw) // 2, int(${H} * 0.55) - gh // 2`,
       "    flow = vne_pp_flow(st)",
@@ -1184,33 +1312,54 @@ function generate(project) {
       '    c_on = "#ffd24a" if wires else "#4fb3ff"',
       '    c_off = "#6b6b6b" if wires else "#7d8799"',
       "    a, h2 = (s - pw) // 2, s // 2",
+      "    bm = int(ts * 0.45)",
       'add Solid("#15161cf4")',
-      'add Solid("#0b0c10", xysize=(gw + 8, gh + 8)) pos (ox - 6, oy - 6)',
+      "if 'board' in sk:",
+      "    add Frame(Transform(sk['board'], zoom=bm / float(max(1, VNE_PP_BORDER.get(theme, 40)))), bm, bm) pos (ox - bm, oy - bm) xysize (gw + bm * 2, gh + bm * 2)",
+      "else:",
+      '    add Solid("#0b0c10", xysize=(gw + 8, gh + 8)) pos (ox - 6, oy - 6)',
       "for i in range(cols * rows):",
       "    $ m = vne_pp_mask(st, i)",
       "    $ col = c_on if i in flow else c_off",
+      "    $ pc = vne_pp_piece(sk, m, i in flow, s)",
       "    button:",
       "        pos (ox + (i % cols) * ts, oy + (i // cols) * ts) xysize (s, s)",
-      '        background Solid("#1b1d26")',
-      '        hover_background Solid("#2a2e3c")',
+      "        if 'tile' in sk:",
+      "            background Transform(sk['tile'], xysize=(s, s))",
+      "            hover_background Transform(sk['tile'], xysize=(s, s), matrixcolor=BrightnessMatrix(0.12))",
+      "        elif pieces:",
+      "            background None",
+      '            hover_background Solid("#ffffff18")',
+      "        else:",
+      '            background Solid("#1b1d26")',
+      '            hover_background Solid("#2a2e3c")',
       "        action Function(vne_pp_click, st, i)",
       "        sensitive not done",
       "        fixed:",
       "            xysize (s, s)",
-      "            add Solid(col, xysize=(pw, pw)) pos (a, a)",
-      "            if m & 1:",
-      "                add Solid(col, xysize=(pw, h2 + pw // 2)) pos (a, 0)",
-      "            if m & 2:",
-      "                add Solid(col, xysize=(s - a, pw)) pos (a, a)",
-      "            if m & 4:",
-      "                add Solid(col, xysize=(pw, s - a)) pos (a, a)",
-      "            if m & 8:",
-      "                add Solid(col, xysize=(a + pw, pw)) pos (0, a)",
+      "            if pc:",
+      "                add pc",
+      "            else:",
+      "                add Solid(col, xysize=(pw, pw)) pos (a, a)",
+      "                if m & 1:",
+      "                    add Solid(col, xysize=(pw, h2 + pw // 2)) pos (a, 0)",
+      "                if m & 2:",
+      "                    add Solid(col, xysize=(s - a, pw)) pos (a, a)",
+      "                if m & 4:",
+      "                    add Solid(col, xysize=(pw, s - a)) pos (a, a)",
+      "                if m & 8:",
+      "                    add Solid(col, xysize=(a + pw, pw)) pos (0, a)",
       "# вход слева и выход справа",
-      "add Solid(c_on, xysize=(int(ts * 0.6), pw)) pos (ox - int(ts * 0.6), oy + st['rs'] * ts + a)",
-      "add Solid(c_on, xysize=(pw * 2, pw * 2)) pos (ox - int(ts * 0.6) - pw, oy + st['rs'] * ts + a - pw // 2)",
-      "add Solid(c_on if done else c_off, xysize=(int(ts * 0.6), pw)) pos (ox + gw - 4, oy + st['re'] * ts + a)",
-      "add Solid(c_on if done else c_off, xysize=(pw * 2, pw * 2)) pos (ox + gw - 4 + int(ts * 0.6), oy + st['re'] * ts + a - pw // 2)",
+      "if 'src' in sk:",
+      "    add Transform(sk['src'], xysize=(ts, ts), fit='contain') pos (ox - ts, oy + st['rs'] * ts)",
+      "else:",
+      "    add Solid(c_on, xysize=(int(ts * 0.6), pw)) pos (ox - int(ts * 0.6), oy + st['rs'] * ts + a)",
+      "    add Solid(c_on, xysize=(pw * 2, pw * 2)) pos (ox - int(ts * 0.6) - pw, oy + st['rs'] * ts + a - pw // 2)",
+      "if 'sink' in sk or 'sinkOn' in sk:",
+      "    add Transform((sk.get('sinkOn') or sk.get('sink')) if done else (sk.get('sink') or sk.get('sinkOn')), xysize=(ts, ts), fit='contain') pos (ox + gw, oy + st['re'] * ts)",
+      "else:",
+      "    add Solid(c_on if done else c_off, xysize=(int(ts * 0.6), pw)) pos (ox + gw - 4, oy + st['re'] * ts + a)",
+      "    add Solid(c_on if done else c_off, xysize=(pw * 2, pw * 2)) pos (ox + gw - 4 + int(ts * 0.6), oy + st['re'] * ts + a - pw // 2)",
       'use vne_mg_top(title, t if limit and not done else None)',
       "if limit and not done:",
       '    timer 1.0 repeat True action If(t > 1, SetScreenVariable("t", t - 1), Return(False))',
@@ -2043,7 +2192,7 @@ function generate(project) {
 
 const API = { generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines };
+  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

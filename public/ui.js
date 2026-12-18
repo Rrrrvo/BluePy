@@ -49,6 +49,8 @@ function renderUI() {
     else if (tab === "say") preview.append(sayStage("say"), sayStage("choice"));
     else if (tab === "splash") preview.append(splashStage(), creditsStage());
     else if (tab === "fonts") preview.append(dialoguePreview(), menuPreview());
+    else if (tab === "windows") preview.append(windowsPreview());
+    else if (tab === "minigames") preview.append(pipesPreview());
     else preview.append(menuPreview(), dialoguePreview());
   };
 
@@ -124,7 +126,8 @@ function renderUI() {
 
   const tabs = h("div", { class: "subtabs" }, ...UI_TABS.map(([k, t]) =>
     h("button", { class: k === tab ? "on" : "", onclick: () => { uiState.tab = k; localStorage.setItem("vne_uitab", k); renderUI(); } }, t)));
-  const form = tab === "screen" ? screenSection(redraw) : tab === "say" ? saySection(redraw) : tab === "splash" ? splashSection(redraw) : tab === "fonts" ? fontsSec : menuSec;
+  const form = tab === "screen" ? screenSection(redraw) : tab === "say" ? saySection(redraw) : tab === "splash" ? splashSection(redraw) : tab === "fonts" ? fontsSec
+    : tab === "windows" ? windowsSection(redraw) : tab === "minigames" ? pipesSection(redraw) : menuSec;
   root.append(h("div", { class: "ui-forms" }, tabs, form),
     h("section", { class: "v-form ui-right" }, h("h2", {}, "Превью"), preview,
       h("p", { class: "hint" }, "Превью приблизительное. Точный вид — кнопка «▶ Запустить»: игра откроется с главного меню."),
@@ -133,7 +136,7 @@ function renderUI() {
 }
 
 // ---------- подвкладки ----------
-const UI_TABS = [["menu", "Главное меню"], ["screen", "Экран игры (HUD)"], ["say", "Диалог и выбор"], ["splash", "Заставка и титры"], ["fonts", "Шрифты"]];
+const UI_TABS = [["menu", "Главное меню"], ["screen", "Экран игры (HUD)"], ["say", "Диалог и выбор"], ["windows", "Окна и настройки"], ["minigames", "Мини-игры"], ["splash", "Заставка и титры"], ["fonts", "Шрифты"]];
 const uiState = { tab: { hud: "screen", buttons: "screen" }[localStorage.getItem("vne_uitab")] || localStorage.getItem("vne_uitab") || "menu" };
 
 function menuPreview() {

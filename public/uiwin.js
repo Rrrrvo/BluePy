@@ -1,0 +1,376 @@
+"use strict";
+// ================= интерфейс: окна игры, экран «Настройки», спрайты мини-игр =================
+
+// картинка по имени Ren'Py («bg room») или по пути («images/vne_pipes/x.png») → адрес для превью
+function imgUrlOf(v) {
+  v = String(v || "").trim();
+  if (!v) return "";
+  if (/\.(png|jpe?g|webp)$/i.test(v)) return assetUrl(v);
+  const a = assets.images.find(i => i.name === v.toLowerCase());
+  return a ? assetUrl(a.rel) : "";
+}
+const colorIn = (obj, key, def, after) => h("input", { type: "color", value: obj[key] || def,
+  oninput: e => { obj[key] = e.target.value; changed(false); after?.(); } });
+function winEdit() {
+  P.ui.win ||= {};
+  const w = P.ui.win; w.titles ||= {}; w.images ||= {};
+  return w;
+}
+function prefsEdit() {
+  P.ui.prefs ||= {};
+  const p = P.ui.prefs; p.hidden ||= { voice: true }; p.labels ||= {};
+  return p;
+}
+const winVal = (k) => { const w = winEdit(), v = w[k]; return v === "" || v == null ? VNGen.WIN_DEFAULTS[k] : v; };
+const WIN_TITLE_DEFS = { bag: "Сумка", journal: "Задания", notebook: "Блокнот", relations: "Отношения", craft: "Создать" };
+
+// ---------- окна игры ----------
+function windowsSection(redraw) {
+  const w = winEdit(), pf = prefsEdit(), D = VNGen.WIN_DEFAULTS;
+  const num = (key, label, ph) => h("label", {}, label, inp(w, key, { type: "number", placeholder: String(ph ?? D[key]), after: redraw }));
+  const col = (key, label) => h("label", {}, label, colorIn(w, key, D[key], redraw));
+  const kinds = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазины"], ["prefs", "Настройки"]];
+  return h("section", { class: "v-form" },
+    h("h2", {}, "Окна игры"),
+    h("p", { class: "hint" }, "Общий вид окон, которые делает BluePy: сумка и крафт, задания, блокнот, отношения, магазины и экран «Настройки». Превью справа — выберите окно над ним."),
+    h("h3", {}, "Фон и размер"),
+    h("div", { class: "grid3" }, col("bg", "Цвет фона"), num("alpha", "Непрозрачность, %"), num("dim", "Затемнение игры, %")),
+    h("label", {}, "Картинка фона окна (рамка) — необязательно", h("div", { class: "row" }, ...imageField(w, "image", "пусто — заливка цветом", () => "ui window"))),
+    h("div", { class: "grid3" },
+      num("border", "Края рамки, px", 24),
+      num("width", "Ширина, % экрана"), num("height", "Высота, % экрана")),
+    h("div", { class: "grid3" }, num("pad", "Отступы внутри, px")),
+    h("p", { class: "hint" }, "Картинка растягивается «рамкой»: углы и края шириной «Края рамки» не искажаются, середина растягивается. Подойдёт пергамент, металлическая панель, блокнот."),
+    h("h3", {}, "Цвета и текст"),
+    h("div", { class: "grid3" }, col("title", "Заголовок"), col("text", "Основной текст"), col("muted", "Подписи, описания")),
+    h("div", { class: "grid3" }, col("btn", "Кнопки"), col("btnHover", "Кнопка под мышью"), col("accent", "Выделенное, новое")),
+    h("div", { class: "grid3" }, num("titleSize", "Размер заголовка"),
+      h("label", {}, "Кнопка закрытия", inp(w, "close", { placeholder: D.close, after: redraw }))),
+    h("h3", {}, "Каждое окно"),
+    ...kinds.map(([k, t]) => h("div", { class: "row win-kind" },
+      h("b", { class: "fixed", style: "width:90px" }, t),
+      k === "shop" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "заголовок — имя магазина")
+        : k === "prefs" ? inp(pf, "title", { placeholder: "Настройки", class: "fixed", style: "width:150px", after: redraw })
+        : inp(w.titles, k, { placeholder: WIN_TITLE_DEFS[k], class: "fixed", style: "width:150px", after: redraw }),
+      ...imageField(w.images, k, "свой фон (необязательно)", () => "ui window " + k))),
+    h("div", { class: "row win-kind" }, h("b", { class: "fixed", style: "width:90px" }, "Крафт"),
+      inp(w.titles, "craft", { placeholder: "Создать", class: "fixed", style: "width:150px", after: redraw }),
+      h("span", { class: "muted" }, "заголовок раздела в сумке")),
+    prefsSection(redraw));
+}
+
+function prefsSection(redraw) {
+  const pf = prefsEdit();
+  return h("div", {},
+    h("h3", {}, "Экран «Настройки»"),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!pf.enabled, onchange: e => { pf.enabled = e.target.checked; changed(true); } }),
+      h("span", {}, " Свой экран настроек (иначе — стандартный из шаблона Ren'Py)")),
+    pf.enabled ? h("div", { class: "v-form", style: "padding:0" },
+      h("div", { class: "grid3" },
+        h("label", {}, "Заголовок", inp(pf, "title", { placeholder: "Настройки", after: redraw })),
+        h("label", {}, "Кнопка «назад»", inp(pf, "back", { placeholder: "Назад", after: redraw }))),
+      h("label", {}, "Фон экрана", h("div", { class: "row" }, ...imageField(pf, "bg", "пусто — фон меню из шаблона", () => "ui prefs bg"))),
+      ...VNGen.PREFS_ITEMS.map(([k, t]) => h("div", { class: "row menu-btn" },
+        h("input", { type: "checkbox", class: "fixed", checked: !pf.hidden[k], title: "Показывать",
+          onchange: e => { pf.hidden[k] = !e.target.checked; changed(false); redraw(); } }),
+        inp(pf.labels, k, { placeholder: t, after: redraw }),
+        h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, t))),
+      h("p", { class: "hint" }, "Галочка — показывать пункт, текст можно переименовать. Цвета и рамка — как у остальных окон (выше). Экран открывается из главного меню и из меню игры.")) : null);
+}
+
+// превью окна в пропорциях экрана игры
+function windowsPreview() {
+  const w = winEdit(), pf = prefsEdit();
+  uiState.winKind ||= "bag";
+  const kind = uiState.winKind;
+  const SW = 380, k = SW / GW(), SH = Math.round(GH() * k);
+  const px = v => Math.max(1, Math.round(v * k)) + "px";
+  const c = key => winVal(key);
+  const alphaHex = a => Math.round(Math.max(0, Math.min(100, Number(a) || 0)) * 2.55).toString(16).padStart(2, "0");
+  const img = imgUrlOf(w.images[kind] || w.image);
+  const B = Number(winVal("border")) || 0;
+  const frame = h("div", { class: "winpv-frame", style: [
+    `width:${Number(winVal("width")) || 80}%`, kind === "shop" ? "" : `height:${Number(winVal("height")) || 80}%`,
+    `padding:${px(Number(winVal("pad")) * 0.8)} ${px(Number(winVal("pad")))}`,
+    img ? `border-style:solid;border-width:${px(B)};border-image:url("${img}") ${B} fill / ${px(B)} stretch;padding:0` : `background:${c("bg")}${alphaHex(winVal("alpha"))}`,
+  ].join(";") });
+  const T = (t, size, color, extra = "") => h("div", { style: `font-size:${px(size)};color:${color};${extra}` }, t);
+  const head = (title) => h("div", { class: "row", style: "justify-content:space-between;margin-bottom:" + px(14) },
+    T(title, Number(winVal("titleSize")) || 36, c("title")), T(String(w.close || "").trim() || "Закрыть", 24, c("btn")));
+  const title = WIN_TITLE_DEFS[kind] ? (String(w.titles[kind] || "").trim() || WIN_TITLE_DEFS[kind]) : kind === "shop" ? "Лавка" : (String(pf.title || "").trim() || "Настройки");
+  frame.append(head(title));
+  if (kind === "bag") frame.append(
+    T("Ключ от подвала", 24, c("text")), T("Старый, ржавый", 17, c("muted"), "margin-bottom:" + px(10)),
+    T("Фонарик  ×2", 24, c("text"), "margin-bottom:" + px(14)),
+    T(String(w.titles.craft || "").trim() || "Создать", 26, c("accent")),
+    h("div", { class: "row", style: "justify-content:space-between" }, T("Факел", 22, c("text")), T("Создать", 22, c("btn"))));
+  if (kind === "journal") frame.append(T("• Найти ключ от подвала", 24, c("text")), T("Садовник что-то знает", 17, c("muted"), "margin-bottom:" + px(10)), T("✔ Познакомиться с Юной", 24, "#8fd18f"));
+  if (kind === "notebook") frame.append(
+    h("div", { class: "row", style: "gap:" + px(26) + ";margin-bottom:" + px(14) }, T("Люди", 26, c("accent")), T("Улики •", 26, c("muted")), T("Мысли", 26, c("muted"))),
+    h("div", { class: "row", style: "align-items:flex-start;gap:" + px(40) },
+      h("div", {}, T("Садовник", 22, c("accent")), T("• Повар", 22, c("btn"))),
+      h("div", {}, T("Садовник", 32, c("text")), T("Говорит, что всю ночь спал.", 23, c("text")))));
+  if (kind === "relations") frame.append(h("div", { class: "row", style: "gap:" + px(24) },
+    h("div", { style: `width:${px(110)};height:${px(110)};background:#ffffff14;border-radius:6px` }),
+    h("div", {}, T("Юна", 30, "#ff9fc8"),
+      h("div", { class: "row", style: "gap:" + px(14) }, T("Симпатия", 22, c("btn"), `width:${px(180)}`),
+        h("div", { style: `width:${px(300)};height:${px(14)};background:#ffffff20` }, h("div", { style: `width:40%;height:100%;background:#ff9fc8` })),
+        T("40", 22, c("text")), T("«Подруга»", 22, "#ff9fc8")))));
+  if (kind === "shop") frame.append(
+    h("div", { class: "row", style: "justify-content:space-between" }, T("Яблоко", 24, c("text")), T("10", 24, c("accent")), T("Купить", 22, c("btn"))),
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:" + px(14) }, T("Уйти", 24, c("btn"))));
+  if (kind === "prefs") {
+    const lab = (x, d) => String(pf.labels[x] || "").trim() || d;
+    const on = x => !pf.hidden[x];
+    const col2 = (x, d, opts) => on(x) ? h("div", {}, T(lab(x, d), 24, c("muted")), ...opts.map((o, i) => T(o, 24, i ? c("btn") : c("accent")))) : null;
+    frame.append(h("div", { class: "row", style: "gap:" + px(70) + ";align-items:flex-start;margin-bottom:" + px(18) },
+      col2("display", "Режим экрана", ["Оконный", "Полный экран"]), col2("skip", "Пропуск", ["Весь текст", "После выборов", "Переходы"]), col2("mute", "Выключить звук", ["Без звука"])),
+      ...[["text", "Скорость текста"], ["auto", "Скорость авточтения"], ["music", "Громкость музыки"], ["sound", "Громкость звуков"], ["voice", "Громкость голоса"]].filter(([x]) => on(x)).map(([x, d]) =>
+        h("div", { class: "row", style: "gap:" + px(24) + ";margin-bottom:" + px(10) }, T(lab(x, d), 22, c("text"), `width:${px(GW() * (Number(winVal("width")) || 80) / 100 * 0.3)}`),
+          h("div", { style: `width:${px(GW() * (Number(winVal("width")) || 80) / 100 * 0.4)};height:${px(16)};background:#ffffff25` }, h("div", { style: `width:60%;height:100%;background:${c("accent")}` })))));
+  }
+  const bgUrl = kind === "prefs" ? imgUrlOf(pf.bg) : "";
+  const stage = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;${bgUrl ? `background:url("${bgUrl}") center/cover` : ""}` },
+    kind === "prefs" ? null : h("div", { class: "winpv-dim", style: `background:#000000${alphaHex(winVal("dim"))}` }), frame);
+  return h("div", {},
+    h("div", { class: "seg wrap", style: "margin-bottom:8px" }, ...[["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"], ["prefs", "Настройки"]].map(([v, t]) =>
+      h("button", { class: kind === v ? "on" : "", onclick: () => { uiState.winKind = v; renderUI(); } }, t))),
+    stage,
+    kind === "prefs" && !pf.enabled ? h("p", { class: "hint" }, "Свой экран настроек выключен — в игре будет стандартный из шаблона.") : null);
+}
+
+// ---------- спрайты мини-игры «Трубы и провода» ----------
+const PIPE_BASE = { straight: 5, corner: 6, tee: 14 };
+const pipeRot = x => ((x << 1) | (x >> 3)) & 15;
+function pipeKind(m) {
+  for (const [k, b] of Object.entries(PIPE_BASE)) { let x = b; for (let r = 0; r < 4; r++) { if (x === m) return [k, r]; x = pipeRot(x); } }
+  return [null, 0];
+}
+function pipesEdit(theme) { P.ui.pipes ||= {}; return P.ui.pipes[theme] ||= {}; }
+// схема основы куска: как должна выглядеть картинка (вход/выход сверху-снизу и т.д.)
+function pipeSchema(mask, size = 34) {
+  const s = size, m = s / 2, w = Math.max(3, s / 6);
+  const seg = [];
+  if (mask & 1) seg.push(`M${m} ${m}V0`); if (mask & 2) seg.push(`M${m} ${m}H${s}`);
+  if (mask & 4) seg.push(`M${m} ${m}V${s}`); if (mask & 8) seg.push(`M${m} ${m}H0`);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${s} ${s}`); svg.setAttribute("width", s); svg.setAttribute("height", s); svg.setAttribute("class", "pipe-schema");
+  svg.innerHTML = `<rect width="${s}" height="${s}" fill="#0b0c10" rx="3"/><path d="${seg.join("")}" stroke="#ffd27a" stroke-width="${w}" stroke-linecap="square" fill="none"/>`;
+  return svg;
+}
+const SLOT_MASK = { straight: 5, straightOn: 5, corner: 6, cornerOn: 6, tee: 14, teeOn: 14 };
+
+function pipesSection(redraw) {
+  uiState.pipeTheme ||= "pipes";
+  const theme = uiState.pipeTheme, sk = pipesEdit(theme);
+  const slot = ([k, t]) => {
+    const url = imgUrlOf(sk[k]);
+    return h("div", { class: "pipe-slot" },
+      h("div", { class: "pipe-slot-img" }, url ? h("img", { src: url }) : h("span", { class: "muted" }, "нет")),
+      h("div", { class: "pipe-slot-body" },
+        h("div", { class: "row" }, h("b", {}, t.replace(/ [┃┏┳]/, "")), SLOT_MASK[k] ? pipeSchema(SLOT_MASK[k], 22) : null),
+        h("div", { class: "row" },
+          h("button", { class: "mini fixed", title: "Загрузить готовую картинку куска", onclick: () => pipeUpload(theme, k) }, "📁"),
+          k !== "board" ? null : h("button", { class: "mini fixed", title: "Сделать рамку из картинки целого поля", onclick: () => pipeBoardFromImage(theme) }, "✂ из картинки поля"),
+          sk[k] ? h("button", { class: "mini fixed danger", title: "Убрать", onclick: () => { delete sk[k]; changed(true); } }, "✕") : null),
+        k === "board" && sk.board ? h("label", { class: "row" }, h("span", { class: "fixed muted" }, "края рамки, px"),
+          inp(sk, "boardBorder", { type: "number", class: "stat-val fixed", placeholder: "40", after: redraw })) : null));
+  };
+  return h("section", { class: "v-form" },
+    h("h2", {}, "Мини-игры: трубы и провода"),
+    h("div", { class: "seg" }, ...[["pipes", "💧 трубы (вода)"], ["wires", "⚡ провода (ток)"]].map(([v, t]) =>
+      h("button", { class: theme === v ? "on" : "", onclick: () => { uiState.pipeTheme = v; renderUI(); } }, t))),
+    h("p", { class: "hint" }, "Свои картинки кусков вместо простых линий. Каждый кусок рисуется в одном положении — как на жёлтой схеме рядом с названием, — а игра сама поворачивает его. Куски «с потоком» показываются, когда по ним идёт вода или ток. Пустые места — простые линии."),
+    h("button", { class: "primary", onclick: () => pipeCutter(theme) }, "✂ Нарезать куски из картинок поля…"),
+    h("p", { class: "hint" }, "Есть готовые картинки целого поля (без потока и с потоком)? Загрузите их, укажите сетку и кликните по клеткам — куски вырежутся и повернутся сами."),
+    h("div", { class: "pipe-slots" }, ...VNGen.PIPE_SLOTS.map(slot)));
+}
+
+async function pipeUpload(theme, k) {
+  if (!status.projectOk) return toast("Сначала укажите проект Ren'Py в настройках", true);
+  const [f] = await pickFiles(false, "image/png,image/jpeg,image/webp"); if (!f) return;
+  try {
+    const rel = await uploadFile(f, `images/vne_pipes/${theme}_${k}${extOf(f)}`, true);
+    pipesEdit(theme)[k] = rel;
+    await loadAssets(); changed(true);
+  } catch (e) { toast(e.message, true); }
+}
+const canvasBlob = cv => new Promise(res => cv.toBlob(res, "image/png"));
+async function savePipeCanvas(theme, k, cv) {
+  const rel = await uploadFile(await canvasBlob(cv), `images/vne_pipes/${theme}_${k}.png`, true);
+  pipesEdit(theme)[k] = rel;
+  return rel;
+}
+const fileImage = f => loadImg(URL.createObjectURL(f));
+
+// рамка поля: берём картинку целого поля и заливаем середину цветом фона между клетками
+async function pipeBoardFromImage(theme) {
+  if (!status.projectOk) return toast("Сначала укажите проект Ren'Py в настройках", true);
+  const [f] = await pickFiles(false, "image/png,image/jpeg,image/webp"); if (!f) return;
+  const img = await fileImage(f);
+  const st = { inset: 6.5 };
+  const cv = h("canvas", { class: "pc-canvas" });
+  const W = img.naturalWidth, Hh = img.naturalHeight;
+  const render = () => {
+    const b = Math.round(Math.min(W, Hh) * st.inset / 100);
+    cv.width = W; cv.height = Hh;
+    const g = cv.getContext("2d"); g.drawImage(img, 0, 0);
+    const px = g.getImageData(b + 2, b + 2, 1, 1).data;
+    g.fillStyle = `rgb(${px[0]},${px[1]},${px[2]})`; g.fillRect(b, b, W - 2 * b, Hh - 2 * b);
+    return b;
+  };
+  render();
+  const inset = h("input", { type: "number", step: "0.5", value: st.inset, class: "stat-val", oninput: e => { st.inset = Number(e.target.value) || 0; render(); } });
+  modal(h("h3", {}, "Рамка поля из картинки"),
+    h("p", { class: "hint" }, "Середина картинки зальётся цветом фона, останется только рамка. Подберите ширину рамки так, чтобы клетки пропали, а края остались."),
+    h("div", { class: "row" }, h("span", { class: "fixed" }, "Ширина рамки, % стороны"), inset),
+    h("div", { class: "pc-wrap" }, cv),
+    h("div", { class: "row", style: "justify-content:flex-end" },
+      h("button", { onclick: closeModal }, "Отмена"),
+      h("button", { class: "primary", onclick: async () => {
+        const b = render();
+        const big = Math.max(W, Hh) > 1024 ? 1024 / Math.max(W, Hh) : 1;
+        let out = cv;
+        if (big < 1) { out = document.createElement("canvas"); out.width = Math.round(W * big); out.height = Math.round(Hh * big); out.getContext("2d").drawImage(cv, 0, 0, out.width, out.height); }
+        try {
+          await savePipeCanvas(theme, "board", out);
+          pipesEdit(theme).boardBorder = String(Math.round(b * big));
+          await loadAssets(); changed(true); closeModal(); toast("Рамка поля сохранена");
+        } catch (e) { toast(e.message, true); }
+      } }, "Сохранить рамку")));
+}
+
+// нарезка кусков из картинок целого поля (без потока + с потоком)
+async function pipeCutter(theme) {
+  if (!status.projectOk) return toast("Сначала укажите проект Ren'Py в настройках", true);
+  const st = { empty: null, full: null, cols: 5, rows: 5, inset: 6.5, cell: null, slot: "straight", rot: 0 };
+  const cv = h("canvas", { class: "pc-canvas" });
+  const pv = h("div", { class: "pc-preview" });
+  const info = h("div", { class: "muted", style: "font-size:12px" });
+  const geom = () => {
+    const W = st.empty.naturalWidth, Hh = st.empty.naturalHeight, b = Math.min(W, Hh) * st.inset / 100;
+    return { W, Hh, b, cw: (W - 2 * b) / st.cols, ch: (Hh - 2 * b) / st.rows };
+  };
+  // клетка (может быть и на рамке: столбец −1 или cols — для входа и выхода)
+  const cellRect = (c, r) => { const g = geom(); return { x: g.b + c * g.cw, y: g.b + r * g.ch, w: g.cw, h: g.ch }; };
+  const cut = (img, rect, rot, size = 256) => {
+    const c = document.createElement("canvas"); c.width = c.height = size;
+    const g = c.getContext("2d");
+    g.translate(size / 2, size / 2); g.rotate(rot * Math.PI / 2);
+    g.drawImage(img, rect.x, rect.y, rect.w, rect.h, -size / 2, -size / 2, size, size);
+    return c;
+  };
+  const draw = () => {
+    if (!st.empty) return;
+    const g0 = geom();
+    cv.width = g0.W; cv.height = g0.Hh;
+    const g = cv.getContext("2d"); g.drawImage(st.empty, 0, 0);
+    g.strokeStyle = "#ffd27a"; g.lineWidth = Math.max(2, g0.W / 400);
+    for (let c = 0; c <= st.cols; c++) { g.beginPath(); g.moveTo(g0.b + c * g0.cw, g0.b); g.lineTo(g0.b + c * g0.cw, g0.Hh - g0.b); g.stroke(); }
+    for (let r = 0; r <= st.rows; r++) { g.beginPath(); g.moveTo(g0.b, g0.b + r * g0.ch); g.lineTo(g0.W - g0.b, g0.b + r * g0.ch); g.stroke(); }
+    if (st.cell) {
+      const R = cellRect(...st.cell);
+      g.strokeStyle = "#ff5ad1"; g.lineWidth = Math.max(4, g0.W / 200); g.strokeRect(R.x, R.y, R.w, R.h);
+    }
+    pv.innerHTML = "";
+    if (!st.cell) { pv.append(h("div", { class: "muted" }, "Кликните по клетке с нужным куском.")); return; }
+    const R = cellRect(...st.cell);
+    const a = cut(st.empty, R, st.rot, 120);
+    pv.append(h("div", { class: "pc-pair" },
+      h("div", {}, h("div", { class: "muted" }, "без потока"), a),
+      st.full && hasOn(st.slot) ? h("div", {}, h("div", { class: "muted" }, "с потоком"), cut(st.full, R, st.rot, 120)) : null,
+      SLOT_MASK[st.slot] ? h("div", {}, h("div", { class: "muted" }, "должно быть так"), pipeSchema(SLOT_MASK[st.slot], 120)) : null));
+  };
+  const hasOn = k => ["straight", "corner", "tee", "sink"].includes(k);
+  cv.addEventListener("click", e => {
+    if (!st.empty) return;
+    const b = cv.getBoundingClientRect(), g0 = geom();
+    const x = (e.clientX - b.left) * cv.width / b.width, y = (e.clientY - b.top) * cv.height / b.height;
+    // вход и выход часто стоят на рамке — для них клетку можно сдвигать на полклетки
+    const half = st.slot === "src" || st.slot === "sink";
+    const c = half ? Math.round((x - g0.b) / g0.cw * 2 - 1) / 2 : Math.floor((x - g0.b) / g0.cw), r = Math.floor((y - g0.b) / g0.ch);
+    if (r < 0 || r >= st.rows || c < -1 || c > st.cols) return;
+    st.cell = [c, r];
+    draw();
+  });
+  const pick = which => async () => {
+    const [f] = await pickFiles(false, "image/png,image/jpeg,image/webp"); if (!f) return;
+    st[which] = await fileImage(f);
+    if (which === "full" && st.empty && (st.full.naturalWidth !== st.empty.naturalWidth || st.full.naturalHeight !== st.empty.naturalHeight))
+      toast("Картинки разного размера — куски «с потоком» могут не совпасть", true);
+    info.textContent = `Без потока: ${st.empty ? "✓" : "—"} · С потоком: ${st.full ? "✓" : "—"}`;
+    draw();
+  };
+  const numIn = (key, step = "1") => h("input", { type: "number", step, value: st[key], class: "stat-val", oninput: e => { st[key] = Number(e.target.value) || 0; if (key !== "inset") st[key] = Math.max(1, Math.round(st[key])); draw(); } });
+  const slotSel = h("select", { onchange: e => { st.slot = e.target.value; draw(); } },
+    ...[["straight", "Прямая ┃"], ["corner", "Угол ┏"], ["tee", "Тройник ┳"], ["src", "Вход (источник)"], ["sink", "Выход"], ["tile", "Плитка (пустая клетка)"]].map(([v, t]) => h("option", { value: v }, t)));
+  info.textContent = "Без потока: — · С потоком: —";
+  modal(h("h3", {}, `Нарезать куски — ${theme === "wires" ? "провода" : "трубы"}`),
+    h("p", { class: "hint" }, "1) Загрузите картинку поля без потока (и, если есть, такую же с потоком). 2) Подгоните сетку: число клеток и ширину рамки. 3) Выберите, что вырезать, кликните по клетке и поверните кусок кнопкой ↻, чтобы он совпал со схемой. 4) «Сохранить кусок». Вход и выход можно взять и с рамки: для них рамка выбора сдвигается на полклетки — кликните там, где нарисована батарейка, кран или лампа."),
+    h("div", { class: "row" },
+      h("button", { class: "fixed", onclick: pick("empty") }, "Картинка без потока…"),
+      h("button", { class: "fixed", onclick: pick("full") }, "С потоком…"), info),
+    h("div", { class: "row" },
+      h("span", { class: "fixed" }, "Столбцов"), numIn("cols"), h("span", { class: "fixed" }, "Рядов"), numIn("rows"),
+      h("span", { class: "fixed" }, "Рамка, %"), numIn("inset", "0.5")),
+    h("div", { class: "pc-main" }, h("div", { class: "pc-wrap" }, cv),
+      h("div", { class: "pc-side" },
+        h("label", {}, "Что вырезать", slotSel),
+        h("button", { onclick: () => { st.rot = (st.rot + 1) % 4; draw(); } }, "↻ Повернуть"),
+        pv,
+        h("button", { class: "primary", onclick: async () => {
+          if (!st.empty || !st.cell) return toast("Выберите картинку и клетку", true);
+          const R = cellRect(...st.cell);
+          try {
+            await savePipeCanvas(theme, st.slot, cut(st.empty, R, st.rot));
+            if (st.full && hasOn(st.slot)) await savePipeCanvas(theme, st.slot + "On", cut(st.full, R, st.rot));
+            await loadAssets(); changed(true);
+            toast(`Сохранено: ${slotSel.selectedOptions[0].textContent}${st.full && hasOn(st.slot) ? " (и с потоком)" : ""}`);
+          } catch (e) { toast(e.message, true); }
+        } }, "Сохранить кусок"),
+        h("button", { onclick: closeModal }, "Готово"))));
+  $("#modalBox").classList.add("wide");
+  draw();
+}
+
+// превью поля со спрайтами
+function pipesPreview() {
+  const theme = uiState.pipeTheme || "pipes", sk = pipesEdit(theme);
+  uiState.pipeFlow ??= true;
+  const cols = 5, rows = 4, ts = 64;
+  const S = pipesSample(cols, rows);
+  const wires = theme === "wires", on = wires ? "#ffd24a" : "#4fb3ff", off = wires ? "#6b6b6b" : "#7d8799";
+  const pieces = ["straight", "corner", "tee"].some(k => sk[k]);
+  const bm = Math.round(ts * 0.45);
+  const board = h("div", { class: "pipepv-board", style: `width:${cols * ts + bm * 2}px;height:${rows * ts + bm * 2}px;` + (sk.board ? (() => {
+    const B = Number(sk.boardBorder) || 40, d = Math.round(bm);
+    return `border-style:solid;border-width:${d}px;border-image:url("${imgUrlOf(sk.board)}") ${B} fill / ${d}px stretch;`;
+  })() : `background:#0b0c10;border:${bm}px solid #15161c`) });
+  const grid = h("div", { class: "pipepv-grid", style: `grid-template-columns:repeat(${cols},${ts}px);grid-template-rows:repeat(${rows},${ts}px)` });
+  S.m.forEach((m, i) => {
+    const flow = uiState.pipeFlow && S.on.has(i);
+    const [k, r] = pipeKind(m);
+    const url = k && imgUrlOf((flow && sk[k + "On"]) || sk[k]);
+    const cell = h("div", { class: "pipepv-cell", style: sk.tile ? `background:url("${imgUrlOf(sk.tile)}") center/100% 100%` : pieces ? "" : "background:#1b1d26;margin:2px" });
+    if (url) cell.append(h("img", { src: url, style: `transform:rotate(${r * 90}deg)` }));
+    else {
+      const svgNS = "http://www.w3.org/2000/svg", svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("viewBox", "0 0 64 64"); svg.setAttribute("width", "100%"); svg.setAttribute("height", "100%");
+      const seg = []; if (m & 1) seg.push("M32 32V0"); if (m & 2) seg.push("M32 32H64"); if (m & 4) seg.push("M32 32V64"); if (m & 8) seg.push("M32 32H0");
+      svg.innerHTML = `<path d="${seg.join("")}" stroke="${flow ? on : off}" stroke-width="${wires ? 7 : 18}" stroke-linecap="square" fill="none"/>`;
+      cell.append(svg);
+    }
+    grid.append(cell);
+  });
+  board.append(grid);
+  const side = (k, row, left) => {
+    const url = imgUrlOf(k === "sink" ? ((uiState.pipeFlow && sk.sinkOn) || sk.sink || sk.sinkOn) : sk.src);
+    return h("div", { class: "pipepv-end", style: `top:${row * ts}px;left:${left ? -ts : cols * ts}px` },
+      url ? h("img", { src: url }) : h("div", { style: `margin:28px 6px;height:8px;background:${k === "sink" && !uiState.pipeFlow ? off : on}` }));
+  };
+  board.append(side("src", S.rs, true), side("sink", S.re, false));
+  return h("div", {},
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: uiState.pipeFlow, onchange: e => { uiState.pipeFlow = e.target.checked; renderUI(); } }), h("span", {}, " показать поток (собранный путь)")),
+    h("div", { class: "pipepv-wrap" }, board),
+    h("button", { class: "mini", onclick: () => renderUI() }, "🔀 Другое поле"));
+}

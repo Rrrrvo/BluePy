@@ -675,3 +675,32 @@ details.newproj label.chk { margin-top: 10px; }
 .ie-side { overflow-x: hidden; scrollbar-color: #3a3d48 transparent; scrollbar-width: thin; }
 .ie-side input[type=range] { min-width: 0; }
 .ie-cl { width: 84px; }
+
+/* окна игры: превью */
+.winpv-stage { position: relative; background: linear-gradient(135deg, #3a4a5e, #6b5a74); border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.winpv-dim { position: absolute; inset: 0; }
+.winpv-frame { position: relative; box-sizing: border-box; overflow: hidden; line-height: 1.25; }
+.win-kind input:not(.fixed) { flex: 1; min-width: 0; }
+/* трубы: спрайты */
+.pipe-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.pipe-slot { display: flex; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; align-items: flex-start; }
+.pipe-slot-img { width: 64px; height: 64px; flex: none; background: #0b0c10; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.pipe-slot-img img { max-width: 100%; max-height: 100%; }
+.pipe-slot-body { display: grid; gap: 6px; min-width: 0; }
+.pipe-schema { flex: none; }
+.pipepv-wrap { display: flex; justify-content: center; padding: 70px 10px 20px; background: #15161c; border-radius: 6px; overflow: auto; }
+.pipepv-board { position: relative; box-sizing: border-box; }
+.pipepv-grid { display: grid; }
+.pipepv-cell { position: relative; box-sizing: border-box; overflow: hidden; }
+.pipepv-cell img { width: 100%; height: 100%; display: block; }
+.pipepv-end { position: absolute; width: 64px; height: 64px; }
+.pipepv-end img { width: 100%; height: 100%; object-fit: contain; }
+.modal-box.wide { width: min(1100px, 94vw); max-width: none; }
+.pc-main { display: flex; gap: 14px; align-items: flex-start; }
+.pc-wrap { flex: 1; min-width: 0; }
+.pc-canvas { width: 100%; max-height: 62vh; object-fit: contain; cursor: crosshair; background: #0b0c10; border-radius: 6px; }
+.pc-side { width: 300px; flex: none; display: grid; gap: 8px; }
+.pc-pair { display: flex; gap: 8px; flex-wrap: wrap; }
+.pc-pair canvas, .pc-pair svg { width: 84px; height: 84px; border-radius: 4px; background: #0b0c10; }
+.modal-box input.stat-val { width: 72px; flex: 0 0 auto; }
+@media (max-width: 900px) { .pc-main { flex-direction: column; } .pc-side { width: 100%; } }
