@@ -42,7 +42,7 @@ function renderGame() {
     h("p", { class: "hint" }, "Пустое поле — остаётся как в options.rpy проекта. Название и версия попадают и в имя архива при сборке, например ",
       h("code", {}, `${(g.buildName || "MyNovel")}-${g.version || "1.0"}-pc.zip`), ". Разрешение экрана меняется в ⚙ Настройках."));
 
-  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection())));
+  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection(), achievementsSection(), replaySection(), musicSection())));
 }
 
 VIEWS.game = { render: renderGame };
@@ -103,6 +103,78 @@ function gallerySection() {
     P.gallery.length ? menuBtnNote(["gallery"]) : null);
 }
 
+// ---------- достижения ----------
+function achievementsSection() {
+  const list = P.achievements;
+  const uses = id => P.scenes.reduce((n, s) => n + s.lines.filter(l => l.type === "ach" && l.ach === id).length, 0);
+  const card = (a, i) => {
+    const n = uses(a.id);
+    return h("div", { class: "event" },
+      h("div", { class: "row" },
+        h("span", { class: "fixed" }, "🏆"),
+        inp(a, "name", { placeholder: "Название, напр. «Первое свидание»" }),
+        h("button", { class: "mini fixed", title: "Выше", disabled: i === 0, onclick: () => { list.splice(i - 1, 0, list.splice(i, 1)[0]); changed(true); } }, "↑"),
+        h("button", { class: "mini fixed danger", title: "Удалить достижение", onclick: () => {
+          if (n && !confirm(`Достижение «${a.name}» выдаётся в ${n} местах сюжета. Удалить?`)) return;
+          list.splice(i, 1); changed(true);
+        } }, "✕")),
+      inp(a, "desc", { placeholder: "Описание — за что получено" }),
+      h("div", { class: "row" }, ...imageField(a, "image", "значок (необязательно), квадратная картинка", stem => "ach " + imgWord(stem))),
+      h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!a.hidden, onchange: e => { a.hidden = e.target.checked; changed(false); } }),
+        " скрытое — пока не получено, в списке видно «???»"),
+      h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!a.auto, onchange: e => {
+        a.auto = e.target.checked;
+        if (a.auto && !(a.conds || []).length) { a.conds = [{ what: P.stats[0] ? "s:" + P.stats[0].id : "day", op: ">=", val: "" }]; a.join = "and"; }
+        changed(true);
+      } }), " выдаётся само, когда выполнено условие"),
+      a.auto ? h("div", { class: "ach-cond" }, ...ifEditor(a, { branches: false })) : null,
+      h("div", { class: "muted", style: "font-size:11px" }, n ? `Выдаётся командой «Достижение» в сюжете (мест: ${n}).` : a.auto ? "Проверяется во время игры каждые полсекунды." : "Пока нигде не выдаётся: добавьте в сцену команду «Достижение» или включите условие."),
+      a.auto && (a.conds || []).some(c => c.what === "chance") ? h("div", { class: "help" }, "«Случайный шанс» в условии достижения срабатывает почти сразу — лучше выдавать такое командой в сцене.") : null);
+  };
+  return h("section", { class: "v-form" },
+    h("h2", {}, `Достижения (${list.length})`),
+    h("p", { class: "hint" }, "Награды за поступки игрока. Выдаются командой «Достижение» в сцене или сами по условию (стат, предмет, задание…). Запоминаются навсегда, между прохождениями; при получении всплывает окошко. В главном меню — экран «Достижения». Подходит и для Steam: код достижения совпадает с его кодом."),
+    ...list.map(card),
+    h("button", { onclick: () => { list.push({ id: uid("a"), name: "", desc: "", image: "", hidden: false, auto: false, conds: [], join: "and" }); changed(true); } }, "+ достижение"),
+    list.length ? menuBtnNote(["achievements"]) : null);
+}
+
+// ---------- повтор сцен ----------
+function replaySection() {
+  const list = P.scenes.filter(s => s.replay?.on);
+  return h("section", { class: "v-form" },
+    h("h2", {}, `Повтор сцен (${list.length})`),
+    h("p", { class: "hint" }, "Отметьте сцену галочкой «🎬 В повторе сцен» в её свойствах (вкладка «Сюжет»). Когда игрок увидит сцену, её можно будет пересмотреть из главного меню — например, свидание или важный разговор."),
+    list.length ? h("div", { class: "end-list" }, ...list.map(s => h("div", { class: "row" },
+      h("span", { class: "fixed" }, "🎬"),
+      h("b", {}, s.replay.name || s.title),
+      h("span", { class: "muted" }, "сцена «" + (s.title || s.label) + "»"),
+      h("button", { class: "mini fixed", onclick: () => gotoNode(s.id) }, "открыть →"))))
+      : h("p", { class: "muted" }, "Пока ни одна сцена не отмечена."),
+    list.length ? menuBtnNote(["replay"]) : null);
+}
+
+// ---------- музыкальная комната ----------
+function musicSection() {
+  const list = P.music;
+  const used = new Set();
+  for (const s of P.scenes) for (const l of s.lines) if (l.type === "music" && l.action !== "stop" && l.file) used.add(String(l.file).trim());
+  const inList = new Set(list.map(t => String(t.file || "").trim()));
+  const cand = [...used].filter(x => !inList.has(x));
+  return h("section", { class: "v-form" },
+    h("h2", {}, `Музыка (${list.length})`),
+    h("p", { class: "hint" }, "Музыкальная комната в главном меню. Трек открывается, когда игрок услышал его в игре; закрытые видны как «???»."),
+    ...list.map((t, i) => h("div", { class: "row" },
+      h("span", { class: "fixed" }, "♪"),
+      h("div", { style: "flex:2" }, audioField(t, "file", "audio/theme.ogg")),
+      inp(t, "name", { placeholder: "название трека", style: "flex:1" }),
+      h("button", { class: "mini fixed danger", onclick: () => { list.splice(i, 1); changed(true); } }, "✕"))),
+    h("div", { class: "row" },
+      h("button", { class: "fixed", onclick: () => { list.push({ file: "", name: "" }); changed(true); } }, "+ трек"),
+      cand.length ? h("button", { class: "fixed", title: cand.join(", "), onclick: () => { for (const x of cand) list.push({ file: x, name: "" }); changed(true); } }, `+ вся музыка из сцен (${cand.length})`) : null),
+    list.length ? menuBtnNote(["music"]) : null);
+}
+
 // ---------- проверка сюжета ----------
 function storyCheck() {
   const out = [];
@@ -147,6 +219,7 @@ function storyCheck() {
         const en = P.battle?.enemies || [];
         if (!(l.foes || []).some(id => en.some(e => e.id === id))) add("error", `${n}: в «Бое» не выбраны враги.`, s.id);
       }
+      if (l.type === "ach" && !P.achievements.some(x => x.id === l.ach)) add("error", `${n}: в команде «Достижение» не выбрано достижение.`, s.id);
       if (l.type === "skill" && !(P.battle?.skills || []).some(x => x.id === l.skill)) add("error", `${n}: в команде «Способность» не выбрана способность.`, s.id);
       if (l.type === "game") {
         const k = l.kind || "code";

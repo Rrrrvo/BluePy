@@ -52,7 +52,7 @@ const TYPES = {
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
   item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
-  battle: "Бой", skill: "Способность",
+  battle: "Бой", skill: "Способность", ach: "Достижение",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
   "game:present": "Предъявить улику", "game:board": "Доска улик",
 };
@@ -658,6 +658,13 @@ function lineBody(l, idx, s) {
       return battleLineEditor(l);
     case "skill":
       return skillLineEditor(l);
+    case "ach": {
+      if (!P.achievements.length) return [h("div", { class: "muted" }, "В проекте ещё нет достижений."), h("button", { onclick: () => setView("game") }, "Создать во вкладке «Игра» →")];
+      const a = P.achievements.find(x => x.id === l.ach);
+      return [h("select", { style: "width:100%", onchange: e => { l.ach = e.target.value; changed(true); } },
+          h("option", { value: "" }, "— достижение —"), ...P.achievements.map(x => h("option", { value: x.id, selected: x.id === l.ach }, "🏆 " + (x.name || "(без названия)")))),
+        h("div", { class: "stat-sum" }, a ? `Игрок получит «${a.name}» — всплывёт окошко; достижение запомнится навсегда` : "Выберите достижение")];
+    }
     case "item": {
       if (!P.items.length) return [h("div", { class: "muted" }, "В проекте ещё нет предметов."), h("button", { onclick: () => setView("items") }, "Создать предмет во вкладке «Предметы»")];
       const it = P.items.find(x => x.id === l.item);
@@ -829,7 +836,7 @@ function newLine(type) {
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
-    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" },
+    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" },
     game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "torn",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
@@ -909,6 +916,7 @@ const CMD_GROUPS = [
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
   { name: "Задания и блокнот", module: "quests", items: ["quest", "note"] },
   { name: "Бои", module: "battle", items: ["battle", "skill"] },
+  { name: "Достижения", items: ["ach"] },
   { name: "Для опытных", items: ["raw"] },
 ];
 const CMD_HINT = {
@@ -919,7 +927,7 @@ const CMD_HINT = {
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
   game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
-  battle: "бой с врагами: пошаговый или на реакцию", skill: "герой выучивает (или забывает) способность",
+  battle: "бой с врагами: пошаговый или на реакцию", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",
@@ -1001,7 +1009,7 @@ function renderInspector() {
       h("button", { onclick: () => openScenePreview(s.id), title: "Посмотреть сцену прямо здесь, без запуска Ren'Py" }, "👁 Превью"),
       h("button", { onclick: () => runGame(s.id), title: "Запустить игру с этой сцены" }, "▶"),
       h("button", { class: "danger", onclick: () => deleteScene(s.id) }, "Удалить")),
-    endingBlock(s)));
+    endingBlock(s), replayBlock(s)));
 
   const lines = h("div", { class: "lines" });
   s.lines.forEach((l, idx) => {
@@ -1036,6 +1044,20 @@ function endingBlock(s) {
     inp(e, "desc", { placeholder: "Описание — видно, когда концовка открыта" }),
     inp(e, "hint", { placeholder: "Подсказка, пока не открыта (необязательно)" }),
     h("label", { class: "chk" }, h("input", { type: "checkbox", checked: e.notify !== false, onchange: ev => { e.notify = ev.target.checked; changed(false); } }), "Уведомление «Открыта концовка» в игре"));
+}
+
+// отметка «эта сцена есть в повторе сцен»
+function replayBlock(s) {
+  const r = s.replay || {};
+  const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!r.on, onchange: ev => {
+    s.replay = { name: s.title || "", image: "", ...(s.replay || {}), on: ev.target.checked };
+    changed(true);
+  } }), "🎬 В повторе сцен", h("span", { class: "muted" }, " — после первого просмотра сцену можно пересмотреть из главного меню"));
+  if (!r.on) return h("div", { class: "ending-box" }, toggle);
+  return h("div", { class: "ending-box on" }, toggle,
+    inp(r, "name", { placeholder: "Название в списке, напр. «Первая встреча»" }),
+    h("div", { class: "row" }, ...imageField(r, "image", "картинка-превью (пусто — первый фон сцены)")),
+    h("div", { class: "muted", style: "font-size:11px" }, "Повтор идёт до конца этой сцены: переход в другую сцену возвращает в меню."));
 }
 
 function deleteScene(id) {
@@ -1104,8 +1126,9 @@ function ifText(l) {
     : `${ifSubject(c.what)} ${c.op} ${ifValText(c)}`);
   return parts.join(l.join === "or" ? " или " : " и ") || "?";
 }
-function ifEditor(l) {
+function ifEditor(l, opts = {}) {
   l.conds ||= [];
+  const branches = opts.branches !== false;
   const cal = calendarOf();
   const summary = h("div", { class: "stat-sum" });
   const updateSum = () => {
@@ -1113,8 +1136,8 @@ function ifEditor(l) {
     const t = id => scene(id)?.title || null;
     summary.innerHTML = "";
     summary.append(
-      h("div", {}, h("b", {}, "Если "), ifText(l).replace(/>=/g, "≥").replace(/<=/g, "≤").replace(/!=/g, "≠").replace(/==/g, "="),
-        " → ", h("b", {}, t(l.then) || "продолжить сцену"), ", иначе → ", h("b", {}, t(l.else) || "продолжить сцену")),
+      h("div", {}, h("b", {}, branches ? "Если " : "Когда "), ifText(l).replace(/>=/g, "≥").replace(/<=/g, "≤").replace(/!=/g, "≠").replace(/==/g, "="),
+        ...(branches ? [" → ", h("b", {}, t(l.then) || "продолжить сцену"), ", иначе → ", h("b", {}, t(l.else) || "продолжить сцену")] : [" — достижение выдаётся само"])),
       h("code", {}, "if " + (code || "…")));
   };
   const rows = l.conds.map((c, ci) => {
@@ -1182,8 +1205,8 @@ function ifEditor(l) {
       l.conds.length > 1 ? h("div", { class: "seg" },
         h("button", { class: l.join !== "or" ? "on" : "", onclick: () => { l.join = "and"; changed(true); } }, "все пункты (И)"),
         h("button", { class: l.join === "or" ? "on" : "", onclick: () => { l.join = "or"; changed(true); } }, "любой (ИЛИ)")) : null),
-    h("label", { class: "field-label if-branch yes" }, "✔ Если да — перейти в", sceneSelect(l, "then", "— продолжить эту сцену —")),
-    h("label", { class: "field-label if-branch no" }, "✘ Иначе — перейти в", sceneSelect(l, "else", "— продолжить эту сцену —")),
+    branches ? h("label", { class: "field-label if-branch yes" }, "✔ Если да — перейти в", sceneSelect(l, "then", "— продолжить эту сцену —")) : null,
+    branches ? h("label", { class: "field-label if-branch no" }, "✘ Иначе — перейти в", sceneSelect(l, "else", "— продолжить эту сцену —")) : null,
     summary];
 }
 
@@ -1657,7 +1680,7 @@ function renderAll() {
 function normalizeProject() {
   P.characters ||= []; P.variables ||= []; P.scenes ||= [];
   P.stats ||= []; P.maps ||= [];
-  P.items ||= []; P.shops ||= []; P.recipes ||= []; P.quests ||= []; P.notes ||= []; P.gallery ||= [];
+  P.items ||= []; P.shops ||= []; P.recipes ||= []; P.quests ||= []; P.notes ||= []; P.gallery ||= []; P.achievements ||= []; P.music ||= [];
   // старые проекты: включаем модули, которые уже используются
   P.modules ||= {
     maps: P.maps.length > 0 || P.scenes.some(s => s.lines.some(l => l.type === "map")),
@@ -1676,7 +1699,7 @@ function normalizeProject() {
       { id: "load", text: "Загрузить", show: true }, { id: "prefs", text: "Настройки", show: true },
       { id: "about", text: "Об игре", show: false }, { id: "help", text: "Помощь", show: false },
       { id: "quit", text: "Выход", show: true }] }, P.ui.menu || {});
-  for (const [id, text] of [["gallery", "Галерея"], ["endings", "Концовки"], ["credits", "Титры"]])
+  for (const [id, text] of [["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["credits", "Титры"]])
     if (!P.ui.menu.buttons.some(b => b.id === id)) P.ui.menu.buttons.splice(P.ui.menu.buttons.length - 1, 0, { id, text, show: id !== "credits" });
 }
 window.addEventListener("DOMContentLoaded", async function init() {

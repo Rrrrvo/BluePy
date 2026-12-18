@@ -423,6 +423,7 @@ function pvStep() {
     case "hud": pvNote(l.visible === false ? "HUD скрыт" : "HUD показан"); return next();
     case "set": if (l.code) pvNote("$ " + l.code); return next();
     case "raw": pvNote("код Ren'Py пропущен"); return next();
+    case "ach": { const a = P.achievements.find(x => x.id === l.ach); if (a) pvNote(`🏆 достижение «${a.name}»`, "stat"); return next(); }
     default: return next();
   }
 }

@@ -106,13 +106,21 @@ function renderChars() {
 
   if (!c) { root.append(h("div", { class: "empty", style: "grid-column: span 2" }, "Нет персонажей. Нажмите «+ новый».")); return; }
 
-  const imgs = charImages(c);
+  const allImgs = charImages(c);
+  const live = c.live?.on ? c.live : null;
+  // кадры «глаза закрыты» / «рот открыт» живут в ячейках у своей эмоции, а не отдельными карточками
+  const imgs = live ? allImgs.filter(i => !liveFrameOf(i.emo) || !allImgs.some(b => b.emo === liveFrameOf(i.emo).base)) : allImgs;
   const prevImg = imgs.find(i => i.emo === charsState.preview) || imgs[0];
+  const frameImg = (emo, kind) => allImgs.find(i => i.emo === liveFrameName(emo, kind));
 
   // --- превью ---
   const preview = h("section", { class: "char-preview" },
     h("div", { class: "stage" },
-      prevImg ? h("img", { src: assetUrl(prevImg.rel) }) : h("div", { class: "muted", style: "margin:auto" }, "Загрузите спрайты →"),
+      prevImg ? h("div", { class: "live-wrap" + (live && live.breathe !== false ? " breathe" : "") },
+        h("img", { src: assetUrl(prevImg.rel) }),
+        live && live.blink !== false && frameImg(prevImg.emo, "blink") ? h("img", { class: "live-blink", src: assetUrl(frameImg(prevImg.emo, "blink").rel) }) : null,
+        live && live.talk !== false && frameImg(prevImg.emo, "talk") ? h("img", { class: "live-talk", src: assetUrl(frameImg(prevImg.emo, "talk").rel) }) : null)
+        : h("div", { class: "muted", style: "margin:auto" }, "Загрузите спрайты →"),
       h("div", { class: "say-box" },
         h("div", { class: "say-name", style: `color:${c.color || "#fff"}` }, c.name || "Имя"),
         h("div", {}, prevImg ? `${c.var} ${prevImg.emo ? prevImg.emo + " " : ""}"Так выглядит реплика."` : "Так выглядит реплика."))),
@@ -148,7 +156,8 @@ function renderChars() {
 
     h("h3", {}, "Спрайты и эмоции",
       h("span", {}, h("button", { class: "mini", onclick: async () => addSprites(c, await pickFiles(true)) }, "+ загрузить"))),
-    spriteGrid(c, imgs),
+    spriteGrid(c, imgs, live ? allImgs : null),
+    liveBlock(c),
 
     h("h3", {}, "Отношения"),
     relationsBlock(c),
@@ -161,8 +170,42 @@ function renderChars() {
   }
 }
 
-function spriteGrid(c, imgs) {
+// кадры живого спрайта: «happy» → «happy_blink» / «happy_talk», основной спрайт → «blink» / «talk»
+const liveFrameName = (emo, kind) => emo ? `${emo}_${kind}` : kind;
+function liveFrameOf(emo) {
+  for (const kind of ["blink", "talk"]) {
+    if (emo === kind) return { base: "", kind };
+    if (emo.endsWith("_" + kind)) return { base: emo.slice(0, -kind.length - 1), kind };
+  }
+  return null;
+}
+function liveBlock(c) {
+  const L = c.live || {};
+  const opt = (k, t) => h("label", { class: "chk" }, h("input", { type: "checkbox", checked: L[k] !== false, onchange: e => { c.live[k] = e.target.checked; changed(true); } }), " " + t);
+  return h("div", {},
+    h("h3", {}, "Живой спрайт"),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!L.on, onchange: e => { c.live = { ...(c.live || {}), on: e.target.checked }; changed(true); } }),
+      " Оживить спрайт — персонаж дышит, моргает, говорит"),
+    L.on ? h("div", { class: "cfg-block" },
+      opt("breathe", "дыхание — лёгкое покачивание"),
+      opt("blink", "моргание — нужна картинка «глаза закрыты» у эмоции"),
+      opt("talk", "рот двигается, пока печатается реплика — нужна картинка «рот открыт»"),
+      opt("dim", "притушить, когда говорит другой персонаж на экране"),
+      opt("hop", "подпрыгнуть при смене эмоции"),
+      h("p", { class: "hint" }, "Картинки «глаза закрыты» и «рот открыт» — тот же спрайт, отличаются только глаза или рот. Загрузите их в ячейки 👁 и 👄 под каждой эмоцией (файлы ",
+        h("code", {}, `${c.image || "tag"} happy_blink.png`), ", ", h("code", {}, `${c.image || "tag"} happy_talk.png`), "). Без них эмоция просто дышит.")) : null);
+}
+
+function spriteGrid(c, imgs, allImgs) {
   const grid = h("div", { class: "sprite-grid" });
+  const slot = (im, kind, icon, title) => {
+    const f = allImgs.find(i => i.emo === liveFrameName(im.emo, kind));
+    return h("div", { class: "live-slot" + (f ? " has" : ""), title: title + (f ? " — нажмите, чтобы заменить" : " — нажмите, чтобы загрузить") , onclick: async () => {
+      const [file] = await pickFiles(false); if (!file) return;
+      if (f) { const rel = f.rel.replace(/\.[^.]+$/, "") + extOf(file); try { if (rel !== f.rel) await api("/api/trash-asset", { rel: f.rel }); await uploadFile(file, rel, true); await loadAssets(); renderChars(); } catch (err) { toast(err.message, true); } }
+      else addSprites(c, [file], liveFrameName(im.emo, kind));
+    } }, f ? h("img", { src: assetUrl(f.rel) }) : h("span", {}, icon), f ? h("small", {}, icon) : null);
+  };
   for (const im of imgs) {
     const nameIn = h("input", { value: im.emo || "", placeholder: "основной", class: "mono",
       title: "Имя эмоции. Пусто — основной спрайт", onchange: async e => {
@@ -178,6 +221,7 @@ function spriteGrid(c, imgs) {
       onclick: e => { if (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") return; charsState.preview = im.emo; renderChars(); } },
       h("img", { src: assetUrl(im.rel) }),
       nameIn,
+      allImgs && !liveFrameOf(im.emo) ? h("div", { class: "row live-slots" }, slot(im, "blink", "👁", "Глаза закрыты"), slot(im, "talk", "👄", "Рот открыт")) : null,
       h("button", { class: "mini", title: "Обрезать, изменить размер, отразить", onclick: () => openImageEditor(im, c) }, "✎ Править"),
       h("div", { class: "row" },
         h("button", { class: "mini", title: "Заменить картинку", onclick: async () => {

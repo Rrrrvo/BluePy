@@ -23,7 +23,7 @@ function prefsEdit() {
   return p;
 }
 const winVal = (k) => { const w = winEdit(), v = w[k]; return v === "" || v == null ? VNGen.WIN_DEFAULTS[k] : v; };
-const WIN_TITLE_DEFS = { bag: "Сумка", journal: "Задания", notebook: "Блокнот", relations: "Отношения", craft: "Создать", gallery: "Галерея", endings: "Концовки" };
+const WIN_TITLE_DEFS = { bag: "Сумка", journal: "Задания", notebook: "Блокнот", relations: "Отношения", craft: "Создать", gallery: "Галерея", endings: "Концовки", achievements: "Достижения", replay: "Повтор сцен", music: "Музыка" };
 
 // ---------- окна игры ----------
 function windowsSection(redraw) {
@@ -31,7 +31,7 @@ function windowsSection(redraw) {
   const num = (key, label, ph) => h("label", {}, label, inp(w, key, { type: "number", placeholder: String(ph ?? D[key]), after: redraw }));
   const col = (key, label) => h("label", {}, label, colorIn(w, key, D[key], redraw));
   const kinds = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазины"], ["prefs", "Настройки"], ["saves", "Сохранения"],
-    ["history", "История"], ["confirm", "Подтверждение"], ["gallery", "Галерея"], ["endings", "Концовки"], ["info", "Окно информации"], ["battle", "Бой (панель)"]];
+    ["history", "История"], ["confirm", "Подтверждение"], ["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["info", "Окно информации"], ["battle", "Бой (панель)"]];
   return h("section", { class: "v-form" },
     h("h2", {}, "Окна игры"),
     h("p", { class: "hint" }, "Общий вид окон, которые делает BluePy: сумка и крафт, задания, блокнот, отношения, магазины, галерея, концовки, окно информации, экраны «Настройки», «Сохранить», «История» и окно подтверждения. Превью справа — выберите окно над ним."),
@@ -251,6 +251,20 @@ function windowsPreview() {
     frame.append(navRow("history"), ...[["Миноро", "#7fd3ff", "Ты опять опоздал."], ["", "", "Я сделал вид, что не слышу."], ["Юна", "#ff9fc8", "Пойдём, пока не стемнело."]].map(([n, col, t]) =>
       h("div", { style: "margin-bottom:" + px(18) }, n ? T(n, Number(hs.nameSize) || 26, col) : null, T(t, Number(hs.size) || 24, c("text")))));
   }
+  if (kind === "achievements" || kind === "replay" || kind === "music") {
+    frame.firstChild.replaceWith(h("div", { class: "row", style: "justify-content:space-between;margin-bottom:" + px(14) },
+      T(String(w.titles[kind] || "").trim() || WIN_TITLE_DEFS[kind], Number(winVal("titleSize")) || 36, c("title")), T("Открыто: 2 из 5", 22, c("muted")), T(String(w.close || "").trim() || "Закрыть", 24, c("btn"))));
+    if (kind === "achievements") frame.append(...[["★", "Первое свидание", "Пригласить Юну в кино", 1], ["★", "Книжный червь", "Прочитать все письма", 1], ["?", "Мастер переговоров", "Убедить охранника", 0], ["?", "???", "Скрытое достижение", 0]].map(([ic, t, d, got]) =>
+      h("div", { class: "row", style: `background:${got ? "#ffffff1c" : "#ffffff0a"};padding:${px(10)} ${px(16)};margin-bottom:${px(10)};gap:${px(18)}` },
+        h("div", { style: `width:${px(72)};height:${px(72)};background:#00000040;display:flex;align-items:center;justify-content:center;font-size:${px(40)};color:${got ? "#ffd27a" : c("muted")};flex:none` }, ic),
+        h("div", {}, T(t, 28, got ? "#ffffff" : c("muted")), T(d, 20, got ? "#dddddd" : c("muted"))))));
+    else if (kind === "replay") frame.append(h("div", { style: `display:grid;grid-template-columns:repeat(4,1fr);gap:${px(18)}` },
+      ...Array.from({ length: 6 }, (_, i) => h("div", {}, h("div", { style: `aspect-ratio:16/9;background:${i < 2 ? "linear-gradient(135deg,#4a5a70,#8a6a7a)" : "#ffffff10"};display:flex;align-items:center;justify-content:center;color:${c("muted")};font-size:${px(60)}` }, i < 2 ? "" : "?"),
+        T(i < 2 ? ["Первая встреча", "Свидание"][i] : "???", 20, i < 2 ? c("text") : c("muted"), "text-align:center")))));
+    else frame.append(h("div", { class: "row", style: `gap:${px(30)};margin-bottom:${px(14)}` }, ...["◀ Назад", "■ Стоп", "Вперёд ▶", "Перемешать", "По кругу"].map(t => T(t, 26, c("btn")))),
+      ...[["♪  Главная тема", "#ffd27a30", c("accent")], ["♪  Утро в городе", "#ffffff0a", "#dddddd"], ["???", "#ffffff06", c("muted")]].map(([t, bg, col]) =>
+        h("div", { style: `background:${bg};padding:${px(10)} ${px(18)};margin-bottom:${px(6)}` }, T(t, 26, col))));
+  }
   if (kind === "gallery" || kind === "endings") {
     frame.firstChild.replaceWith(h("div", { class: "row", style: "justify-content:space-between;margin-bottom:" + px(14) },
       T(String(w.titles[kind] || "").trim() || WIN_TITLE_DEFS[kind], Number(winVal("titleSize")) || 36, c("title")), T("Открыто: 2 из 6", 22, c("muted")), T(String(w.close || "").trim() || "Закрыть", 24, c("btn"))));
@@ -304,7 +318,7 @@ function windowsPreview() {
     kind === "confirm" && !(P.ui.confirm || {}).enabled ? h("p", { class: "hint" }, "Своё оформление окна подтверждения выключено — в игре будет стандартное из шаблона (тексты — как выбрано).") : null,
     kind === "saves" && !savesEdit().enabled ? h("p", { class: "hint" }, "Свои экраны сохранения выключены — в игре будут стандартные из шаблона.") : null);
   function kindSeg() { return h("div", { class: "seg wrap", style: "margin-bottom:8px" }, ...[["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"], ["prefs", "Настройки"], ["saves", "Сохранения"],
-      ["history", "История"], ["confirm", "Подтверждение"], ["notify", "Уведомление"], ["gallery", "Галерея"], ["endings", "Концовки"], ["info", "Инфо"]].map(([v, t]) =>
+      ["history", "История"], ["confirm", "Подтверждение"], ["notify", "Уведомление"], ["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор"], ["music", "Музыка"], ["info", "Инфо"]].map(([v, t]) =>
       h("button", { class: kind === v ? "on" : "", onclick: () => { uiState.winKind = v; renderUI(); } }, t))); }
 }
 

@@ -359,6 +359,11 @@ function generate(project) {
   // концовки (сцены с отметкой) и галерея (картинки открываются, когда игрок их увидел)
   const endings = (project.scenes || []).filter(s => s.ending && s.ending.on);
   const gallery = (project.gallery || []).filter(g => String(g.image || "").trim());
+  // достижения, повтор сцен, музыкальная комната
+  const achs = (project.achievements || []).filter(a => String(a.name || "").trim());
+  const achKey = a => ident(a.code || a.id, "ach");
+  const replays = (project.scenes || []).filter(s => s.replay && s.replay.on);
+  const tracks = (project.music || []).filter(t => String(t.file || "").trim());
   const credits = uiConf(project, "credits", CREDITS_DEFAULTS);
   if (menu.enabled && menu.music) { out.push(`define config.main_menu_music = ${str(menu.music)}`); ignore.push("config.main_menu_music"); out.push(""); }
   // экраны настроек / сохранений / загрузки — на фоне своего меню (затемнённом), растянутом на весь экран
@@ -380,11 +385,87 @@ function generate(project) {
     out.push("");
   }
 
+  // --- живые спрайты: дыхание, моргание, рот, подсветка говорящего, реакция на смену эмоции ---
+  const liveChars = chars.filter(c => c.live && c.live.on && /^[a-z0-9_]+$/.test(String(c.image || "").trim().toLowerCase()));
+  if (liveChars.length) {
+    const L = c => c.live || {};
+    const b = v => v === false ? "False" : "True";
+    out.push("init -1 python:");
+    emit(1, "import math");
+    emit(1, "vne_speaker = None");
+    emit(1, "vne_talking = None");
+    emit(1, "vne_live_last = {}");
+    emit(1, `VNE_LIVE = {${liveChars.map(c => `${py(String(c.image).trim().toLowerCase())}: (${b(L(c).breathe)}, ${b(L(c).blink)}, ${b(L(c).talk)}, ${b(L(c).dim)}, ${b(L(c).hop)})`).join(", ")}}`);
+    emit(1, "def vne_live_all(event, interact=True, **kw):");
+    emit(2, "if event == \"begin\":");
+    emit(3, "store.vne_speaker = None");
+    emit(3, "store.vne_talking = None");
+    emit(1, "config.all_character_callbacks.append(vne_live_all)");
+    emit(1, "def vne_live_cb(tag):");
+    emit(2, "def cb(event, interact=True, **kw):");
+    emit(3, "if event == \"begin\":");
+    emit(4, "store.vne_speaker = tag");
+    emit(3, "elif event == \"show\":");
+    emit(4, "store.vne_talking = tag");
+    emit(3, "elif event in (\"slow_done\", \"end\"):");
+    emit(4, "store.vne_talking = None");
+    emit(2, "return cb");
+    emit(1, "class VneLive(object):");
+    emit(2, "def __init__(self, name, tag, base, blink, talk, opts):");
+    emit(3, "self.name, self.tag, self.base, self.blink, self.talk, self.opts = name, tag, base, blink, talk, opts");
+    emit(3, "self.last = 0.0");
+    emit(3, "self.next = 2.0");
+    emit(3, "self.lvl = 0.0");
+    emit(3, "self.hop = False");
+    emit(2, "def __call__(self, st, at):");
+    emit(3, "breathe, blink, talk, dim, hop = self.opts");
+    emit(3, "if st < self.last:");
+    emit(4, "self.next = st + renpy.random.uniform(1.5, 4.0)");
+    emit(4, "prev = vne_live_last.get(self.tag)");
+    emit(4, "self.hop = hop and prev is not None and prev != self.name");
+    emit(3, "dt = max(0.0, min(0.1, st - self.last))");
+    emit(3, "self.last = st");
+    emit(3, "vne_live_last[self.tag] = self.name");
+    emit(3, "d = self.base");
+    emit(3, "if talk and self.talk is not None and store.vne_talking == self.tag:");
+    emit(4, "if int(st / 0.14) % 2:");
+    emit(5, "d = self.talk");
+    emit(3, "elif blink and self.blink is not None:");
+    emit(4, "if st >= self.next:");
+    emit(5, "d = self.blink");
+    emit(5, "if st >= self.next + 0.14:");
+    emit(6, "self.next = st + renpy.random.uniform(2.5, 5.5)");
+    emit(3, "kw = {}");
+    emit(3, "if breathe:");
+    emit(4, "kw[\"yzoom\"] = 1.0 + 0.007 * math.sin(st * 2 * math.pi / 3.6)");
+    emit(3, "if self.hop and st < 0.3:");
+    emit(4, "kw[\"yoffset\"] = -int(16 * math.sin(math.pi * st / 0.3))");
+    emit(3, "if dim:");
+    emit(4, "sp = store.vne_speaker");
+    emit(4, "want = 1.0 if (sp is not None and sp != self.tag and renpy.showing(sp)) else 0.0");
+    emit(4, "self.lvl += (want - self.lvl) * min(1.0, dt * 8)");
+    emit(4, "if self.lvl > 0.01:");
+    emit(5, "kw[\"matrixcolor\"] = BrightnessMatrix(-0.22 * self.lvl) * SaturationMatrix(1.0 - 0.35 * self.lvl)");
+    emit(3, "return Transform(d, **kw), 1.0 / 30");
+    out.push("");
+    out.push("init 1 python:");
+    emit(1, "for vne_ln in list(renpy.list_images()):");
+    emit(2, "vne_lp = vne_ln.split()");
+    emit(2, "if vne_lp[0] not in VNE_LIVE or vne_lp[-1] in (\"blink\", \"talk\") or vne_lp[-1].endswith(\"_blink\") or vne_lp[-1].endswith(\"_talk\"):");
+    emit(3, "continue");
+    emit(2, "vne_lv = (lambda s: \" \".join(vne_lp + [s]) if len(vne_lp) == 1 else \" \".join(vne_lp[:-1] + [vne_lp[-1] + \"_\" + s]))");
+    emit(2, "vne_lb = renpy.get_registered_image(vne_lv(\"blink\"))");
+    emit(2, "vne_lt = renpy.get_registered_image(vne_lv(\"talk\"))");
+    emit(2, "renpy.image(vne_ln, DynamicDisplayable(VneLive(vne_ln, vne_lp[0], renpy.get_registered_image(vne_ln), vne_lb, vne_lt, VNE_LIVE[vne_lp[0]])))");
+    out.push("");
+  }
+
   // --- персонажи ---
   for (const c of chars) {
     const args = [str(c.name || c.id)];
     if (c.color) args.push(`color=${str(c.color)}`);
     if (c.image) args.push(`image=${str(c.image)}`);
+    if (c.image && liveChars.length) args.push(`callback=vne_live_cb(${str(String(c.image).trim().toLowerCase())})`);
     out.push(`define ${charVar[c.id]} = Character(${args.join(", ")})`);
   }
   if (chars.length) out.push("");
@@ -2431,9 +2512,11 @@ function generate(project) {
       start: 'Start()', load: 'ShowMenu("load")', prefs: 'ShowMenu("preferences")',
       about: 'ShowMenu("about")', help: 'ShowMenu("help")', quit: "Quit(confirm=False)", credits: 'Start("vne_credits")',
       gallery: 'ShowMenu("vne_gallery")', endings: 'ShowMenu("vne_endings")',
+      achievements: 'ShowMenu("vne_achievements")', replay: 'ShowMenu("vne_replay")', music: 'ShowMenu("vne_music")',
     };
     const btns = (menu.buttons || []).filter(b => b.show !== false && (b.id !== "credits" || credits.enabled)
-      && (b.id !== "gallery" || gallery.length) && (b.id !== "endings" || endings.length));
+      && (b.id !== "gallery" || gallery.length) && (b.id !== "endings" || endings.length)
+      && (b.id !== "achievements" || achs.length) && (b.id !== "replay" || replays.length) && (b.id !== "music" || tracks.length));
     out.push("screen main_menu():");
     emit(1, "tag menu");
     if (menu.bg) emit(1, `add Transform(${str(menu.bg)}, xysize=(${W}, ${H}))`);
@@ -2585,14 +2668,60 @@ function generate(project) {
   }
 
   // --- концовки и галерея ---
-  if (endings.length || gallery.length) {
+  if (endings.length || gallery.length || achs.length || replays.length || tracks.length) {
     const KIND = { good: "#3f8f5a", bad: "#9a3a3a", neutral: "#4a5a7a", secret: "#7a3fa0" };
     out.push("default persistent.vne_endings = set()");
     out.push("");
     out.push("init python:");
     emit(1, `VNE_ENDINGS = [${endings.map(s => `(${py(labelOf[s.id])}, ${py(s.ending.name || s.title || labelOf[s.id])}, ${py(KIND[s.ending.kind] || KIND.neutral)}, ${py(s.ending.desc || "")}, ${py(s.ending.hint || "")})`).join(", ")}]`);
     emit(1, `VNE_GALLERY = [${gallery.map(g => `(${py(String(g.image).trim())}, ${py(g.name || "")})`).join(", ")}]`);
+    if (achs.length) {
+      emit(1, `VNE_ACH = [${achs.map(a => `(${py(achKey(a))}, ${py(a.name)}, ${py(a.desc || "")}, ${String(a.image || "").trim() ? py(String(a.image).trim()) : "None"}, ${a.hidden ? "True" : "False"})`).join(", ")}]`);
+      emit(1, "for vne_a in VNE_ACH:");
+      emit(2, "achievement.register(vne_a[0])");
+      emit(1, "def vne_ach(key):");
+      emit(2, "if key in persistent.vne_ach:");
+      emit(3, "return");
+      emit(2, "persistent.vne_ach.add(key)");
+      emit(2, "achievement.grant(key)");
+      emit(2, "for a in VNE_ACH:");
+      emit(3, "if a[0] == key:");
+      emit(4, 'renpy.show_screen("vne_ach_pop", name=a[1], img=a[3])');
+      emit(4, "renpy.restart_interaction()");
+      const auto = [];
+      for (const a of achs) if (a.auto && (a.conds || []).length) {
+        const { code, problems } = ifCond(a, project);
+        for (const p of problems) warnings.push(`Достижение «${a.name}»: условие — ${p}.`);
+        if (code) auto.push(`(${py(achKey(a))}, lambda: ${code})`);
+      }
+      if (auto.length) {
+        emit(1, `VNE_ACH_AUTO = [${auto.join(", ")}]`);
+        emit(1, "def vne_ach_check():");
+        emit(2, "if main_menu or _in_replay:");
+        emit(3, "return");
+        emit(2, "for k, f in VNE_ACH_AUTO:");
+        emit(3, "if k not in persistent.vne_ach:");
+        emit(4, "try:");
+        emit(5, "ok = f()");
+        emit(4, "except Exception:");
+        emit(5, "ok = False");
+        emit(4, "if ok:");
+        emit(5, "vne_ach(k)");
+        emit(1, 'config.overlay_screens.append("vne_ach_watch")');
+      }
+    }
+    if (tracks.length) {
+      emit(1, "vne_mr = MusicRoom(fadeout=1.0)");
+      emit(1, `VNE_MUSIC = [${tracks.map(t => `(${py(String(t.file).trim())}, ${py(t.name || String(t.file).replace(/^.*\//, "").replace(/\.[^.]+$/, ""))})`).join(", ")}]`);
+      emit(1, "for vne_f, vne_t in VNE_MUSIC:");
+      emit(2, "vne_mr.add(vne_f)");
+    }
+    if (replays.length) {
+      const firstBg = s => { const l = (s.lines || []).find(x => x.type === "bg" && x.image && !bgColor(x.image)); return l ? String(l.image).trim() : ""; };
+      emit(1, `VNE_REPLAY = [${replays.map(s => { const im = String(s.replay.image || "").trim() || firstBg(s); return `(${py(labelOf[s.id])}, ${py(s.replay.name || s.title || labelOf[s.id])}, ${im ? py(im) : "None"})`; }).join(", ")}]`);
+    }
     out.push("");
+    if (achs.length) out.push("default persistent.vne_ach = set()", "");
     const galFrom = out.length;
     // окно в общем стиле «Окна и настройки»; тело — с отступом 3 внутри vbox
     const head = (kind, title, counter) => {
@@ -2665,6 +2794,111 @@ function generate(project) {
       emit(1, 'key "game_menu" action Hide("vne_gallery_view")');
       out.push("");
     }
+    const scroll = 'mousewheel True draggable True scrollbars "vertical" vscrollbar_unscrollable "hide" vscrollbar_xsize 8 vscrollbar_base_bar Solid("#ffffff14") vscrollbar_thumb Solid("#ffd27a99")';
+    if (achs.length) {
+      out.push("screen vne_achievements():");
+      head("achievements", "Достижения", "(len([a for a in VNE_ACH if a[0] in persistent.vne_ach]), len(VNE_ACH))");
+      emit(3, "viewport:");
+      emit(4, scroll);
+      emit(4, "vbox:");
+      emit(5, "spacing 10 xfill True");
+      emit(5, "for key, name, desc, img, hidden in VNE_ACH:");
+      emit(6, "$ got = key in persistent.vne_ach");
+      emit(6, "frame:");
+      emit(7, "xfill True padding (16, 10)");
+      emit(7, 'background Solid("#ffffff1c" if got else "#ffffff0a")');
+      emit(7, "hbox:");
+      emit(8, "spacing 18");
+      emit(8, 'frame xysize (72, 72) padding (0, 0) background Solid("#00000040"):');
+      emit(9, "if img and (got or not hidden):");
+      emit(10, 'add Transform(img, xysize=(72, 72), fit="contain", matrixcolor=(IdentityMatrix() if got else SaturationMatrix(0) * BrightnessMatrix(-0.35)))');
+      emit(9, "else:");
+      emit(10, 'text ("{font=DejaVuSans.ttf}★{/font}" if got else "?") xalign 0.5 yalign 0.5 size 40 color ("#ffd27a" if got else "#8a8fa0")');
+      emit(8, "vbox:");
+      emit(9, "yalign 0.5");
+      emit(9, "if got or not hidden:");
+      emit(10, 'text "[name!q]" size 28 color ("#ffffff" if got else "#a0a4b4")');
+      emit(10, "if desc:");
+      emit(11, 'text "[desc!q]" size 20 color ("#dddddd" if got else "#8a8fa0")');
+      emit(9, "else:");
+      emit(10, 'text "???" size 28 color "#8a8fa0"');
+      emit(10, 'text "Скрытое достижение" size 20 color "#8a8fa0"');
+      out.push("");
+      out.push("transform vne_ach_tr:");
+      emit(1, "on show:");
+      emit(2, "alpha 0.0 yoffset -40");
+      emit(2, "easein 0.35 alpha 1.0 yoffset 0");
+      emit(1, "on hide:");
+      emit(2, "easeout 0.4 alpha 0.0");
+      out.push("");
+      out.push("screen vne_ach_pop(name, img=None):");
+      emit(1, "zorder 300");
+      emit(1, "frame at vne_ach_tr:");
+      emit(2, "xalign 0.5 ypos 30 padding (22, 14)");
+      emit(2, `background ${winBg("achievements")}`);
+      emit(2, "hbox:");
+      emit(3, "spacing 16");
+      emit(3, "if img:");
+      emit(4, 'add Transform(img, xysize=(64, 64), fit="contain") yalign 0.5');
+      emit(3, "else:");
+      emit(4, 'text "{font=DejaVuSans.ttf}★{/font}" size 48 color "#ffd27a" yalign 0.5');
+      emit(3, "vbox:");
+      emit(4, 'text "Достижение получено" size 18 color "#9aa0b4"');
+      emit(4, 'text "[name!q]" size 28 color "#ffd27a"');
+      emit(1, 'timer 3.5 action Hide("vne_ach_pop")');
+      out.push("");
+      if (achs.some(a => a.auto && (a.conds || []).length)) {
+        out.push("screen vne_ach_watch():");
+        emit(1, "timer 0.5 repeat True action Function(vne_ach_check)");
+        out.push("");
+      }
+    }
+    if (replays.length) {
+      out.push("screen vne_replay():");
+      head("replay", "Повтор сцен", "(len([r for r in VNE_REPLAY if renpy.seen_label(r[0])]), len(VNE_REPLAY))");
+      emit(3, `$ vne_tw = (vne_fw - ${winPad * 2} - 3 * 18 - 30) // 4`);
+      emit(3, "$ vne_th = vne_tw * 9 // 16");
+      emit(3, "vpgrid:");
+      emit(4, "cols 4 spacing 18 " + scroll);
+      emit(4, "for lbl, name, img in VNE_REPLAY:");
+      emit(5, "vbox:");
+      emit(6, "spacing 4");
+      emit(6, "if renpy.seen_label(lbl):");
+      emit(7, "button action Replay(lbl) padding (0, 0):");
+      emit(8, "if img:");
+      emit(9, 'add Transform(img, xysize=(vne_tw, vne_th), fit="cover")');
+      emit(8, "else:");
+      emit(9, 'frame xysize (vne_tw, vne_th) background Solid("#ffffff20"):');
+      emit(10, 'text "{font=DejaVuSans.ttf}▶{/font}" xalign 0.5 yalign 0.5 size 50 color "#ffffff"');
+      emit(7, 'text "[name!q]" size 20 color "#ffffff" xalign 0.5');
+      emit(6, "else:");
+      emit(7, 'frame xysize (vne_tw, vne_th) background Solid("#ffffff10"):');
+      emit(8, 'text "?" xalign 0.5 yalign 0.5 size 60 color "#8a8fa0"');
+      emit(7, 'text "???" size 20 color "#8a8fa0" xalign 0.5');
+      out.push("");
+    }
+    if (tracks.length) {
+      out.push("screen vne_music():");
+      head("music", "Музыка", "(len([t for t in VNE_MUSIC if vne_mr.is_unlocked(t[0])]), len(VNE_MUSIC))");
+      emit(3, 'on "hide" action If(config.main_menu_music, Play("music", config.main_menu_music, fadein=1.0), Stop("music", fadeout=1.0))');
+      emit(3, 'on "replaced" action If(config.main_menu_music, Play("music", config.main_menu_music, fadein=1.0), Stop("music", fadeout=1.0))');
+      emit(3, "hbox:");
+      emit(4, "spacing 30");
+      const cb = (t, a) => emit(4, `textbutton ${str(t)} action ${a} text_size 26 text_idle_color "#c8ccd8" text_hover_color "#ffffff" text_selected_color "#ffd27a"`);
+      cb("{font=DejaVuSans.ttf}◀{/font} Назад", "vne_mr.Previous()"); cb("{font=DejaVuSans.ttf}■{/font} Стоп", "vne_mr.Stop()"); cb("Вперёд {font=DejaVuSans.ttf}▶{/font}", "vne_mr.Next()");
+      cb("Перемешать", "vne_mr.ToggleShuffle()"); cb("По кругу", "vne_mr.ToggleLoop()");
+      emit(3, "viewport:");
+      emit(4, scroll);
+      emit(4, "vbox:");
+      emit(5, "spacing 6 xfill True");
+      emit(5, "for f, t in VNE_MUSIC:");
+      emit(6, "if vne_mr.is_unlocked(f):");
+      emit(7, 'textbutton "{font=DejaVuSans.ttf}♪{/font}  [t!q]" action vne_mr.Play(f) xfill True background Solid("#ffffff0a") hover_background Solid("#ffffff1c") selected_background Solid("#ffd27a30") padding (18, 10) text_size 26 text_idle_color "#dddddd" text_hover_color "#ffffff" text_selected_color "#ffd27a"');
+      emit(6, "else:");
+      emit(7, 'frame xfill True padding (18, 10) background Solid("#ffffff06"):');
+      emit(8, 'text "???" size 26 color "#8a8fa0"');
+      out.push("");
+    }
     themeLines(galFrom);
   }
 
@@ -2680,6 +2914,7 @@ function generate(project) {
     const where = `Сцена «${s.title || labelOf[s.id]}»`;
     out.push(`label ${labelOf[s.id]}:`);
     sceneLine[s.id] = out.length + 1;
+    if (replays.length) emit(1, `if _in_replay and _in_replay != ${py(labelOf[s.id])}:`), emit(2, "$ renpy.end_replay()");
     if (s.ending && s.ending.on) {
       const key = py(labelOf[s.id]);
       emit(1, `if ${key} not in persistent.vne_endings:`);
@@ -2720,6 +2955,12 @@ function generate(project) {
           emit(1, `hide ${ln.image}`);
           if (ln.transition) emit(1, `with ${ln.transition}`);
           break;
+        case "ach": {
+          const a = achs.find(x => x.id === ln.ach);
+          if (!a) { warnings.push(`${where}: в команде «Достижение» не выбрано достижение.`); break; }
+          emit(1, `$ vne_ach(${py(achKey(a))})`);
+          break;
+        }
         case "music":
           if (ln.action === "stop") emit(1, `stop music fadeout ${num(ln.fade, 1.0)}`);
           else if (ln.file) emit(1, `play music ${str(ln.file)}${ln.fade ? " fadein " + num(ln.fade) : ""}`);
@@ -3051,6 +3292,7 @@ function generate(project) {
 
     out.push(`label ${scr}:`);
     sceneLine[m.id] = out.length + 1;
+    if (replays.length) emit(1, "if _in_replay:"), emit(2, "$ renpy.end_replay()");
     emit(1, `$ _vne_ev = vne_pick_event(${py("map:" + m.id)})`);
     emit(1, "if _vne_ev:");
     emit(2, "jump expression _vne_ev");
