@@ -4224,6 +4224,35 @@ function generate(project) {
     if (!(c.avatar || c.image)) { warnings.push(`Персонаж «${c.name}»: для показа на карте нужен тег картинок или аватар.`); return; }
     npcEntries.push({ c, s, key: `npc:${c.id}:${i}` });
   });
+  // зоны-многоугольники: своя фигура (Canvas) — для вида и для области клика
+  const isPoly = loc => loc.kind !== "image" && loc.shape === "poly" && Array.isArray(loc.pts) && loc.pts.length >= 3;
+  if (maps.some(m => (m.locations || []).some(isPoly))) {
+    out.push("init python:");
+    emit(1, "class VnePoly(renpy.Displayable):");
+    emit(2, "def __init__(self, pts, color, size, **kw):");
+    emit(3, "super(VnePoly, self).__init__(**kw)");
+    emit(3, "self.pts = pts");
+    emit(3, "self.color = renpy.easy.color(color)");
+    emit(3, "self.size = size");
+    emit(2, "def render(self, width, height, st, at):");
+    emit(3, "w, h = self.size");
+    emit(3, "r = renpy.Render(w, h)");
+    emit(3, "if self.color.alpha > 0:");
+    emit(4, "r.canvas().polygon(self.color, [(x * w, y * h) for x, y in self.pts])");
+    emit(3, "return r");
+    emit(2, "def visit(self):");
+    emit(3, "return []");
+    out.push("");
+  }
+  // подсветка зоны: цвет + сила (%); старые проекты — loc.idle / loc.hover (#rrggbbaa)
+  const zoneHl = loc => {
+    const old = s => /^#[0-9a-f]{8}$/i.test(s || "") ? s : null;
+    const c = /^#[0-9a-f]{6}$/i.test(loc.hlColor || "") ? loc.hlColor : null;
+    const a = (v, d) => hexA(c || "#ffffff", v ?? d);
+    return {
+      idle: c || loc.hlIdle != null ? a(loc.hlIdle, 9) : old(loc.idle) || "#ffffff18",
+      hover: c || loc.hlHover != null ? a(loc.hlHover, 31) : old(loc.hover) || "#ffffff50" };
+  };
   for (const m of maps) {
     const where = `Карта «${m.name}»`;
     const scr = labelOf[m.id];
@@ -4254,12 +4283,29 @@ function generate(project) {
         if (loc.showName !== false)
           emit(ind, `text ${label(loc.name)} xpos int(${W} * ${pct(num(loc.x) + num(loc.w) / 2)}) ypos int(${H} * ${pct(num(loc.y) + num(loc.h))}) xanchor 0.5 yanchor 1.0 size 22 color "#ffffff" outlines [(2, "#000000", 0, 0)]`);
         if (!loc.image) warnings.push(`${where}: у локации «${loc.name}» не выбрана картинка.`);
+      } else if (isPoly(loc)) {
+        const w = num(loc.w) || 1, hh = num(loc.h) || 1, x0 = num(loc.x), y0 = num(loc.y);
+        const rel = `[${loc.pts.map(([x, y]) => `(${((num(x) - x0) / w).toFixed(4)}, ${((num(y) - y0) / hh).toFixed(4)})`).join(", ")}]`;
+        const hl = zoneHl(loc);
+        emit(ind, "imagebutton:");
+        emit(ind + 1, `pos ${pos}`);
+        // фигуру рисуем непрозрачной, силу подсветки задаёт alpha (полупрозрачный цвет на холсте темнеет)
+        const pd = c => `Transform(VnePoly(${rel}, "${c.slice(0, 7)}", ${size}), alpha=${(parseInt(c.slice(7, 9), 16) / 255).toFixed(3)})`;
+        emit(ind + 1, `idle ${pd(hl.idle)}`);
+        emit(ind + 1, `hover ${pd(hl.hover)}`);
+        emit(ind + 1, `focus_mask VnePoly(${rel}, "#ffffff", ${size})`);
+        emit(ind + 1, `action Return(${py(loc.id)})`);
+        if (loc.showName !== false) {
+          const cx = loc.pts.reduce((s, p) => s + num(p[0]), 0) / loc.pts.length, cy = loc.pts.reduce((s, p) => s + num(p[1]), 0) / loc.pts.length;
+          emit(ind, `text ${label(loc.name)} xpos int(${W} * ${pct(cx)}) ypos int(${H} * ${pct(cy)}) anchor (0.5, 0.5) size 26 color "#ffffff" outlines [(2, "#000000", 0, 0)]`);
+        }
       } else {
+        const hl = zoneHl(loc);
         emit(ind, "button:");
         emit(ind + 1, `pos ${pos}`);
         emit(ind + 1, `xysize ${size}`);
-        emit(ind + 1, `background Solid(${str(loc.idle || "#ffffff18")})`);
-        emit(ind + 1, `hover_background Solid(${str(loc.hover || "#ffffff50")})`);
+        emit(ind + 1, `background Solid("${hl.idle}")`);
+        emit(ind + 1, `hover_background Solid("${hl.hover}")`);
         emit(ind + 1, `action Return(${py(loc.id)})`);
         if (loc.showName !== false) emit(ind + 1, `text ${label(loc.name)} align (0.5, 0.5) size 26 color "#ffffff" outlines [(2, "#000000", 0, 0)]`);
       }

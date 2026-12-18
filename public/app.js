@@ -1796,6 +1796,7 @@ window.addEventListener("keydown", e => {
     else if (e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey)) { e.preventDefault(); histApply(1); }
   }
   if (e.key === "Escape") closeModal();
+  if (currentView === "maps" && !isTyping(document.activeElement) && $("#view-maps .map-canvas")?._polyKey?.(e)) { e.preventDefault(); return; }
   if (e.key === "Delete" && !isTyping(document.activeElement) && $("#modal").classList.contains("hidden")) {
     if (currentView === "story" && sel) { e.preventDefault(); scene(sel) ? deleteScene(sel) : deleteMap(sel); }
     else if (currentView === "maps") { e.preventDefault(); deleteSelectedLocation(); }
