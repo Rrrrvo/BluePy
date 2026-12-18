@@ -6,6 +6,7 @@ const GAME_KINDS = {
   puzzle: { name: "Пазл", icon: "🧩", hint: "Картинка режется на кусочки и перемешивается — собрать обратно. Для порванного письма загрузите картинку письма." },
   search: { name: "Обыск", icon: "🔦", hint: "Игрок осматривает локацию: кликает по местам (ящик, шкаф, картина), читает, что там, и забирает найденные предметы. Обыскал всё — победа." },
   present: { name: "Предъявить улику", icon: "🗂", hint: "Допрос: игрок открывает сумку и выбирает предмет, который докажет его правоту. Поставьте команду сразу после реплики вроде «Докажи!»." },
+  pipes: { name: "Трубы и провода", icon: "🔧", hint: "Поле из кусков трубы или провода: клик поворачивает кусок. Нужно провести воду (или ток) от входа слева до выхода справа. Каждый раз поле новое и всегда решаемое." },
   board: { name: "Доска улик", icon: "📌", hint: "Карточки с фактами на доске: игрок соединяет нитками те, что связаны. Все правильные связи найдены — победа." },
 };
 const PUZZLE_MODES = [
@@ -24,7 +25,7 @@ function gameEditor(l) {
       h("button", { class: kind === k ? "on" : "", onclick: () => { l.kind = k; changed(true); } }, `${g.icon} ${g.name}`))),
     h("div", { class: "muted", style: "font-size:11px" }, GAME_KINDS[kind].hint),
     h("label", { class: "field-label" }, kind === "present" ? "Вопрос сверху" : "Заголовок сверху (необязательно)",
-      inp(l, "title", { placeholder: { code: "Сейф в кабинете", find: "Найдите улики", puzzle: "Соберите письмо", search: "Обыщите кабинет", present: "Чем вы это докажете?", board: "Что здесь связано?" }[kind] })),
+      inp(l, "title", { placeholder: { code: "Сейф в кабинете", find: "Найдите улики", puzzle: "Соберите письмо", search: "Обыщите кабинет", pipes: "Почините водопровод", present: "Чем вы это докажете?", board: "Что здесь связано?" }[kind] })),
   ];
   if (kind === "present") out.push(...presentFields(l));
   if (kind === "board") out.push(...boardFields(l));
@@ -32,6 +33,7 @@ function gameEditor(l) {
   if (kind === "find") out.push(...findFields(l));
   if (kind === "search") out.push(...findFields(l, true));
   if (kind === "puzzle") out.push(...puzzleFields(l));
+  if (kind === "pipes") out.push(...pipesFields(l));
   out.push(...resultFields(l));
   return out;
 }
@@ -389,4 +391,54 @@ async function tearPuzzle(l, url, cols, rows, again = false) {
   } catch (e) { toast("Не удалось порвать картинку: " + e.message, true); }
   TEARING.delete(l);
   changed(true);
+}
+
+// ---- трубы и провода: поле генерируется в игре, здесь — размер, вид и пример ----
+const pipesSize = l => [Math.max(3, Math.min(8, Math.floor(Number(l.pcols) || 5))), Math.max(3, Math.min(7, Math.floor(Number(l.prows) || 4)))];
+// пример поля для превью: тот же способ, что и в игре — случайный путь слева направо + лишние куски
+function pipesSample(cols, rows) {
+  const R = n => Math.floor(Math.random() * n);
+  const start = [R(rows), 0], key = ([r, c]) => r * cols + c;
+  const nb = ([r, c]) => [[r - 1, c], [r, c + 1], [r + 1, c], [r, c - 1]].filter(([y, x]) => y >= 0 && y < rows && x >= 0 && x < cols);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = R(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const seen = new Set([key(start)]), stack = [[start, shuffle(nb(start))]];
+  while (stack.length && stack[stack.length - 1][0][1] !== cols - 1) {
+    const top = stack[stack.length - 1];
+    if (!top[1].length) { stack.pop(); continue; }
+    const n = top[1].pop();
+    if (!seen.has(key(n))) { seen.add(key(n)); stack.push([n, shuffle(nb(n))]); }
+  }
+  const path = stack.map(x => x[0]), m = Array(cols * rows).fill(0), on = new Set(path.map(key));
+  const dir = (a, b) => b[0] < a[0] ? 1 : b[1] > a[1] ? 2 : b[0] > a[0] ? 4 : 8;
+  path.forEach((p, k) => { m[key(p)] = (k ? dir(p, path[k - 1]) : 8) | (k < path.length - 1 ? dir(p, path[k + 1]) : 2); });
+  const rot = x => ((x << 1) | (x >> 3)) & 15;
+  for (let i = 0; i < m.length; i++) if (!on.has(i)) { let x = [5, 3, 3, 7, 5][R(5)]; for (let k = R(4); k; k--) x = rot(x); m[i] = x; }
+  return { m, on, rs: start[0], re: path[path.length - 1][0] };
+}
+function pipesFields(l) {
+  const [cols, rows] = pipesSize(l);
+  const wires = l.theme === "wires";
+  const S = pipesSample(cols, rows), ts = 30, pad = 18, w = cols * ts + pad * 2, hgt = rows * ts;
+  const on = wires ? "#ffd24a" : "#4fb3ff", off = wires ? "#6b6b6b" : "#7d8799", pw = wires ? 4 : 9;
+  const svgNS = "http://www.w3.org/2000/svg", svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${hgt}`); svg.setAttribute("class", "mg-pipes");
+  const line = (x1, y1, x2, y2, c) => { const e = document.createElementNS(svgNS, "line"); Object.entries({ x1, y1, x2, y2, stroke: c, "stroke-width": pw, "stroke-linecap": "square" }).forEach(([k, v]) => e.setAttribute(k, v)); svg.append(e); };
+  for (let i = 0; i < S.m.length; i++) {
+    const cx = pad + (i % cols) * ts + ts / 2, cy = Math.floor(i / cols) * ts + ts / 2, c = S.on.has(i) ? on : off, x = S.m[i];
+    const r = document.createElementNS(svgNS, "rect");
+    Object.entries({ x: cx - ts / 2 + 1, y: cy - ts / 2 + 1, width: ts - 2, height: ts - 2, fill: "#1b1d26" }).forEach(([k, v]) => r.setAttribute(k, v)); svg.append(r);
+    if (x & 1) line(cx, cy, cx, cy - ts / 2, c); if (x & 2) line(cx, cy, cx + ts / 2, cy, c);
+    if (x & 4) line(cx, cy, cx, cy + ts / 2, c); if (x & 8) line(cx, cy, cx - ts / 2, cy, c);
+  }
+  line(0, S.rs * ts + ts / 2, pad, S.rs * ts + ts / 2, on); line(w - pad, S.re * ts + ts / 2, w, S.re * ts + ts / 2, on);
+  return [
+    h("div", { class: "seg" }, ...[["pipes", "💧 трубы (вода)"], ["wires", "⚡ провода (ток)"]].map(([v, t]) =>
+      h("button", { class: (l.theme || "pipes") === v ? "on" : "", onclick: () => { l.theme = v; changed(true); } }, t))),
+    h("div", { class: "mg-pipes-wrap", title: "Пример уже собранного поля. В игре куски будут повёрнуты случайно." }, svg),
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr 110px" },
+      h("label", {}, "Столбцов", inp(l, "pcols", { type: "number", min: "3", max: "8", placeholder: "5", after: () => changed(true) })),
+      h("label", {}, "Рядов", inp(l, "prows", { type: "number", min: "3", max: "7", placeholder: "4", after: () => changed(true) })),
+      h("label", {}, "Время, с", inp(l, "limit", { type: "number", min: "0", placeholder: "без лимита" }))),
+    h("div", { class: "muted", style: "font-size:11px" }, `Поле ${cols}×${rows}. Выше — пример собранного поля; в игре куски перемешаны, а лишние куски сбивают с толку. Чем больше поле, тем сложнее.`),
+  ];
 }
