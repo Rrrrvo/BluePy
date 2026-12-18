@@ -605,7 +605,7 @@ function lineBody(l, idx, s) {
     }
     case "input":
       return [h("label", {}, "Вопрос игроку", inp(l, "prompt", { placeholder: "Как вас зовут?" })),
-        h("div", { style: "display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 56px;gap:6px" },
+        h("div", { class: "grid-fields", style: "grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px" },
           h("label", {}, "Переменная", inp(l, "var", { class: "mono", placeholder: "player_name" })),
           h("label", {}, "Если пусто", inp(l, "def", { placeholder: "Алекс" })),
           h("label", {}, "Макс.", inp(l, "max", { type: "number", min: "1", placeholder: "20" }))),
