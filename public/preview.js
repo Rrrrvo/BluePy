@@ -27,7 +27,7 @@ function openScenePreview(sceneId) {
   closeScenePreview();
   pvInitVars();
   const stage = h("div", { class: "pv-stage" },
-    h("div", { class: "pv-bg" }), h("div", { class: "pv-sprites" }), h("div", { class: "pv-fx" }),
+    h("div", { class: "pv-bg" }), h("div", { class: "pv-sprites" }), h("div", { class: "pv-tod" }), h("div", { class: "pv-wx" }), h("div", { class: "pv-fx" }),
     h("div", { class: "pv-notes" }), h("div", { class: "pv-ui" }));
   const bar = h("div", { class: "pv-bar" },
     h("b", { class: "pv-title" }),
@@ -66,6 +66,7 @@ function pvStart(sceneId, keepState) {
   PV.sceneId = sceneId; PV.idx = 0;
   if (!keepState) {
     PV.sprites.clear(); PV.history = []; PV.outfit = {};
+    PV.period = Number(calendarOf().startPeriod) || 0; PV.todOff = false; pvTod(); pvWeather("none");
     $pv(".pv-bg").style.cssText = "background:#000";
     $pv(".pv-sprites").innerHTML = "";
   }
@@ -171,6 +172,79 @@ function pvHideSprite(image, trans) {
 // оформление окна диалога и кнопок выбора — как в «Интерфейсе»
 const pvPx = v => `${(Number(v) || 0) * 100 / GW()}cqw`;
 const pvHexA = (c, a) => (c || "#000000") + Math.round((Number(a) || 0) * 2.55).toString(16).padStart(2, "0");
+// теги Ren'Py в реплике → оформление в превью (пауза и скорость печати пропускаются)
+function pvRich(text) {
+  const root = document.createElement("span");
+  const stack = [root];
+  const top = () => stack[stack.length - 1];
+  const cxLinked = new Set();
+  const words = P.codex?.on ? (P.codex.entries || []).filter(e => e.name && e.auto !== false)
+    .flatMap(e => [e.name, ...String(e.alias || "").split(",")].map(w => [w.trim(), e.id])).filter(([w]) => w.length > 1).sort((a, b) => b[0].length - a[0].length) : [];
+  const addText = t => {
+    if (!t) return;
+    const fx = stack.map(n => n.dataset?.fx).filter(Boolean).pop();
+    if (words.length && !stack.some(n => n.dataset?.fx)) {
+      for (const [w, id] of words) {
+        if (cxLinked.has(id)) continue;
+        const m = new RegExp(`(?<![\\p{L}\\p{N}_])${w.replace(/[.*+?^${}()|[\]\\]/g, c => "\\" + c)}(?![\\p{L}\\p{N}_])`, "iu").exec(t);
+        if (!m) continue;
+        cxLinked.add(id);
+        addText(t.slice(0, m.index));
+        top().append(h("span", { class: "pv-cx", style: `color:${P.codex.link || "#ffd27a"}`, title: "Ссылка на запись энциклопедии" }, m[0]));
+        addText(t.slice(m.index + m[0].length));
+        return;
+      }
+    }
+    if (fx === "wave" || fx === "shake") [...t].forEach((c, i) => top().append(h("span", { style: fx === "wave" ? `animation-delay:${-i * 0.09}s` : "" }, c === " " ? "\u00a0" : c)));
+    else top().append(t);
+  };
+  const open = (cls, style, fx) => { const n = h("span", { class: cls || "", style: style || "" }); if (fx) n.dataset.fx = fx; top().append(n); stack.push(n); };
+  for (const part of String(text ?? "").split(/(\{\{|\{[^{}]*\})/)) {
+    if (!part) continue;
+    if (part === "{{") { addText("{"); continue; }
+    const m = /^\{(\/?)([a-z]+)(?:=([^}]*))?\}$/.exec(part);
+    if (!m) { addText(part); continue; }
+    const [, close, tag, arg] = m;
+    if (close) { if (stack.length > 1 && ["b", "i", "u", "s", "color", "size", "wave", "shake", "a"].includes(tag)) stack.pop(); continue; }
+    if (tag === "b") open("", "font-weight:700");
+    else if (tag === "i") open("", "font-style:italic");
+    else if (tag === "u") open("", "text-decoration:underline");
+    else if (tag === "s") open("", "text-decoration:line-through");
+    else if (tag === "color") open("", `color:${arg}`);
+    else if (tag === "size") { const n = Number(arg); open("", `font-size:${/^[+-]/.test(arg || "") ? `calc(1em + ${n / 1.5}px)` : (n ? pvPx(n) : "1em")}`); }
+    else if (tag === "wave" || tag === "shake") open("pv-" + tag, "", tag);
+    else if (tag === "a") open("pv-cx", `color:${P.codex?.link || "#ffd27a"}`, "a");
+  }
+  return root;
+}
+// оттенок времени суток: как в игре, множением цвета
+function pvTod() {
+  const el = $pv(".pv-tod"); if (!el) return;
+  const cal = calendarOf(), T = cal.tod || {};
+  if (!cal.enabled || !T.on || PV.todOff) { el.style.background = "transparent"; return; }
+  const i = PV.period || 0, def = (typeof TOD_DEF !== "undefined" ? TOD_DEF : [])[i] || ["#ffffff", 0];
+  const c = T.colors?.[i] ?? def[0], s = (T.strength?.[i] ?? def[1]) / 100;
+  const n = parseInt(String(c).slice(1), 16) || 0xffffff;
+  const mix = sh => Math.round(255 + (((n >> sh) & 255) - 255) * s);
+  el.style.background = `rgb(${mix(16)},${mix(8)},${mix(0)})`;
+}
+// погода: частицы CSS, примерно как в игре
+function pvWeather(kind, power = 1, image = "") {
+  const el = $pv(".pv-wx"); if (!el) return;
+  el.innerHTML = ""; el.className = "pv-wx" + (kind === "fireflies" ? " up" : "");
+  el.style.background = kind === "storm" ? "#0a122040" : "";
+  const K = { rain: ["", 50, 0.6, "#d8e6ffaa"], storm: ["", 110, 0.45, "#d8e6ffaa"], snow: ["●", 40, 7, "#ffffffdd"], sakura: ["✿", 26, 8, "#ffb7d0"], leaves: ["❦", 18, 7, "#d9822b"], fireflies: ["●", 28, 9, "#ffe9a0"], image: ["", 20, 7, ""] }[kind];
+  if (!K) return;
+  const [ch, cnt, dur, col] = K;
+  const url = kind === "image" ? pvImg(image) : null;
+  for (let i = 0; i < Math.round(cnt * (Number(power) || 1)); i++) {
+    const d = dur * (0.7 + Math.random() * 0.6);
+    const st = `left:${Math.random() * 110 - 5}%;animation-duration:${d}s;animation-delay:${-Math.random() * d}s;--dx:${kind === "rain" || kind === "storm" ? "-30px" : (Math.random() * 120 - 30) + "px"};--rot:${kind === "sakura" || kind === "leaves" ? 360 : 0}deg;color:${col}`;
+    if (kind === "rain" || kind === "storm") el.append(h("i", { style: st + `;width:2px;height:22px;background:${col}` }));
+    else if (url) el.append(h("i", { style: st }, h("img", { src: url, style: "width:28px" })));
+    else el.append(h("i", { style: st + `;font-size:${kind === "fireflies" ? 8 : kind === "snow" ? 6 + Math.random() * 6 : 14 + Math.random() * 8}px` }, ch));
+  }
+}
 function pvSayBox(ch, text, isPrompt) {
   const say = VNGen.uiConf(P, "say", VNGen.SAY_DEFAULTS);
   const f = P.ui.fonts || {};
@@ -178,7 +252,7 @@ function pvSayBox(ch, text, isPrompt) {
   if (!say.enabled) {
     return h("div", { class: "pv-say" },
       ch ? h("div", { class: "pv-name", style: `color:${ch.color || "#fff"};${font(f.name?.file)}` }, pvFill(ch.name)) : null,
-      h("div", { class: "pv-text" + (ch || isPrompt ? "" : " narr"), style: font(f.text?.file) }, text),
+      h("div", { class: "pv-text" + (ch || isPrompt ? "" : " narr"), style: font(f.text?.file) }, pvRich(text)),
       isPrompt ? null : h("div", { class: "pv-ctc" }, "▼"));
   }
   const w = Math.max(20, Math.min(100, Number(say.width) || 100));
@@ -189,7 +263,7 @@ function pvSayBox(ch, text, isPrompt) {
   return h("div", { class: "pv-say2", style: `height:${pvPx(say.height || 185)};width:${w}%;left:${(100 - w) / 2}%;bottom:${pvPx(say.bottom)};background:${bg}` },
     ch ? h("div", { class: "pv-name2", style: `left:${pvPx(say.nameX)};top:${pvPx(say.nameY)};font-size:${pvPx(say.nameSize || 30)};color:${ch.color || "#fff"};${font(f.name?.file)}` +
       (say.nameBg ? `background:${pvHexA(say.nameBg, say.nameAlpha)};padding:${pvPx(4)} ${pvPx(14)};` : "") }, pvFill(ch.name)) : null,
-    h("div", { class: "pv-text2" + (ch || isPrompt ? "" : " narr"), style: `left:${pvPx(say.textX)};top:${pvPx(say.textY)};width:${pvPx(say.textW)};font-size:${pvPx(say.textSize || 22)};color:${say.textColor || "#fff"};${font(f.text?.file)}` }, text),
+    h("div", { class: "pv-text2" + (ch || isPrompt ? "" : " narr"), style: `left:${pvPx(say.textX)};top:${pvPx(say.textY)};width:${pvPx(say.textW)};font-size:${pvPx(say.textSize || 22)};color:${say.textColor || "#fff"};${font(f.text?.file)}` }, pvRich(text)),
     isPrompt ? null : h("div", { class: "pv-ctc" }, "▼"));
 }
 function pvChoiceStyle() {
@@ -420,7 +494,36 @@ function pvStep() {
       if (x) pvNote(`${l.op === "remove" ? "Вычеркнуто из блокнота" : "📓 В блокноте"}: ${x.title}`, "stat");
       return next();
     }
-    case "time": pvNote("🕐 время идёт"); return next();
+    case "time": {
+      const n = calendarOf().periods.length || 1;
+      if (l.mode === "nextday") PV.period = Number(l.period) || 0;
+      else if (l.mode === "until") PV.period = Number(l.period) || 0;
+      else PV.period = ((PV.period || 0) + (Number(l.n) || 1)) % n;
+      pvTod();
+      pvNote("🕐 время идёт" + (calendarOf().periods[PV.period] ? ": " + calendarOf().periods[PV.period] : ""));
+      return next();
+    }
+    case "weather": {
+      if (l.tod === "off") PV.todOff = true;
+      if (l.tod === "on") PV.todOff = false;
+      pvTod();
+      if ((l.kind || "rain") !== "keep") pvWeather(l.kind || "rain", l.power, l.image);
+      return next();
+    }
+    case "codex": { const e = (P.codex?.entries || []).find(x => x.id === l.entry); if (e && !PV.fast) pvNote(`📖 запись «${e.name}»`, "stat"); return next(); }
+    case "profile": { const c = P.characters.find(x => x.id === l.char); if (c && !PV.fast) pvNote(`👤 профиль: ${c.name}`, "stat"); return next(); }
+    case "chapter": {
+      if (PV.fast || l.card === false || !(l.num || l.title)) return next();
+      const L = P.chapterLook || {};
+      const card = h("div", { class: "pv-chcard", style: `background:${L.bg || "#000"}` },
+        l.num ? h("div", { style: `color:${L.numColor || "#ffd27a"};font-size:${pvPx(Number(L.numSize) || 40)}` }, l.num) : null,
+        h("div", { style: `color:${L.titleColor || "#fff"};font-size:${pvPx(Number(L.titleSize) || 76)}` }, l.title || ""));
+      $pv(".pv-stage").append(card);
+      PV.waiting = "timer";
+      const sid = PV.sceneId, i = PV.idx;
+      setTimeout(() => { card.remove(); if (PV.root && PV.sceneId === sid && PV.idx === i) { PV.waiting = null; PV.idx++; pvRun(); } }, (Number(l.dur) || Number(L.dur) || 2.5) * 1000);
+      return "wait";
+    }
     case "shop": { const sh = P.shops.find(x => x.id === l.shop); pvNote(`🛒 открывается магазин «${sh?.name || "?"}»`); return next(); }
     case "hud": pvNote(l.visible === false ? "HUD скрыт" : "HUD показан"); return next();
     case "set": if (l.code) pvNote("$ " + l.code); return next();

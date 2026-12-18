@@ -42,7 +42,7 @@ function renderGame() {
     h("p", { class: "hint" }, "Пустое поле — остаётся как в options.rpy проекта. Название и версия попадают и в имя архива при сборке, например ",
       h("code", {}, `${(g.buildName || "MyNovel")}-${g.version || "1.0"}-pc.zip`), ". Разрешение экрана меняется в ⚙ Настройках."));
 
-  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection(), achievementsSection(), replaySection(), musicSection(), flowSection())));
+  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection(), achievementsSection(), codexSection(), chaptersSection(), profilesSection(), replaySection(), musicSection(), flowSection())));
 }
 
 VIEWS.game = { render: renderGame };
@@ -137,6 +137,93 @@ function achievementsSection() {
     ...list.map(card),
     h("button", { onclick: () => { list.push({ id: uid("a"), name: "", desc: "", image: "", hidden: false, auto: false, conds: [], join: "and" }); changed(true); } }, "+ достижение"),
     list.length ? menuBtnNote(["achievements"]) : null);
+}
+
+// ---------- энциклопедия ----------
+function codexSection() {
+  const C = P.codex;
+  C.entries ||= [];
+  const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!C.on, onchange: e => { C.on = e.target.checked; changed(true); } }), " Включить энциклопедию");
+  const about = h("p", { class: "hint" }, "Словарь мира: места, термины, события, персонажи. Записи открываются навсегда, между прохождениями. Слово из записи в тексте реплики само становится ссылкой — игрок нажимает на него и читает статью, а запись открывается, как только слово встретилось.");
+  if (!C.on) return h("section", { class: "v-form" }, h("h2", {}, "📖 Энциклопедия"), about, toggle);
+  const cats = [...new Set(C.entries.map(e => String(e.cat || "").trim()).filter(Boolean))];
+  const uses = id => P.scenes.reduce((n, s) => n + s.lines.filter(l => l.type === "codex" && l.entry === id).length, 0);
+  const card = (e, i) => h("div", { class: "event" },
+    h("div", { class: "row" },
+      h("span", { class: "fixed" }, "📖"),
+      inp(e, "name", { placeholder: "Название, напр. «Аркана»" }),
+      inp(e, "cat", { placeholder: "раздел: Места", list: "cx-cats", style: "max-width:150px" }),
+      h("button", { class: "mini fixed", title: "Выше", disabled: i === 0, onclick: () => { C.entries.splice(i - 1, 0, C.entries.splice(i, 1)[0]); changed(true); } }, "↑"),
+      h("button", { class: "mini fixed danger", title: "Удалить запись", onclick: () => {
+        const n = uses(e.id);
+        if (!confirm(`Удалить запись «${e.name}»?` + (n ? ` Она открывается командами в сюжете: ${n}.` : ""))) return;
+        C.entries.splice(i, 1); changed(true);
+      } }, "✕")),
+    h("textarea", { rows: 3, placeholder: "Текст статьи", oninput: ev => { e.text = ev.target.value; changed(false); } }, e.text || ""),
+    h("div", { class: "row" }, ...imageField(e, "image", "картинка (необязательно)", stem => "codex " + imgWord(stem))),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: e.auto !== false, onchange: ev => { e.auto = ev.target.checked; changed(true); } }), " слово в репликах — ссылка; запись открывается, когда оно встретилось"),
+    e.auto !== false ? h("label", {}, "Другие формы слова (через запятую)", inp(e, "alias", { placeholder: "Арканы, Аркане, Аркану" })) : null,
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!e.start, onchange: ev => { e.start = ev.target.checked; changed(false); } }), " открыта с самого начала"));
+  return h("section", { class: "v-form" }, h("h2", {}, `📖 Энциклопедия (${C.entries.length})`), about, toggle,
+    h("datalist", { id: "cx-cats" }, ...cats.map(c => h("option", { value: c }))),
+    h("div", { class: "grid2" },
+      h("label", {}, "Заголовок окна", inp(C, "title", { placeholder: "Энциклопедия" })),
+      h("label", {}, "Цвет ссылок в тексте", h("div", { class: "row" }, h("input", { type: "color", value: C.link || "#ffd27a", oninput: e => { C.link = e.target.value; changed(false); } })))),
+    h("label", {}, "Уведомление при открытии ({name} — название записи; пусто — без уведомления)", inp(C, "notify", { placeholder: "Новая запись: {name}" })),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: C.seenNotify !== false, onchange: e => { C.seenNotify = e.target.checked; changed(false); } }), " уведомлять и тогда, когда запись открылась словом в тексте"),
+    ...C.entries.map(card),
+    h("button", { onclick: () => { C.entries.push({ id: uid("cx"), name: "", cat: cats[0] || "", text: "", image: "", alias: "", auto: true, start: false }); changed(true); } }, "+ запись"),
+    h("p", { class: "hint" }, "Открыть энциклопедию: кнопка главного меню «Энциклопедия» и/или кнопка на экране игры «Открыть → Энциклопедию». Команда сцены «Энциклопедия» открывает запись без слова в тексте."),
+    menuBtnNote(["codex"]));
+}
+
+// ---------- главы ----------
+function chaptersSection() {
+  P.chapterLook ||= {};
+  const L = P.chapterLook;
+  const list = [];
+  for (const s of P.scenes) for (const l of s.lines) if (l.type === "chapter") list.push({ s, l });
+  const col = (k, d, t) => h("label", { class: "row" }, h("input", { type: "color", value: L[k] || d, oninput: e => { L[k] = e.target.value; changed(false); redraw(); } }), h("span", {}, " " + t));
+  const pv = h("div", { class: "ch-pv" });
+  const redraw = () => {
+    pv.style.background = L.bg || "#000000";
+    pv.innerHTML = "";
+    const f = list[0]?.l || { num: "Глава 1", title: "Начало" };
+    pv.append(f.num ? h("div", { style: `color:${L.numColor || "#ffd27a"};font-size:${(Number(L.numSize) || 40) / 5}px` }, f.num) : "",
+      h("div", { style: `color:${L.titleColor || "#ffffff"};font-size:${(Number(L.titleSize) || 76) / 5}px` }, f.title || "Название главы"));
+  };
+  redraw();
+  return h("section", { class: "v-form" }, h("h2", {}, `🔖 Главы (${list.length})`),
+    h("p", { class: "hint" }, "Глава ставится командой «Глава» в сцене: показывает заставку и запоминается навсегда. В главном меню «Главы» игрок может начать игру с любой открытой главы (с начала сцены, где стоит команда; переменные — как в начале игры)."),
+    list.length ? h("div", { class: "end-list" }, ...list.map(({ s, l }) => h("div", { class: "row" },
+      h("span", { class: "fixed" }, "🔖"), h("b", {}, [l.num, l.title].filter(Boolean).join(". ") || "(без названия)"),
+      h("span", { class: "muted" }, "сцена «" + (s.title || s.label) + "»"),
+      h("button", { class: "mini fixed", onclick: () => gotoNode(s.id) }, "открыть →")))) : h("p", { class: "muted" }, "Пока нет ни одной команды «Глава»."),
+    h("div", { class: "grid2" },
+      h("label", {}, "Заголовок окна «Главы»", inp(L, "title", { placeholder: "Главы" })),
+      h("label", {}, "Заставка, секунд", inp(L, "dur", { type: "number", min: "0.5", step: "0.5", placeholder: "2.5" }))),
+    h("div", { class: "grid3" }, col("bg", "#000000", "фон заставки"), col("numColor", "#ffd27a", "номер главы"), col("titleColor", "#ffffff", "название")),
+    h("div", { class: "grid2" },
+      h("label", {}, "Размер номера", inp(L, "numSize", { type: "number", placeholder: "40", after: redraw })),
+      h("label", {}, "Размер названия", inp(L, "titleSize", { type: "number", placeholder: "76", after: redraw }))),
+    pv,
+    list.length ? menuBtnNote(["chapters"]) : null);
+}
+
+// ---------- профили персонажей ----------
+function profilesSection() {
+  P.profiles ||= {};
+  const on = P.characters.filter(c => c.profile?.on);
+  return h("section", { class: "v-form" }, h("h2", {}, `👤 Профили персонажей (${on.length})`),
+    h("p", { class: "hint" }, "Карточки персонажей для игрока: портрет, описание и факты, которые открываются по ходу сюжета. Включаются у каждого персонажа во вкладке «Персонажи» → «Профиль». Открытое запоминается навсегда."),
+    on.length ? h("div", { class: "end-list" }, ...on.map(c => h("div", { class: "row" },
+      h("span", { class: "fixed" }, "👤"), h("b", { style: `color:${c.color || "#fff"}` }, c.name || c.var),
+      h("span", { class: "muted" }, `фактов: ${(c.profile.facts || []).filter(f => f.text).length}`),
+      h("button", { class: "mini fixed", onclick: () => { charsState.sel = c.id; setView("chars"); } }, "открыть →")))) : h("p", { class: "muted" }, "Профиль пока не включён ни у одного персонажа."),
+    h("div", { class: "grid2" },
+      h("label", {}, "Заголовок окна", inp(P.profiles, "title", { placeholder: "Персонажи" })),
+      h("label", {}, "Уведомление ({name} — имя; пусто — без)", inp(P.profiles, "notify", { placeholder: "Новое о персонаже: {name}" }))),
+    on.length ? menuBtnNote(["profiles"]) : null);
 }
 
 // ---------- повтор сцен ----------
@@ -262,6 +349,11 @@ function storyCheck() {
       if (l.type === "outfit" && !P.characters.some(x => x.id === l.char)) add("error", `${n}: в команде «Одежда» не выбран персонаж.`, s.id);
       if (l.type === "outfit" && l.outfit && !(P.characters.find(x => x.id === l.char)?.outfits || []).some(o => o.id === l.outfit)) add("error", `${n}: в команде «Одежда» выбран удалённый наряд.`, s.id);
       if (l.type === "phone" && !(P.phone?.contacts || []).some(x => x.id === l.contact)) add("error", `${n}: в команде «Телефон» не выбран контакт.`, s.id);
+      if (l.type === "codex" && !(P.codex?.entries || []).some(x => x.id === l.entry && x.name)) add("error", `${n}: в команде «Энциклопедия» не выбрана запись.`, s.id);
+      if (l.type === "codex" && !P.codex?.on) add("warn", `${n}: команда «Энциклопедия», но энциклопедия выключена (вкладка «Игра»).`, s.id);
+      if (l.type === "profile" && !P.characters.some(x => x.id === l.char && x.profile?.on)) add("error", `${n}: в команде «Профиль» не выбран персонаж с профилем.`, s.id);
+      if (l.type === "chapter" && !String(l.num || l.title || "").trim()) add("error", `${n}: у главы нет ни номера, ни названия.`, s.id);
+      if (l.type === "weather" && l.kind === "image" && !l.image) add("error", `${n}: в «Погоде» не выбрана картинка частицы.`, s.id);
       if (l.type === "ach" && !P.achievements.some(x => x.id === l.ach)) add("error", `${n}: в команде «Достижение» не выбрано достижение.`, s.id);
       if (l.type === "skill" && !(P.battle?.skills || []).some(x => x.id === l.skill)) add("error", `${n}: в команде «Способность» не выбрана способность.`, s.id);
       if (l.type === "game") {

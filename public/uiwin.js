@@ -23,7 +23,7 @@ function prefsEdit() {
   return p;
 }
 const winVal = (k) => { const w = winEdit(), v = w[k]; return v === "" || v == null ? VNGen.WIN_DEFAULTS[k] : v; };
-const WIN_TITLE_DEFS = { bag: "Сумка", journal: "Задания", notebook: "Блокнот", relations: "Отношения", craft: "Создать", gallery: "Галерея", endings: "Концовки", achievements: "Достижения", replay: "Повтор сцен", music: "Музыка" };
+const WIN_TITLE_DEFS = { bag: "Сумка", journal: "Задания", notebook: "Блокнот", relations: "Отношения", craft: "Создать", gallery: "Галерея", endings: "Концовки", achievements: "Достижения", codex: "Энциклопедия", profiles: "Персонажи", chapters: "Главы", replay: "Повтор сцен", music: "Музыка" };
 
 // ---------- окна игры ----------
 function windowsSection(redraw) {
@@ -31,7 +31,7 @@ function windowsSection(redraw) {
   const num = (key, label, ph) => h("label", {}, label, inp(w, key, { type: "number", placeholder: String(ph ?? D[key]), after: redraw }));
   const col = (key, label) => h("label", {}, label, colorIn(w, key, D[key], redraw));
   const kinds = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазины"], ["prefs", "Настройки"], ["saves", "Сохранения"],
-    ["history", "История"], ["confirm", "Подтверждение"], ["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["info", "Окно информации"], ["battle", "Бой (панель)"]];
+    ["history", "История"], ["confirm", "Подтверждение"], ["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["codex", "Энциклопедия"], ["profiles", "Персонажи"], ["chapters", "Главы"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["info", "Окно информации"], ["battle", "Бой (панель)"]];
   return h("section", { class: "v-form" },
     h("h2", {}, "Окна игры"),
     h("p", { class: "hint" }, "Общий вид окон, которые делает BluePy: сумка и крафт, задания, блокнот, отношения, магазины, галерея, концовки, окно информации, экраны «Настройки», «Сохранить», «История» и окно подтверждения. Превью справа — выберите окно над ним."),
@@ -318,7 +318,7 @@ function windowsPreview() {
     kind === "confirm" && !(P.ui.confirm || {}).enabled ? h("p", { class: "hint" }, "Своё оформление окна подтверждения выключено — в игре будет стандартное из шаблона (тексты — как выбрано).") : null,
     kind === "saves" && !savesEdit().enabled ? h("p", { class: "hint" }, "Свои экраны сохранения выключены — в игре будут стандартные из шаблона.") : null);
   function kindSeg() { return h("div", { class: "seg wrap", style: "margin-bottom:8px" }, ...[["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"], ["prefs", "Настройки"], ["saves", "Сохранения"],
-      ["history", "История"], ["confirm", "Подтверждение"], ["notify", "Уведомление"], ["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор"], ["music", "Музыка"], ["info", "Инфо"]].map(([v, t]) =>
+      ["history", "История"], ["confirm", "Подтверждение"], ["notify", "Уведомление"], ["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["codex", "Энциклопедия"], ["profiles", "Персонажи"], ["chapters", "Главы"], ["replay", "Повтор"], ["music", "Музыка"], ["info", "Инфо"]].map(([v, t]) =>
       h("button", { class: kind === v ? "on" : "", onclick: () => { uiState.winKind = v; renderUI(); } }, t))); }
 }
 

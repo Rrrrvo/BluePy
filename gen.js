@@ -389,6 +389,62 @@ function generate(project) {
   const FLOW = Object.assign({ on: false, mode: "next", replay: true, maps: true, title: "Схема прохождения" }, project.flow || {});
   const flowOn = !!FLOW.on && (project.scenes || []).length > 0;
   const replayOn = replays.length > 0 || (flowOn && FLOW.replay !== false);
+  const allLines = (project.scenes || []).flatMap(sc => sc.lines || []);
+  // слова-ссылки энциклопедии в тексте реплики: первое упоминание каждой записи становится {a=vne_cx:ключ}
+  const cxLinkify = text => {
+    text = String(text ?? "");
+    if (!(project.codex && project.codex.on)) return [text, []];
+    const words = [];
+    for (const e of (project.codex.entries || [])) {
+      if (!String(e.name || "").trim() || e.auto === false) continue;
+      for (const w of [e.name, ...String(e.alias || "").split(",")].map(x => String(x || "").trim()).filter(x => x.length > 1)) words.push([w, ident(e.id, "cx")]);
+    }
+    if (!words.length) return [text, []];
+    words.sort((a, b) => b[0].length - a[0].length);
+    const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, c => "\\" + c);
+    const used = new Set();
+    let inA = 0, res = "";
+    for (const part of text.split(/(\{\{|\[\[|\{[^{}]*\}|\[[^\[\]]*\])/)) {
+      if (!part) continue;
+      if (/^[{[]/.test(part)) { if (/^\{(a[=}]|shake\}|wave\})/.test(part)) inA++; else if (/^\{\/(a|shake|wave)\}$/.test(part)) inA = Math.max(0, inA - 1); res += part; continue; }
+      if (inA) { res += part; continue; }
+      let rest = part;
+      for (;;) {
+        let best = null;
+        for (const [w, k] of words) {
+          if (used.has(k)) continue;
+          const m = new RegExp(`(?<![\\p{L}\\p{N}_])${esc(w)}(?![\\p{L}\\p{N}_])`, "iu").exec(rest);
+          if (m && (!best || m.index < best.m.index)) best = { m, k };
+        }
+        if (!best) break;
+        used.add(best.k);
+        res += rest.slice(0, best.m.index) + `{a=vne_cx:${best.k}}${best.m[0]}{/a}`;
+        rest = rest.slice(best.m.index + best.m[0].length);
+      }
+      res += rest;
+    }
+    return [res, [...used]];
+  };
+  // энциклопедия: записи открываются командой, по слову в тексте или сразу
+  const CX = Object.assign({ on: false, title: "Энциклопедия", link: "#ffd27a", notify: "Новая запись: {name}", seenNotify: true }, project.codex || {});
+  const cxEntries = (CX.entries || []).filter(e => String(e.name || "").trim());
+  const cxOn = !!CX.on && cxEntries.length > 0;
+  const cxKey = e => ident(e.id, "cx");
+  // профили персонажей
+  const PFL = Object.assign({ title: "Персонажи", notify: "Новое о персонаже: {name}" }, project.profiles || {});
+  const pfChars = (project.characters || []).filter(c => c.profile && c.profile.on);
+  const pfOn = pfChars.length > 0;
+  const pfKey = c => ident(c.id, "pf");
+  const pfFactKey = f => ident(f.id, "pff");
+  // главы
+  const CHS = Object.assign({ title: "Главы", bg: "#000000", numColor: "#ffd27a", titleColor: "#ffffff", dur: 2.5 }, project.chapterLook || {});
+  const chapters = [];
+  for (const sc of project.scenes || []) for (const l of sc.lines || []) if (l.type === "chapter" && String(l.title || l.num || "").trim()) chapters.push({ key: ident(l.id || "ch" + chapters.length, "ch"), num: String(l.num || ""), title: String(l.title || ""), sid: sc.id });
+  // погода, оттенок времени суток, эффекты текста
+  const wxUsed = allLines.some(l => l.type === "weather");
+  const TOD_DEF = [["#ffd9b0", 20], ["#ffffff", 0], ["#ff9a5c", 30], ["#4a5aa8", 50]];
+  const todOn = !!(project.calendar && project.calendar.enabled !== false && project.calendar.tod && project.calendar.tod.on);
+  const kfxUsed = allLines.some(l => l.type === "say" && /\{(shake|wave)\}/.test(l.text || ""));
   const tracks = (project.music || []).filter(t => String(t.file || "").trim());
   const credits = uiConf(project, "credits", CREDITS_DEFAULTS);
   if (menu.enabled && menu.music) { out.push(`define config.main_menu_music = ${str(menu.music)}`); ignore.push("config.main_menu_music"); out.push(""); }
@@ -527,12 +583,217 @@ function generate(project) {
     out.push("");
   }
 
+  // --- энциклопедия, профили, главы, погода, оттенок времени, эффекты текста: функции ---
+  if (cxOn || pfOn || chapters.length || wxUsed || todOn || kfxUsed) {
+    if (cxOn) out.push("default persistent.vne_cx = set()");
+    if (pfOn) out.push("default persistent.vne_pf = set()", "default persistent.vne_pff = set()");
+    if (chapters.length) out.push("default persistent.vne_ch = set()", "default vne_ch_cur = None");
+    if (todOn) out.push("default vne_tod_on = True");
+    out.push("");
+    out.push("init -1 python:");
+    emit(1, "import math");
+    if (cxOn) {
+      emit(1, `VNE_CX = [${cxEntries.map(e => `(${py(cxKey(e))}, ${py(e.name.trim())}, ${py(String(e.cat || "").trim())}, ${py(e.text || "")}, ${String(e.image || "").trim() ? py(String(e.image).trim()) : "None"}, ${e.start ? "True" : "False"})`).join(", ")}]`);
+      emit(1, "VNE_CX_D = dict((e[0], e) for e in VNE_CX)");
+      const cats = [];
+      for (const e of cxEntries) { const c = String(e.cat || "").trim(); if (!cats.includes(c)) cats.push(c); }
+      cats.sort((a, b) => (a === "" ? -1 : b === "" ? 1 : 0));
+      emit(1, `VNE_CX_CATS = [${cats.map(py).join(", ")}]`);
+      emit(1, `VNE_CX_NOTE = ${py(CX.notify || "")}`);
+      emit(1, "def vne_cx_has(k):");
+      emit(2, "return k in persistent.vne_cx or (k in VNE_CX_D and VNE_CX_D[k][5])");
+      emit(1, "def vne_cx_open(k, notify=True):");
+      emit(2, "if k not in VNE_CX_D or vne_cx_has(k):");
+      emit(3, "return");
+      emit(2, "persistent.vne_cx.add(k)");
+      emit(2, "if notify and VNE_CX_NOTE:");
+      emit(3, "renpy.notify(VNE_CX_NOTE.replace(\"{name}\", VNE_CX_D[k][1]))");
+      emit(1, "def vne_cx_link(k):");
+      emit(2, "vne_cx_open(k, False)");
+      emit(2, "renpy.run(ShowMenu(\"vne_codex\", sel=k))");
+      emit(1, "config.hyperlink_handlers[\"vne_cx\"] = vne_cx_link");
+    }
+    if (pfOn) {
+      const pimg = c => String(c.profile.image || "").trim() || (/^[a-z0-9_]+$/.test(String(c.image || "").trim().toLowerCase()) ? String(c.image).trim().toLowerCase() : "");
+      emit(1, `VNE_PF = [${pfChars.map(c => `(${py(pfKey(c))}, ${py(c.name || c.var || "?")}, ${py(c.color || "#ffffff")}, ${py(c.profile.bio || "")}, ${pimg(c) ? py(pimg(c)) : "None"}, [${(c.profile.facts || []).filter(f => String(f.text || "").trim()).map(f => `(${py(pfFactKey(f))}, ${py(f.text)}, ${f.start ? "True" : "False"})`).join(", ")}], ${c.profile.open === "start" ? "True" : "False"})`).join(", ")}]`);
+      emit(1, "VNE_PF_D = dict((p[0], p) for p in VNE_PF)");
+      emit(1, `VNE_PF_NOTE = ${py(PFL.notify || "")}`);
+      emit(1, "def vne_pf_has(k):");
+      emit(2, "return k in persistent.vne_pf or (k in VNE_PF_D and VNE_PF_D[k][6])");
+      emit(1, "def vne_pf_known(f):");
+      emit(2, "return f[2] or f[0] in persistent.vne_pff");
+      emit(1, "def vne_pf_open(k, f=None, notify=True):");
+      emit(2, "if k not in VNE_PF_D:");
+      emit(3, "return");
+      emit(2, "new = False");
+      emit(2, "if not vne_pf_has(k):");
+      emit(3, "persistent.vne_pf.add(k)");
+      emit(3, "new = True");
+      emit(2, "if f and f not in persistent.vne_pff:");
+      emit(3, "persistent.vne_pff.add(f)");
+      emit(3, "new = True");
+      emit(2, "if new and notify and VNE_PF_NOTE:");
+      emit(3, "renpy.notify(VNE_PF_NOTE.replace(\"{name}\", VNE_PF_D[k][1]))");
+      emit(1, "def vne_pf_cb(k):");
+      emit(2, "def cb(event, interact=True, **kw):");
+      emit(3, "if event == \"begin\":");
+      emit(4, "vne_pf_open(k, None, False)");
+      emit(2, "return cb");
+    }
+    if (chapters.length) {
+      emit(1, `VNE_CH = [${chapters.map(c => `(${py(c.key)}, ${py(c.num)}, ${py(c.title)}, ${py(labelOf[c.sid] || "start")})`).join(", ")}]`);
+      emit(1, "def vne_chapter(k):");
+      emit(2, "persistent.vne_ch.add(k)");
+      emit(2, "store.vne_ch_cur = k");
+    }
+    if (wxUsed) {
+      emit(1, "VNE_WX_CACHE = {}");
+      emit(1, "def vne_wx_d(kind, n=1.0, img=None):");
+      emit(2, "key = (kind, n, img)");
+      emit(2, "if key in VNE_WX_CACHE:");
+      emit(3, "return VNE_WX_CACHE[key]");
+      emit(2, "c = lambda x: max(1, int(x * n))");
+      emit(2, "T = lambda ch, size, col: Text(ch, font=\"DejaVuSans.ttf\", size=size, color=col)");
+      emit(2, "L = []");
+      emit(2, "if kind in (\"rain\", \"storm\"):");
+      emit(3, "m = 2.2 if kind == \"storm\" else 1.0");
+      emit(3, "if kind == \"storm\":");
+      emit(4, "L.append(Solid(\"#0a122040\"))");
+      emit(3, "L.append(SnowBlossom(Solid(\"#c8dcff40\", xysize=(1, 18)), count=c(70 * m), border=40, xspeed=(-60, -40), yspeed=(800, 1000), start=0, fast=True))");
+      emit(3, "L.append(SnowBlossom(Solid(\"#d8e6ff80\", xysize=(2, 32)), count=c(55 * m), border=40, xspeed=(-90, -70), yspeed=(1200, 1500), start=0, fast=True))");
+      emit(2, "elif kind == \"snow\":");
+      emit(3, "L.append(SnowBlossom(T(\"●\", 8, \"#ffffff90\"), count=c(70), border=20, xspeed=(-20, 20), yspeed=(30, 60), start=0, fast=True))");
+      emit(3, "L.append(SnowBlossom(T(\"●\", 14, \"#ffffffdd\"), count=c(45), border=20, xspeed=(-40, 40), yspeed=(60, 120), start=0, fast=True))");
+      emit(2, "elif kind == \"sakura\":");
+      emit(3, "L.append(SnowBlossom(At(T(\"✿\", 16, \"#ffc8dccc\"), vne_wx_spin), count=c(25), border=30, xspeed=(20, 60), yspeed=(40, 80), start=0, fast=True))");
+      emit(3, "L.append(SnowBlossom(At(T(\"✿\", 26, \"#ffb7d0\"), vne_wx_spin), count=c(22), border=30, xspeed=(40, 100), yspeed=(70, 120), start=0, fast=True))");
+      emit(2, "elif kind == \"leaves\":");
+      emit(3, "L.append(SnowBlossom(At(T(\"❦\", 20, \"#b5651d\"), vne_wx_spin), count=c(16), border=30, xspeed=(30, 80), yspeed=(50, 100), start=0, fast=True))");
+      emit(3, "L.append(SnowBlossom(At(T(\"❦\", 30, \"#d9822b\"), vne_wx_spin), count=c(14), border=30, xspeed=(50, 120), yspeed=(80, 140), start=0, fast=True))");
+      emit(2, "elif kind == \"fireflies\":");
+      emit(3, "L.append(SnowBlossom(At(T(\"●\", 9, \"#ffe9a0\"), vne_wx_glow), count=c(35), border=20, xspeed=(-25, 25), yspeed=(-45, -15), start=0, fast=True))");
+      emit(2, "elif kind == \"image\" and img:");
+      emit(3, "L.append(SnowBlossom(img, count=c(30), border=80, xspeed=(-30, 30), yspeed=(80, 160), start=0, fast=True))");
+      emit(2, "d = Fixed(*L)");
+      emit(2, "VNE_WX_CACHE[key] = d");
+      emit(2, "return d");
+    }
+    if (todOn) {
+      const T = project.calendar.tod || {};
+      const mix = (hex, pct) => {
+        const m = /^#([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return "#ffffff";
+        const k = Math.max(0, Math.min(100, Number(pct) || 0)) / 100, n = parseInt(m[1], 16);
+        return "#" + [16, 8, 0].map(sh => Math.round(255 + (((n >> sh) & 255) - 255) * k).toString(16).padStart(2, "0")).join("");
+      };
+      const tints = cal.periods.map((_, i) => mix((T.colors || [])[i] ?? (TOD_DEF[i] || ["#ffffff"])[0], (T.strength || [])[i] ?? (TOD_DEF[i] || [0, 0])[1]));
+      emit(1, `VNE_TOD = [${tints.map(py).join(", ")}]`);
+      emit(1, "vne_tod_rgb = [None]");
+      emit(1, "vne_tod_t = [None]");
+      emit(1, "def vne_tod_fn(trans, st, at):");
+      emit(2, "p = getattr(store, \"vne_period\", 0)");
+      emit(2, "on = getattr(store, \"vne_tod_on\", True)");
+      emit(2, "tgt = Color(VNE_TOD[p] if on and 0 <= p < len(VNE_TOD) else \"#ffffff\").rgb");
+      emit(2, "cur = vne_tod_rgb[0]");
+      emit(2, "last = vne_tod_t[0]");
+      emit(2, "vne_tod_t[0] = st");
+      emit(2, "if cur is None or last is None or st < last:");
+      emit(3, "cur = tgt");
+      emit(2, "else:");
+      emit(3, "k = min(1.0, (st - last) * 2.0)");
+      emit(3, "cur = tuple(a + (b - a) * k for a, b in zip(cur, tgt))");
+      emit(2, "vne_tod_rgb[0] = cur");
+      emit(2, "trans.matrixcolor = TintMatrix(Color(rgb=cur))");
+      emit(2, "return 1.0 / 30 if max(abs(a - b) for a, b in zip(cur, tgt)) > 0.002 else 0.25");
+      emit(1, "config.layer_transforms[\"master\"] = [Transform(function=vne_tod_fn)]");
+    }
+    if (kfxUsed) {
+      emit(1, "class VneKChar(renpy.Displayable):");
+      emit(2, "def __init__(self, ch, mode, i, **kw):");
+      emit(3, "super(VneKChar, self).__init__(**kw)");
+      emit(3, "self.d = Text(ch, style=\"vne_k\")");
+      emit(3, "self.mode, self.i = mode, i");
+      emit(2, "def render(self, w, h, st, at):");
+      emit(3, "cr = renpy.render(self.d, w, h, st, at)");
+      emit(3, "cw, chh = cr.get_size()");
+      emit(3, "r = renpy.Render(cw, chh)");
+      emit(3, "if self.mode == \"shake\":");
+      emit(4, "dx, dy = renpy.random.randint(-2, 2), renpy.random.randint(-2, 2)");
+      emit(3, "else:");
+      emit(4, "dx, dy = 0, int(round(5 * math.sin(st * 5.0 - self.i * 0.55)))");
+      emit(3, "r.blit(cr, (dx, dy))");
+      emit(3, "renpy.redraw(self, 1.0 / 30)");
+      emit(3, "return r");
+      emit(2, "def visit(self):");
+      emit(3, "return [self.d]");
+      emit(1, "def vne_k_tag(mode):");
+      emit(2, "def tag(tag, argument, contents):");
+      emit(3, "rv = []");
+      emit(3, "i = 0");
+      emit(3, "for kind, text in contents:");
+      emit(4, "if kind == renpy.TEXT_TEXT:");
+      emit(5, "for ch in text:");
+      emit(6, "rv.append((renpy.TEXT_DISPLAYABLE, VneKChar(ch, mode, i)))");
+      emit(6, "i += 1");
+      emit(4, "else:");
+      emit(5, "rv.append((kind, text))");
+      emit(3, "return rv");
+      emit(2, "return tag");
+      emit(1, "config.custom_text_tags[\"shake\"] = vne_k_tag(\"shake\")");
+      emit(1, "config.custom_text_tags[\"wave\"] = vne_k_tag(\"wave\")");
+    }
+    out.push("");
+    if (kfxUsed) {
+      out.push("style vne_k is say_dialogue:");
+      emit(1, "xpos 0 ypos 0 xanchor 0 yanchor 0 xminimum 0 xmaximum None yminimum 0 ymaximum None text_align 0.0");
+      out.push("");
+    }
+    if (cxOn) {
+      out.push("init 1 python:");
+      emit(1, `style.hyperlink_text.color = ${py(/^#[0-9a-f]{6}$/i.test(CX.link || "") ? CX.link : "#ffd27a")}`);
+      emit(1, "style.hyperlink_text.hover_color = \"#ffffff\"");
+      emit(1, "style.hyperlink_text.underline = True");
+      out.push("");
+    }
+    if (wxUsed) {
+      out.push("transform vne_wx_spin:");
+      emit(1, "rotate 0");
+      emit(1, "linear 5.0 rotate 360");
+      emit(1, "repeat");
+      out.push("");
+      out.push("transform vne_wx_glow:");
+      emit(1, "alpha 0.25");
+      emit(1, "ease 1.3 alpha 1.0");
+      emit(1, "ease 1.3 alpha 0.25");
+      emit(1, "repeat");
+      out.push("");
+      out.push("screen vne_weather(kind, n=1.0, img=None):");
+      emit(1, "zorder -2");
+      emit(1, "add vne_wx_d(kind, n, img)");
+      out.push("");
+    }
+    if (chapters.length) {
+      const hx = (v, d) => /^#[0-9a-f]{6}$/i.test(v || "") ? v : d;
+      out.push("screen vne_ch_card(num, title):");
+      emit(1, "zorder 150");
+      emit(1, `add Solid(${py(hx(CHS.bg, "#000000"))})`);
+      emit(1, "vbox:");
+      emit(2, "align (0.5, 0.45) spacing 18");
+      emit(2, "if num:");
+      emit(3, `text num size ${Math.round(num(CHS.numSize, 40))} color ${py(hx(CHS.numColor, "#ffd27a"))} xalign 0.5`);
+      emit(2, `text title size ${Math.round(num(CHS.titleSize, 76))} color ${py(hx(CHS.titleColor, "#ffffff"))} xalign 0.5 text_align 0.5`);
+      out.push("");
+    }
+  }
+
   // --- персонажи ---
   for (const c of chars) {
     const args = [str(c.name || c.id)];
     if (c.color) args.push(`color=${str(c.color)}`);
     if (c.image) args.push(`image=${str(c.image)}`);
-    if (c.image && liveChars.length) args.push(`callback=vne_live_cb(${str(String(c.image).trim().toLowerCase())})`);
+    const cbs = [];
+    if (c.image && liveChars.length) cbs.push(`vne_live_cb(${str(String(c.image).trim().toLowerCase())})`);
+    if (pfOn && c.profile && c.profile.on && (c.profile.open || "talk") === "talk") cbs.push(`vne_pf_cb(${py(pfKey(c))})`);
+    if (cbs.length) args.push(`callback=${cbs.length === 1 ? cbs[0] : "[" + cbs.join(", ") + "]"}`);
     out.push(`define ${charVar[c.id]} = Character(${args.join(", ")})`);
   }
   if (chars.length) out.push("");
@@ -2661,7 +2922,7 @@ function generate(project) {
     emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.18)");
     out.push("");
     const imgExpr = name => String(name).includes("[") ? `DynamicImage(${py(name)})` : str(name);
-    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', phone: 'Show("vne_phone")', flow: 'ShowMenu("vne_flow")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
+    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', phone: 'Show("vne_phone")', flow: 'ShowMenu("vne_flow")', codex: 'ShowMenu("vne_codex")', profiles: 'ShowMenu("vne_profiles")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
       prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")' };
     const item = (it, ind, pname) => {
       const where = `Панель «${pname}»`;
@@ -2700,6 +2961,8 @@ function generate(project) {
             if (x.action === "relations" && !hasRel) return null;
             if (x.action === "phone" && !hasPhone) return null;
             if (x.action === "flow" && !flowOn) return null;
+            if (x.action === "codex" && !cxOn) return null;
+            if (x.action === "profiles" && !pfOn) return null;
             if (x.action === "panel") {
               const tp = panels.find(q => q.id === x.panel);
               if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
@@ -2812,10 +3075,12 @@ function generate(project) {
       about: 'ShowMenu("about")', help: 'ShowMenu("help")', quit: "Quit(confirm=False)", credits: 'Start("vne_credits")',
       gallery: 'ShowMenu("vne_gallery")', endings: 'ShowMenu("vne_endings")',
       achievements: 'ShowMenu("vne_achievements")', replay: 'ShowMenu("vne_replay")', music: 'ShowMenu("vne_music")', flow: 'ShowMenu("vne_flow")',
+      codex: 'ShowMenu("vne_codex")', profiles: 'ShowMenu("vne_profiles")', chapters: 'ShowMenu("vne_chapters")',
     };
     const btns = (menu.buttons || []).filter(b => b.show !== false && (b.id !== "credits" || credits.enabled)
       && (b.id !== "gallery" || gallery.length) && (b.id !== "endings" || endings.length)
-      && (b.id !== "achievements" || achs.length) && (b.id !== "replay" || replays.length) && (b.id !== "music" || tracks.length) && (b.id !== "flow" || flowOn));
+      && (b.id !== "achievements" || achs.length) && (b.id !== "replay" || replays.length) && (b.id !== "music" || tracks.length) && (b.id !== "flow" || flowOn)
+      && (b.id !== "codex" || cxOn) && (b.id !== "profiles" || pfOn) && (b.id !== "chapters" || chapters.length));
     out.push("screen main_menu():");
     emit(1, "tag menu");
     if (menu.bg) emit(1, `add Transform(${str(menu.bg)}, xysize=(${W}, ${H}))`);
@@ -3325,6 +3590,126 @@ function generate(project) {
     themeLines(galFrom);
   }
 
+  // --- экраны: энциклопедия, профили, главы ---
+  if (cxOn || pfOn || chapters.length) {
+    const scrFrom = out.length;
+    const sc2 = 'mousewheel True draggable True scrollbars "vertical" vscrollbar_unscrollable "hide" vscrollbar_xsize 8 vscrollbar_base_bar Solid("#ffffff14") vscrollbar_thumb Solid("#ffd27a99")';
+    const head2 = (kind, title, counter) => {
+      emit(1, "tag menu");
+      emit(1, menu.enabled && menu.bg ? `add Transform(${str(menu.bg)}, xysize=(${W}, ${H}))` : "add gui.main_menu_background");
+      emit(1, `add ${winDim()}`);
+      emit(1, 'key "game_menu" action Return()');
+      emit(1, `$ vne_open = ${counter}`);
+      emit(1, `$ vne_fw, vne_fh = int(${W} * ${winW}), int(${H} * ${winH})`);
+      emit(1, "frame:");
+      emit(2, `align (0.5, 0.5) xysize (vne_fw, vne_fh) padding (${winPad}, ${Math.round(winPad * 0.8)})`);
+      emit(2, `background ${winBg(kind)}`);
+      emit(2, "vbox:");
+      emit(3, "spacing 16");
+      emit(3, "hbox:");
+      emit(4, "xfill True");
+      emit(4, `text ${str(winTitle(kind, title))} size 36 color "#ffd27a"`);
+      emit(4, 'text "Открыто: [vne_open[0]] из [vne_open[1]]" size 22 color "#9aa0b4" xalign 0.5 yalign 0.5');
+      emit(4, 'textbutton "Закрыть" action Return() xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"');
+    };
+    if (cxOn) {
+      out.push("screen vne_codex(sel=None):");
+      emit(1, "default cur = sel");
+      head2("codex", CX.title || "Энциклопедия", "(len([e for e in VNE_CX if vne_cx_has(e[0])]), len(VNE_CX))");
+      emit(3, "hbox:");
+      emit(4, "spacing 30");
+      emit(4, "viewport:");
+      emit(5, "xsize int(vne_fw * 0.3)");
+      emit(5, sc2);
+      emit(5, "vbox:");
+      emit(6, "spacing 6");
+      emit(6, "for cat in VNE_CX_CATS:");
+      emit(7, "if cat:");
+      emit(8, 'text cat size 22 color "#9aa0b4" yoffset 6');
+      emit(7, "for e in VNE_CX:");
+      emit(8, "if e[2] == cat:");
+      emit(9, "if vne_cx_has(e[0]):");
+      emit(10, 'textbutton e[1] action SetScreenVariable("cur", e[0]) text_size 26 text_idle_color ("#ffd27a" if cur == e[0] else "#c8ccd8") text_hover_color "#ffffff"');
+      emit(9, "else:");
+      emit(10, 'text "???" size 26 color "#8a8fa0"');
+      emit(4, "viewport:");
+      emit(5, sc2);
+      emit(5, "vbox:");
+      emit(6, "spacing 16");
+      emit(6, "if cur and vne_cx_has(cur):");
+      emit(7, "$ ce = VNE_CX_D[cur]");
+      emit(7, 'text ce[1] size 34 color "#ffd27a"');
+      emit(7, "if ce[4]:");
+      emit(8, 'add Transform(ce[4], xysize=(int(vne_fw * 0.55), int(vne_fh * 0.35)), fit="contain", xalign=0.0)');
+      emit(7, 'text ce[3] size 24 color "#ffffff"');
+      emit(6, "else:");
+      emit(7, 'text "Выберите открытую запись слева." size 24 color "#9aa0b4"');
+      out.push("");
+    }
+    if (pfOn) {
+      out.push("screen vne_profiles(sel=None):");
+      emit(1, "default cur = sel");
+      head2("profiles", PFL.title || "Персонажи", "(len([p for p in VNE_PF if vne_pf_has(p[0])]), len(VNE_PF))");
+      emit(3, "hbox:");
+      emit(4, "spacing 30");
+      emit(4, "viewport:");
+      emit(5, "xsize int(vne_fw * 0.24)");
+      emit(5, sc2);
+      emit(5, "vbox:");
+      emit(6, "spacing 8");
+      emit(6, "for p in VNE_PF:");
+      emit(7, "if vne_pf_has(p[0]):");
+      emit(8, 'textbutton p[1] action SetScreenVariable("cur", p[0]) text_size 28 text_idle_color (p[2] if cur == p[0] else "#c8ccd8") text_hover_color "#ffffff"');
+      emit(7, "else:");
+      emit(8, 'text "???" size 28 color "#8a8fa0"');
+      emit(4, "if cur and vne_pf_has(cur):");
+      emit(5, "$ pp = VNE_PF_D[cur]");
+      emit(5, "hbox:");
+      emit(6, "spacing 30");
+      emit(6, "if pp[4]:");
+      emit(7, 'add Transform(pp[4], xysize=(int(vne_fw * 0.2), int(vne_fh * 0.78)), fit="contain", yalign=0.0)');
+      emit(6, "viewport:");
+      emit(7, sc2);
+      emit(7, "vbox:");
+      emit(8, "spacing 14");
+      emit(8, "text pp[1] size 42 color pp[2]");
+      emit(8, "if pp[3]:");
+      emit(9, 'text pp[3] size 24 color "#ffffff"');
+      emit(8, "if pp[5]:");
+      emit(9, 'text "Что известно" size 26 color "#ffd27a" yoffset 8');
+      emit(9, "for f in pp[5]:");
+      emit(10, "if vne_pf_known(f):");
+      emit(11, 'text ("• " + f[1]) size 24 color "#ffffff"');
+      emit(10, "else:");
+      emit(11, 'text "• ???" size 24 color "#8a8fa0"');
+      emit(4, "else:");
+      emit(5, 'text "Выберите персонажа слева." size 24 color "#9aa0b4"');
+      out.push("");
+    }
+    if (chapters.length) {
+      out.push("screen vne_chapters():");
+      head2("chapters", CHS.title || "Главы", "(len([c for c in VNE_CH if c[0] in persistent.vne_ch]), len(VNE_CH))");
+      emit(3, "viewport:");
+      emit(4, sc2);
+      emit(4, "vbox:");
+      emit(5, "spacing 10 xfill True");
+      emit(5, "for k, n, t, lbl in VNE_CH:");
+      emit(6, "frame:");
+      emit(7, "xfill True padding (20, 12)");
+      emit(7, 'background Solid("#ffffff1c" if k in persistent.vne_ch else "#ffffff0a")');
+      emit(7, "if k in persistent.vne_ch:");
+      emit(8, "hbox:");
+      emit(9, "spacing 20");
+      emit(9, "if n:");
+      emit(10, 'text n size 24 color "#ffd27a" yalign 0.5');
+      emit(9, 'textbutton (t or n) action Start(lbl) text_size 28 text_idle_color "#c8ccd8" text_hover_color "#ffffff" yalign 0.5');
+      emit(7, "else:");
+      emit(8, 'text "???" size 28 color "#8a8fa0"');
+      out.push("");
+    }
+    themeLines(scrFrom);
+  }
+
   // --- start ---
   const start = scenes.find(s => s.id === project.startScene) || scenes[0];
   out.push("label start:");
@@ -3357,8 +3742,10 @@ function generate(project) {
           if (ln.char && !who) warnings.push(`${where}: персонаж удалён.`);
           const expr = (ln.expr || "").trim();
           if (ln.voice) emit(1, `voice ${str(ln.voice)}`);
-          if (who) emit(1, `${who}${expr ? " " + expr : ""} ${str(ln.text)}`);
-          else emit(1, str(ln.text));
+          const [txt, cxKeys] = cxLinkify(ln.text);
+          for (const k of cxKeys) emit(1, `$ vne_cx_open(${py(k)}, ${CX.seenNotify !== false ? "True" : "False"})`);
+          if (who) emit(1, `${who}${expr ? " " + expr : ""} ${str(txt)}`);
+          else emit(1, str(txt));
           break;
         }
         case "bg":
@@ -3410,6 +3797,44 @@ function generate(project) {
             });
             terminated = allJump;
           }
+          break;
+        }
+        case "codex": {
+          const e = cxEntries.find(x => x.id === ln.entry);
+          if (!cxOn) { warnings.push(`${where}: команда «Энциклопедия», но энциклопедия выключена (вкладка «Игра»).`); break; }
+          if (!e) { warnings.push(`${where}: в команде «Энциклопедия» не выбрана запись.`); break; }
+          emit(1, `$ vne_cx_open(${py(cxKey(e))}, ${ln.notify === false ? "False" : "True"})`);
+          break;
+        }
+        case "profile": {
+          const c = pfChars.find(x => x.id === ln.char);
+          if (!c) { warnings.push(`${where}: в команде «Профиль» не выбран персонаж с включённым профилем.`); break; }
+          const f = (c.profile.facts || []).find(x => x.id === ln.fact);
+          emit(1, `$ vne_pf_open(${py(pfKey(c))}, ${f ? py(pfFactKey(f)) : "None"}, ${ln.notify === false ? "False" : "True"})`);
+          break;
+        }
+        case "chapter": {
+          const ch = chapters.find(x => x.key === ident(ln.id || "", "ch"));
+          if (!ch) { warnings.push(`${where}: у главы нет ни номера, ни названия.`); break; }
+          emit(1, `$ vne_chapter(${py(ch.key)})`);
+          if (ln.card !== false) {
+            emit(1, `show screen vne_ch_card(${py(ch.num)}, ${py(ch.title)})`);
+            emit(1, "with Dissolve(0.6)");
+            emit(1, `$ renpy.pause(${num(ln.dur, num(CHS.dur, 2.5))})`);
+            emit(1, "hide screen vne_ch_card");
+            emit(1, "with Dissolve(0.6)");
+          }
+          break;
+        }
+        case "weather": {
+          const k = ln.kind || "rain";
+          if (todOn && ln.tod === "off") emit(1, "$ vne_tod_on = False");
+          if (todOn && ln.tod === "on") emit(1, "$ vne_tod_on = True");
+          if (k === "keep") break;
+          if (k === "none") emit(1, "hide screen vne_weather");
+          else if (k === "image" && !String(ln.image || "").trim()) { warnings.push(`${where}: погода «своя картинка» без картинки.`); break; }
+          else emit(1, `show screen vne_weather(${py(k)}, ${num(ln.power, 1)}${k === "image" ? ", " + str(String(ln.image).trim()) : ""})`);
+          emit(1, "with Dissolve(1.0)");
           break;
         }
         case "outfit": {

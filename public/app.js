@@ -52,7 +52,7 @@ const TYPES = {
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
   item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
-  battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон", outfit: "Одежда",
+  battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон", outfit: "Одежда", codex: "Энциклопедия", profile: "Профиль", chapter: "Глава", weather: "Погода",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
   "game:present": "Предъявить улику", "game:board": "Доска улик",
 };
@@ -550,6 +550,7 @@ function lineBody(l, idx, s) {
         } });
       ta.value = l.text || "";
       requestAnimationFrame(() => autoGrow(ta));
+      const fmtBar = textFxBar(ta, v => { l.text = v; changed(false); });
       return [
         h("div", { class: "row" },
           h("select", { onchange: e => { l.char = e.target.value; changed(true); focusLine(idx); } },
@@ -559,6 +560,7 @@ function lineBody(l, idx, s) {
             placeholder: !ch.image ? "у персонажа нет тега картинок" : exprs.length ? "эмоция: " + exprs.slice(0, 3).join(", ") + "…" : "эмоций нет — загрузите в «Персонажи»",
             disabled: !ch.image }) : h("span"),
           h("datalist", { id: dlId }, ...exprs.map(x => h("option", { value: x })))),
+        fmtBar,
         ta,
         l.voice != null ? h("div", { class: "row voice-row" }, h("span", { class: "fixed muted" }, "🎤"), audioField(l, "voice", "voice/line_001.ogg", "voice"),
           h("button", { class: "mini fixed", title: "Убрать озвучку", onclick: () => { delete l.voice; changed(true); } }, "✕"))
@@ -676,6 +678,46 @@ function lineBody(l, idx, s) {
         ch && !outs.length ? h("div", { class: "muted", style: "font-size:11px" }, h("span", {}, "У персонажа ещё нет нарядов. "),
           h("button", { class: "mini", onclick: () => { charsState.sel = ch.id; setView("chars"); } }, "Добавить в «Персонажах» →")) :
         h("div", { class: "stat-sum" }, ch ? `${ch.name}: дальше все эмоции показываются ${o ? `в наряде «${o.name || o.code}»` : "в основной одежде"}` : "Выберите персонажа")];
+    }
+    case "codex": {
+      const C = P.codex || {}, es = (C.entries || []).filter(e => e.name);
+      if (!C.on || !es.length) return [h("div", { class: "muted" }, C.on ? "В энциклопедии ещё нет записей." : "Энциклопедия выключена."), h("button", { onclick: () => setView("game") }, "Настроить во вкладке «Игра» →")];
+      const e = es.find(x => x.id === l.entry);
+      return [h("select", { style: "width:100%", onchange: e => { l.entry = e.target.value; changed(true); } },
+          h("option", { value: "" }, "— запись —"), ...es.map(x => h("option", { value: x.id, selected: x.id === l.entry }, "📖 " + (x.cat ? x.cat + " · " : "") + x.name))),
+        h("label", { class: "chk" }, h("input", { type: "checkbox", checked: l.notify !== false, onchange: ev => { l.notify = ev.target.checked; changed(false); } }), " показать уведомление «Новая запись»"),
+        h("div", { class: "stat-sum" }, e ? `Запись «${e.name}» откроется в энциклопедии навсегда` : "Выберите запись")];
+    }
+    case "profile": {
+      const chs = P.characters.filter(c => c.profile?.on);
+      if (!chs.length) return [h("div", { class: "muted" }, "Ни у одного персонажа не включён профиль."), h("button", { onclick: () => setView("chars") }, "Включить в «Персонажах» →")];
+      const ch = chs.find(c => c.id === l.char), facts = (ch?.profile?.facts || []).filter(f => f.text);
+      const f = facts.find(x => x.id === l.fact);
+      return [h("div", { class: "row" },
+          h("select", { onchange: e => { l.char = e.target.value; l.fact = ""; changed(true); } },
+            h("option", { value: "" }, "— персонаж —"), ...chs.map(c => h("option", { value: c.id, selected: c.id === l.char }, c.name || c.var))),
+          h("select", { onchange: e => { l.fact = e.target.value; changed(true); } },
+            h("option", { value: "" }, "только открыть профиль"), ...facts.map(x => h("option", { value: x.id, selected: x.id === l.fact }, "💡 " + x.text.slice(0, 50))))),
+        h("label", { class: "chk" }, h("input", { type: "checkbox", checked: l.notify !== false, onchange: ev => { l.notify = ev.target.checked; changed(false); } }), " показать уведомление «Новое о персонаже»"),
+        h("div", { class: "stat-sum" }, !ch ? "Выберите персонажа" : f ? `В профиле ${ch.name} откроется факт: «${f.text}»` : `Профиль ${ch.name} появится в списке персонажей`)];
+    }
+    case "chapter":
+      return [h("div", { class: "row" }, inp(l, "num", { placeholder: "Глава 1", style: "max-width:120px" }), inp(l, "title", { placeholder: "Название главы" })),
+        h("div", { class: "row" },
+          h("label", { class: "chk fixed" }, h("input", { type: "checkbox", checked: l.card !== false, onchange: e => { l.card = e.target.checked; changed(true); } }), " показать заставку"),
+          l.card !== false ? h("label", { class: "row" }, h("span", { class: "muted fixed" }, "секунд"), inp(l, "dur", { type: "number", min: "0.5", step: "0.5", placeholder: String(P.chapterLook?.dur || 2.5), style: "max-width:70px" })) : null),
+        h("div", { class: "stat-sum" }, "Глава запомнится — в главном меню «Главы» с неё можно начать игру (с начала этой сцены)")];
+    case "weather": {
+      const kinds = [["rain", "🌧 дождь"], ["storm", "⛈ ливень"], ["snow", "❄ снег"], ["sakura", "🌸 сакура"], ["leaves", "🍂 листья"], ["fireflies", "✨ светлячки"], ["image", "🖼 своё"], ["none", "☀ убрать"]];
+      const tod = P.calendar?.enabled !== false && P.calendar?.tod?.on;
+      if (tod) kinds.push(["keep", "не менять"]);
+      const k = l.kind || "rain";
+      return [h("div", { class: "seg wrap" }, ...kinds.map(([v, t]) => h("button", { class: k === v ? "on" : "", onclick: () => { l.kind = v; changed(true); } }, t))),
+        k !== "none" && k !== "keep" ? h("div", { class: "seg" }, ...[[0.5, "слабо"], [1, "средне"], [2, "сильно"]].map(([v, t]) => h("button", { class: Number(l.power || 1) === v ? "on" : "", onclick: () => { l.power = v; changed(true); } }, t))) : null,
+        k === "image" ? h("div", { class: "row" }, ...imageField(l, "image", "картинка частицы (лист, перо…)", stem => "fx " + imgWord(stem))) : null,
+        tod ? h("select", { onchange: e => { l.tod = e.target.value; changed(true); } },
+          ...[["keep", "🌗 оттенок времени суток — как было"], ["off", "🌗 выключить оттенок (сцена в помещении)"], ["on", "🌗 включить оттенок снова"]].map(([v, t]) => h("option", { value: v, selected: (l.tod || "keep") === v }, t))) : null,
+        h("div", { class: "stat-sum" }, k === "none" ? "Погода исчезнет" : k === "keep" ? "Погода не меняется" : "Погода останется и при смене фона — до команды «Погода → убрать»")];
     }
     case "ach": {
       if (!P.achievements.length) return [h("div", { class: "muted" }, "В проекте ещё нет достижений."), h("button", { onclick: () => setView("game") }, "Создать во вкладке «Игра» →")];
@@ -855,10 +897,42 @@ function newLine(type) {
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
-    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" }, outfit: { char: (P.characters.find(c => (c.outfits || []).length) || P.characters[0])?.id || "", outfit: "", trans: "dissolve" }, phone: { contact: P.phone?.contacts?.[0]?.id || "", mode: "open", msgs: [{ from: "them", text: "", image: "" }], replies: [] },
+    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" }, outfit: { char: (P.characters.find(c => (c.outfits || []).length) || P.characters[0])?.id || "", outfit: "", trans: "dissolve" },
+    codex: { entry: P.codex?.entries?.[0]?.id || "", notify: true }, profile: { char: P.characters.find(c => c.profile?.on)?.id || "", fact: "", notify: true },
+    chapter: { id: uid("ch"), num: "Глава " + (P.scenes.reduce((n, s) => n + s.lines.filter(l => l.type === "chapter").length, 0) + 1), title: "", card: true, dur: "" },
+    weather: { kind: "rain", power: 1, image: "", tod: "keep" }, phone: { contact: P.phone?.contacts?.[0]?.id || "", mode: "open", msgs: [{ from: "them", text: "", image: "" }], replies: [] },
     game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "torn",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
+}
+// панель над текстом реплики: обернуть выделенное в тег Ren'Py
+function textFxBar(ta, set) {
+  const wrap = (a, b = "") => {
+    const s0 = ta.selectionStart, s1 = ta.selectionEnd, v = ta.value;
+    if (b && s0 === s1) { toast("Сначала выделите слова в тексте реплики", true); return; }
+    ta.value = v.slice(0, s0) + a + v.slice(s0, s1) + b + v.slice(s1);
+    set(ta.value); autoGrow(ta); ta.focus(); ta.setSelectionRange(s0 + a.length, s1 + a.length);
+  };
+  const clear = () => {
+    const s0 = ta.selectionStart, s1 = ta.selectionEnd, v = ta.value;
+    const strip = t => t.replace(/\{\/?(b|i|u|s|color|size|wave|shake|cps|w|p|a)(=[^}]*)?\}/g, "");
+    ta.value = s0 === s1 ? strip(v) : v.slice(0, s0) + strip(v.slice(s0, s1)) + v.slice(s1);
+    set(ta.value); autoGrow(ta);
+  };
+  const col = h("input", { type: "color", value: "#ff6b6b", title: "Цвет выделенных слов", onchange: e => wrap(`{color=${e.target.value}}`, "{/color}") });
+  const B = (t, title, fn, style = "") => h("button", { class: "mini", title, style, onmousedown: e => e.preventDefault(), onclick: fn }, t);
+  return h("div", { class: "fmt-bar" },
+    B("Ж", "Жирный", () => wrap("{b}", "{/b}"), "font-weight:700"),
+    B("К", "Курсив", () => wrap("{i}", "{/i}"), "font-style:italic"),
+    B("Ч", "Подчёркнутый", () => wrap("{u}", "{/u}"), "text-decoration:underline"),
+    col,
+    B("A+", "Крупнее", () => wrap("{size=+10}", "{/size}")),
+    B("a−", "Мельче", () => wrap("{size=-8}", "{/size}")),
+    B("〰", "Волна — буквы покачиваются", () => wrap("{wave}", "{/wave}")),
+    B("⚡", "Дрожь — буквы трясутся (страх, злость)", () => wrap("{shake}", "{/shake}")),
+    B("🐢", "Медленная печать выделенного", () => wrap("{cps=12}", "{/cps}")),
+    B("⏸", "Пауза в этом месте реплики (0,6 с)", () => wrap("{w=0.6}")),
+    B("✕", "Убрать оформление (в выделенном или во всей реплике)", clear));
 }
 // перетаскивание команд сцены мышкой за заголовок карточки
 function setupLineDrag(linesEl, s) {
@@ -926,7 +1000,7 @@ function setupLineDrag(linesEl, s) {
 // ---- меню добавления команд: частые — на виду, остальные — в «ещё» по разделам ----
 const CMD_MAIN = ["say", "bg", "show", "choice"];
 const CMD_GROUPS = [
-  { name: "Сцена и персонажи", items: ["hide", "outfit", "fx", "pause", "input", "credits"] },
+  { name: "Сцена и персонажи", items: ["hide", "outfit", "chapter", "weather", "fx", "pause", "input", "credits"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
   { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
   { name: "Мини-игры", items: ["game"] },
@@ -935,7 +1009,7 @@ const CMD_GROUPS = [
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
   { name: "Задания и блокнот", module: "quests", items: ["quest", "note"] },
   { name: "Бои", module: "battle", items: ["battle", "skill"] },
-  { name: "Достижения", items: ["ach"] },
+  { name: "Достижения и знания", items: ["ach", "codex", "profile"] },
   { name: "Телефон", module: "phone", items: ["phone"] },
   { name: "Для опытных", items: ["raw"] },
 ];
@@ -947,7 +1021,7 @@ const CMD_HINT = {
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
   game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
-  battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", outfit: "переодеть персонажа: дальше все его эмоции — в этом наряде", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
+  battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", outfit: "переодеть персонажа: дальше все его эмоции — в этом наряде", chapter: "заставка «Глава 2. Название»; глава появится в меню «Главы»", weather: "дождь, снег, сакура, листья, светлячки поверх сцены", codex: "открыть запись энциклопедии (список — во вкладке «Игра»)", profile: "открыть профиль персонажа или новый факт о нём", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",
@@ -1727,7 +1801,10 @@ function normalizeProject() {
       { id: "load", text: "Загрузить", show: true }, { id: "prefs", text: "Настройки", show: true },
       { id: "about", text: "Об игре", show: false }, { id: "help", text: "Помощь", show: false },
       { id: "quit", text: "Выход", show: true }] }, P.ui.menu || {});
-  for (const [id, text] of [["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["flow", "Схема прохождения"], ["credits", "Титры"]])
+  P.codex ||= { on: false, entries: [] }; P.codex.entries ||= [];
+  const chIds = new Set();
+  for (const s of P.scenes) for (const l of s.lines) if (l.type === "chapter") { if (!l.id || chIds.has(l.id)) l.id = uid("ch"); chIds.add(l.id); }
+  for (const [id, text] of [["chapters", "Главы"], ["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["codex", "Энциклопедия"], ["profiles", "Персонажи"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["flow", "Схема прохождения"], ["credits", "Титры"]])
     if (!P.ui.menu.buttons.some(b => b.id === id)) P.ui.menu.buttons.splice(P.ui.menu.buttons.length - 1, 0, { id, text, show: id !== "credits" });
 }
 window.addEventListener("DOMContentLoaded", async function init() {

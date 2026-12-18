@@ -167,6 +167,7 @@ function renderChars() {
     outfit ? outfitGrid(c, outfit, imgs.filter(i => !liveFrameOf(i.emo)), live) : spriteGrid(c, imgs, live ? allImgs : null),
     outfitsBlock(c),
     liveBlock(c),
+    profileBlock(c),
 
     h("h3", {}, "Отношения"),
     relationsBlock(c),
@@ -222,6 +223,32 @@ function outfitsBlock(c) {
       const o = { id: uid("of"), name: "Наряд " + k, code };
       c.outfits.push(o); charsState.outfit = o.id; changed(true); renderChars();
     } }, "+ наряд"));
+}
+// профиль: карточка персонажа для игрока, факты открываются по ходу сюжета
+function profileBlock(c) {
+  const on = !!c.profile?.on;
+  const box = h("div", { class: "ending-box" + (on ? " on" : "") },
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: on, onchange: e => {
+      c.profile ||= { open: "talk", bio: "", image: "", facts: [] };
+      c.profile.on = e.target.checked; changed(true); renderChars();
+    } }), h("b", {}, " 👤 Профиль для игрока")),
+    h("div", { class: "muted", style: "font-size:12px" }, "Карточка в окне «Персонажи»: портрет, описание и факты. Факт открывается командой сцены «Профиль»."));
+  if (!on) return box;
+  const p = c.profile;
+  p.facts ||= [];
+  box.append(
+    h("label", {}, "Когда персонаж появится в списке", h("select", { onchange: e => { p.open = e.target.value; changed(true); } },
+      ...[["talk", "когда впервые заговорит"], ["start", "сразу, с начала игры"], ["cmd", "только командой «Профиль»"]].map(([v, t]) => h("option", { value: v, selected: (p.open || "talk") === v }, t)))),
+    h("label", {}, "Описание", h("textarea", { rows: 3, placeholder: "Кто это, чем живёт", oninput: e => { p.bio = e.target.value; changed(false); } }, p.bio || "")),
+    h("div", { class: "row" }, ...imageField(p, "image", "портрет (пусто — основной спрайт)", stem => `${c.image || "char"} profile`)),
+    h("div", { class: "field-label" }, "Факты (открываются по ходу сюжета)"),
+    ...p.facts.map((f, i) => h("div", { class: "row" },
+      h("span", { class: "fixed" }, "💡"),
+      inp(f, "text", { placeholder: "Например: «Любит чёрный кофе»" }),
+      h("label", { class: "chk fixed", title: "Факт виден сразу, без команды" }, h("input", { type: "checkbox", checked: !!f.start, onchange: e => { f.start = e.target.checked; changed(false); } }), " сразу"),
+      h("button", { class: "mini fixed danger", onclick: () => { p.facts.splice(i, 1); changed(true); renderChars(); } }, "✕"))),
+    h("button", { class: "mini", onclick: () => { p.facts.push({ id: uid("pf"), text: "", start: false }); changed(true); renderChars(); } }, "+ факт"));
+  return box;
 }
 // картинки наряда: по одной ячейке на каждую эмоцию основной одежды
 function outfitGrid(c, o, baseImgs, live) {

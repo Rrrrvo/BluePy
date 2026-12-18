@@ -33,6 +33,32 @@ function hudPreview() {
   return box;
 }
 
+// оттенок сцены по времени суток: цвет и сила для каждой части дня
+const TOD_DEF = [["#ffd9b0", 20], ["#ffffff", 0], ["#ff9a5c", 30], ["#4a5aa8", 50]];
+function todBlock(cal) {
+  cal.tod ||= { on: false, colors: [], strength: [] };
+  const T = cal.tod;
+  T.colors ||= []; T.strength ||= [];
+  const chk = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!T.on, onchange: e => { T.on = e.target.checked; changed(true); } }), " 🌗 Подкрашивать сцену по времени суток");
+  if (!T.on) return h("div", { class: "ending-box" }, chk, h("div", { class: "muted", style: "font-size:12px" }, "Утром — тёплый свет, вечером — закат, ночью — синие сумерки. Один фон на все части дня. Плавно меняется вместе со временем."));
+  const sw = h("div", { class: "tod-row" });
+  const draw = () => {
+    sw.innerHTML = "";
+    cal.periods.forEach((name, i) => {
+      const colr = T.colors[i] ?? (TOD_DEF[i] || ["#ffffff"])[0], st = T.strength[i] ?? (TOD_DEF[i] || [0, 0])[1];
+      sw.append(h("div", { class: "tod-cell" },
+        h("div", { class: "tod-sample", style: `--tc:${colr};--ts:${st / 100}` }),
+        h("b", {}, name),
+        h("input", { type: "color", value: colr, oninput: e => { T.colors[i] = e.target.value; changed(false); draw(); } }),
+        h("input", { type: "range", min: 0, max: 80, value: st, title: `Сила: ${st}%`, oninput: e => { T.strength[i] = Number(e.target.value); changed(false); draw(); } }),
+        h("small", { class: "muted" }, st + "%")));
+    });
+  };
+  draw();
+  return h("div", { class: "ending-box on" }, chk, sw,
+    h("div", { class: "muted", style: "font-size:12px" }, "Красится вся сцена — фон и спрайты, интерфейс нет. В помещении оттенок можно выключить командой «Погода» → «выключить оттенок»."));
+}
+
 function renderSim() {
   const root = $("#view-sim");
   root.innerHTML = "";
@@ -85,7 +111,8 @@ function renderSim() {
         h("label", {}, "Часть дня", h("select", { onchange: e => { cal.startPeriod = Number(e.target.value); changed(false); refreshHud(); } },
           ...cal.periods.map((p, i) => h("option", { value: i, selected: Number(cal.startPeriod) === i }, p))))),
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: cal.showDate, onchange: e => { cal.showDate = e.target.checked; changed(false); refreshHud(); } }),
-        "Показывать дату на экране игры")) : null,
+        "Показывать дату на экране игры"),
+      todBlock(cal)) : null,
     h("div", { class: "help" },
       h("b", {}, "Как пользоваться"),
       h("ul", {},

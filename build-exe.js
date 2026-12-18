@@ -18,7 +18,7 @@ const gen = fs.readFileSync(path.join(ROOT, "gen.js"), "utf8");
 let server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
 const marker = 'require("./gen")';
 if (!server.includes(marker)) throw new Error("В server.js не найден " + marker);
-server = server.replace(marker, `(function () { const module = { exports: {} }; const exports = module.exports;\n${gen}\nreturn module.exports; })()`);
+server = server.replace(marker, () => `(function () { const module = { exports: {} }; const exports = module.exports;\n${gen}\nreturn module.exports; })()`);
 fs.writeFileSync(path.join(DIST, "sea-main.js"), server);
 
 // 2. интерфейс — как ресурсы внутри exe

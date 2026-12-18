@@ -763,3 +763,31 @@ details.newproj label.chk { margin-top: 10px; }
 .of-ghost { position: relative; }
 .of-ghost img { filter: grayscale(1) brightness(.45); }
 .of-ghost span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; text-shadow: 0 0 4px #000; }
+
+/* панель оформления реплики */
+.fmt-bar { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0; }
+.fmt-bar .mini { min-width: 26px; padding: 1px 6px; }
+.fmt-bar input[type=color] { width: 26px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; }
+/* главы */
+.ch-pv { height: 110px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); }
+/* оттенок времени суток */
+.tod-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.tod-cell { display: grid; gap: 3px; justify-items: center; font-size: 12px; width: 92px; }
+.tod-cell input[type=range] { width: 88px; }
+.tod-sample { width: 88px; height: 44px; border-radius: 6px; background: linear-gradient(#8fb6e8, #e8d8b8 60%, #6a8a5a 60%); position: relative; overflow: hidden; }
+.tod-sample::after { content: ""; position: absolute; inset: 0; background: var(--tc); mix-blend-mode: multiply; opacity: var(--ts); }
+/* превью: эффекты текста, погода, заставка главы */
+.pv-wave, .pv-shake { display: inline-block; }
+.pv-wave > span { display: inline-block; animation: pvwave 1.2s ease-in-out infinite; }
+.pv-shake > span { display: inline-block; animation: pvshake .12s steps(2) infinite; }
+@keyframes pvwave { 50% { transform: translateY(-4px); } }
+@keyframes pvshake { 0% { transform: translate(1px, -1px); } 50% { transform: translate(-1px, 1px); } 100% { transform: translate(1px, 1px); } }
+.pv-cx { text-decoration: underline; }
+.pv-tod { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; transition: background .8s; }
+.pv-wx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pv-wx i { position: absolute; top: -10%; font-style: normal; animation: pvfall linear infinite; }
+.pv-wx.up i { top: auto; bottom: -5%; animation-name: pvrise; }
+@keyframes pvfall { to { top: 110%; transform: translateX(var(--dx)) rotate(var(--rot)); } }
+@keyframes pvrise { 0% { opacity: .2; } 50% { opacity: 1; } 100% { bottom: 105%; transform: translateX(var(--dx)); opacity: .2; } }
+.pv-chcard { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; animation: pvchin .5s; }
+@keyframes pvchin { from { opacity: 0; } }
