@@ -45,7 +45,7 @@ function eventEditor(ev, list, idx, onChange) {
       h("button", { title: "Ниже", disabled: idx === list.length - 1, onclick: () => { list.splice(idx + 1, 0, list.splice(idx, 1)[0]); onChange(); } }, "↓"),
       h("button", { title: "Удалить событие", onclick: () => { list.splice(idx, 1); onChange(); } }, "✕")),
     inp(ev, "name", { placeholder: "Название (для себя)" }),
-    h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Сцена:"), sceneSelect(ev, "target")),
+    h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Куда:"), sceneSelect(ev, "target", undefined, true)),
     cal.periods.length ? h("div", {}, h("div", { class: "field-label" }, "Время суток (ничего не отмечено — любое)"), checkGroup(cal.periods, ev, "periods")) : null,
     cal.weekdays.length ? h("div", {}, h("div", { class: "field-label" }, "Дни недели"), checkGroup(cal.weekdays, ev, "weekdays")) : null,
     h("div", { class: "row" },
@@ -75,6 +75,8 @@ function newEvent() {
   return { id: uid("ev"), name: "", target: "", periods: [], weekdays: [], dayFrom: "", dayTo: "", cond: "", once: true };
 }
 
+// append без «null» в тексте: пустые элементы пропускаем
+const appendKids = (el, ...kids) => el.append(...kids.filter(k => k != null && k !== false));
 function renderMaps() {
   const root = $("#view-maps");
   root.innerHTML = "";
@@ -130,7 +132,7 @@ function renderMaps() {
 
   // --- панель свойств ---
   const side = h("aside", { class: "v-form map-side" });
-  side.append(
+  appendKids(side, 
     h("div", { class: "row" }, h("h2", { style: "margin:0;flex:1" }, "Карта"),
       h("button", { class: "danger", onclick: () => { deleteMap(m.id); renderMaps(); } }, "Удалить карту")),
     h("label", {}, "Название", inp(m, "name", { after: () => { canvas.querySelector(".map-title") && (canvas.querySelector(".map-title").textContent = m.name); } })),
@@ -152,7 +154,7 @@ function renderMaps() {
   const l = curLoc();
   if (l) {
     const cal = calendarOf();
-    side.append(
+    appendKids(side, 
       h("h3", {}, "Локация", h("button", { class: "mini danger", onclick: deleteSelectedLocation }, "удалить")),
       h("label", {}, "Название", inp(l, "name", { class: "loc-name", after: () => { const s = canvas.querySelector(`.loc[data-id="${l.id}"] span`); if (s) s.textContent = l.name; } })),
       h("div", { class: "row" },
@@ -161,7 +163,9 @@ function renderMaps() {
         h("label", { class: "chk fixed" }, h("input", { type: "checkbox", checked: l.showName !== false, onchange: e => { l.showName = e.target.checked; changed(true); renderMaps(); } }), "подпись")),
       l.kind === "image" ? locImageBlock(m, l) : locZoneBlock(l),
       l.kind === "image" ? null : h("p", { class: "hint" }, "Зона — прозрачная область поверх фона, подсвечивается при наведении. Нужна, когда здания уже нарисованы на фоне."),
-      h("label", {}, "Сцена по умолчанию", sceneSelect(l, "target")),
+      h("label", {}, "Куда ведёт (сцена или другая карта)", sceneSelect(l, "target", undefined, true)),
+      mapOf(l.target) ? h("div", { class: "row" }, h("span", { class: "hint", style: "flex:1;margin:0" }, `Клик по локации откроет карту «${mapOf(l.target).name}».`),
+        h("button", { class: "mini fixed", onclick: () => { mapsState.sel = l.target; mapsState.loc = null; renderMaps(); } }, "открыть её →")) : null,
       moduleOn("items") && P.shops.length ? h("label", {}, "Магазин (если сцена не выбрана)",
         h("select", { onchange: e => { l.shop = e.target.value; changed(false); } },
           h("option", { value: "" }, "— нет —"), ...P.shops.map(sh => h("option", { value: sh.id, selected: sh.id === l.shop }, sh.name)))) : null,
@@ -175,9 +179,9 @@ function renderMaps() {
       h("p", { class: "hint" }, "При клике по локации срабатывает первое подходящее событие (сверху вниз) вместо сцены по умолчанию."),
       ...(l.events || []).map((ev, i) => eventEditor(ev, l.events, i, () => { changed(true); renderMaps(); })));
   } else {
-    side.append(h("p", { class: "hint", style: "margin-top:16px" }, "Выберите локацию на карте или нарисуйте новую мышью."));
+    appendKids(side, h("p", { class: "hint", style: "margin-top:16px" }, "Выберите локацию на карте или нарисуйте новую мышью."));
   }
-  side.append(
+  appendKids(side, 
     h("h3", {}, "События при открытии карты", h("button", { class: "mini", onclick: () => { (m.events ||= []).push(newEvent()); changed(true); renderMaps(); } }, "+ событие")),
     h("p", { class: "hint" }, "Проверяются каждый раз, когда игрок попадает на карту: утренний будильник, звонок в 3-й день и т.п."),
     ...(m.events || []).map((ev, i) => eventEditor(ev, m.events, i, () => { changed(true); renderMaps(); })));

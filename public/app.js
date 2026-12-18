@@ -430,7 +430,7 @@ function inp(obj, key, attrs = {}, structural = false) {
     oninput: e => { obj[key] = e.target.value; after?.(e); changed(false); },
     onchange: structural ? () => renderInspector() : null });
 }
-function sceneSelect(obj, key, emptyText = "— без перехода —") {
+function sceneSelect(obj, key, emptyText = "— без перехода —", withMaps = false) {
   const s = h("select", { onchange: e => {
     if (e.target.value === "__new") {
       const cur = nodeItem(sel) || { x: 100, y: 100 };
@@ -441,9 +441,12 @@ function sceneSelect(obj, key, emptyText = "— без перехода —") {
     } else { obj[key] = e.target.value; changed(false); }
   } },
     h("option", { value: "" }, emptyText),
-    ...P.scenes.map(s => h("option", { value: s.id, selected: s.id === obj[key] }, `${s.title || "(без названия)"} · ${s.label}`)),
+    ...(withMaps && P.maps.length ? [h("optgroup", { label: "Сцены" },
+      ...P.scenes.map(s => h("option", { value: s.id, selected: s.id === obj[key] }, `${s.title || "(без названия)"} · ${s.label}`))),
+      h("optgroup", { label: "Карты" }, ...P.maps.map(m => h("option", { value: m.id, selected: m.id === obj[key] }, `🗺 ${m.name || "Карта"}`)))]
+    : P.scenes.map(s => h("option", { value: s.id, selected: s.id === obj[key] }, `${s.title || "(без названия)"} · ${s.label}`))),
     h("option", { value: "__new" }, "＋ новая сцена…"));
-  if (obj[key] && !scene(obj[key])) s.prepend(h("option", { value: obj[key], selected: true }, "⚠ удалённая сцена"));
+  if (obj[key] && !scene(obj[key]) && !(withMaps && mapOf(obj[key]))) s.prepend(h("option", { value: obj[key], selected: true }, "⚠ удалённая сцена"));
   return s;
 }
 // строка выбора цвета для фона-заливки
