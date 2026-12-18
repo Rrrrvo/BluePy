@@ -1401,31 +1401,36 @@ function generate(project) {
           const k = ["code", "find", "puzzle", "present", "board"].includes(ln.kind) ? ln.kind : "code";
           const common = `title=${py(ln.title || "")}, cancel=${ln.cancel === false ? "False" : "True"}`;
           let call = null;
+          // мини-игра не настроена: предупреждение в редакторе и подсказка в самой игре, чтобы не проходила молча
+          const skipGame = why => {
+            warnings.push(`${where}: ${why} — игра пропущена.`);
+            emit(1, `$ renpy.notify(${py("Мини-игра пропущена: " + why)})`);
+          };
           if (k === "present") {
             const right = (ln.right || []).map(id => items.find(x => x.id === id)).filter(Boolean);
-            if (!right.length) { warnings.push(`${where}: в «Предъявить улику» не отмечена верная улика — игра пропущена.`); break; }
+            if (!right.length) { skipGame(`в «Предъявить улику» не отмечена верная улика`); break; }
             call = `call screen vne_mg_present(right=[${right.map(it => py(itemKey(it))).join(", ")}], tries=${Math.max(0, Math.floor(num(ln.tries)))}, wrong=${py(ln.wrong || "")}, ${common})`;
           } else if (k === "board") {
             const cards = ln.cards || [];
             const idx = Object.fromEntries(cards.map((c, i) => [c.id, i]));
             const links = (ln.links || []).filter(p => p[0] in idx && p[1] in idx && p[0] !== p[1]).map(p => [Math.min(idx[p[0]], idx[p[1]]), Math.max(idx[p[0]], idx[p[1]])]);
             const uniq = [...new Set(links.map(p => p.join(",")))].map(s => s.split(","));
-            if (cards.length < 2 || !uniq.length) { warnings.push(`${where}: на доске улик нужно хотя бы 2 карточки и одна связь — игра пропущена.`); break; }
+            if (cards.length < 2 || !uniq.length) { skipGame(`на доске улик нужно хотя бы 2 карточки и одна связь`); break; }
             const f = v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4);
             const cl = cards.map((c, i) => `(${py(String(c.text || "карточка " + (i + 1)).replace(/\[/g, "[[").replace(/\{/g, "{{"))}, ${c.img ? py(c.img) : "None"}, ${f(c.x)}, ${f(c.y)})`);
             call = `call screen vne_mg_board(cards=[${cl.join(", ")}], links=[${uniq.map(p => `(${p[0]}, ${p[1]})`).join(", ")}], mistakes=${Math.max(0, Math.floor(num(ln.mistakes)))}, ${common}, bg=${ln.bg ? py(ln.bg) : "None"})`;
           } else if (k === "code") {
             const code = String(ln.code || "").trim();
-            if (!/^\d{1,8}$/.test(code)) { warnings.push(`${where}: у кодового замка код должен быть из цифр (до 8) — игра пропущена.`); break; }
+            if (!/^\d{1,8}$/.test(code)) { skipGame(`у кодового замка код должен быть из цифр (до 8)`); break; }
             call = `call screen vne_mg_code(code=${py(code)}, hint=${py(ln.hint || "")}, tries=${Math.max(0, Math.floor(num(ln.tries)))}, ${common}, bg=${ln.bg ? py(ln.bg) : "None"})`;
           } else if (k === "find") {
             const objs = (ln.objs || []).filter(o => num(o.w) > 0 && num(o.h) > 0);
-            if (!ln.bg || !objs.length) { warnings.push(`${where}: в «Поиске предметов» нет картинки или предметов — игра пропущена.`); break; }
+            if (!ln.bg || !objs.length) { skipGame(`в «Поиске предметов» нет картинки или предметов`); break; }
             const f = v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4);
             const list = objs.map((o, i) => `(${py(String(o.name || "предмет " + (i + 1)).replace(/\[/g, "[[").replace(/\{/g, "{{"))}, ${f(o.x)}, ${f(o.y)}, ${f(o.w)}, ${f(o.h)}, ${o.img ? py(o.img) : "None"})`);
             call = `call screen vne_mg_find(bg=${py(ln.bg)}, objs=[${list.join(", ")}], limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common}, showlist=${ln.showList === false ? "False" : "True"})`;
           } else {
-            if (!ln.image) { warnings.push(`${where}: у пазла не выбрана картинка — игра пропущена.`); break; }
+            if (!ln.image) { skipGame(`у пазла не выбрана картинка`); break; }
             const cl = v => Math.max(2, Math.min(8, Math.floor(num(v, 3))));
             const mode = ["swap", "slide", "rotate"].includes(ln.mode) ? ln.mode : "swap";
             call = `call screen vne_mg_puzzle(img=${py(ln.image)}, cols=${cl(ln.cols)}, rows=${cl(ln.rows)}, mode=${py(mode)}, aspect=${num(ln.aspect, 1.5) > 0 ? num(ln.aspect, 1.5) : 1.5}, limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common})`;

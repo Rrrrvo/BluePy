@@ -333,6 +333,10 @@ select.if-val { flex: 0 0 110px; }
 .mg-card i { position: absolute; top: 4%; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #d33a2c; box-shadow: 0 1px 2px #0008; }
 .mg-card img { max-width: 90%; max-height: 50%; object-fit: contain; margin-top: 8%; }
 .mg-card span { overflow: hidden; }
+.mg-linkadd { gap: 6px; flex-wrap: wrap; }
+.mg-linkadd button { white-space: nowrap; flex: 1 0 auto; }
+.mg-linkadd select { flex: 1 1 110px; min-width: 110px; }
+.mg-warn { color: var(--warn, #ffb35a); background: #ffb35a14; border: 1px solid #ffb35a55; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
 .mg-links { display: grid; gap: 2px; font-size: 12px; }
 .mg-links .row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mg-sep { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }

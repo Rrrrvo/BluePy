@@ -241,6 +241,18 @@ function boardFields(l) {
     changed(true);
   };
   const name = c => (c.text || "").trim() || `карточка ${l.cards.indexOf(c) + 1}`;
+  // связать две карточки списками — для тех, кому неудобно кликать по доске
+  function linkAdder() {
+    const opts = () => l.cards.map(c => h("option", { value: c.id }, name(c)));
+    const a = h("select", {}, ...opts()), b = h("select", {}, ...opts());
+    b.value = l.cards[1].id;
+    return h("div", { class: "row mg-linkadd" }, "🧵", a, "—", b,
+      h("button", { onclick: () => {
+        if (a.value === b.value) return toast("Выберите две разные карточки");
+        if (linked(a.value, b.value) >= 0) return toast("Эти карточки уже связаны");
+        l.links.push([a.value, b.value]); changed(true);
+      } }, "+ связь"));
+  }
   const mistakes = Math.max(0, Math.floor(Number(l.mistakes) || 0));
   return [
     l.cards.length ? board : null,
@@ -253,6 +265,10 @@ function boardFields(l) {
       h("button", { class: "mini", title: "Удалить", onclick: () => { l.cards.splice(i, 1); l.links = l.links.filter(p => p[0] !== c.id && p[1] !== c.id); changed(true); } }, "✕"),
       h("div", { class: "mg-obj-img" }, ...imageField(c, "img", "картинка на карточке (необяз.)", stem => imgWord(stem)))))),
     h("button", { onclick: addCard }, "+ карточка"),
+    l.cards.length >= 2 ? linkAdder() : null,
+    l.cards.length < 2 || !l.links.length ? h("div", { class: "mg-warn" },
+      l.cards.length < 2 ? "Нужно хотя бы 2 карточки." : "Нет ни одной правильной связи — в игре доска будет пропущена.",
+      l.cards.length >= 2 ? " Свяжите карточки: выберите их выше и нажмите «+ связь» или кликните по одной карточке на доске, потом по другой." : "") : null,
     l.links.length ? h("div", { class: "mg-links" }, h("div", { class: "field-label" }, `Правильные связи (${l.links.length})`),
       ...l.links.map((p, k) => cardOf(p[0]) && cardOf(p[1]) ? h("div", { class: "row" },
         h("span", {}, `🧵 ${name(cardOf(p[0]))} — ${name(cardOf(p[1]))}`),
