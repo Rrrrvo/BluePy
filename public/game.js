@@ -1,0 +1,233 @@
+"use strict";
+// ================= вкладка «Игра»: модули проекта и настройки игры =================
+
+function renderGame() {
+  const root = $("#view-game");
+  root.innerHTML = "";
+  P.game ||= {};
+  const g = P.game;
+
+  const modules = h("section", { class: "v-form" },
+    h("h2", {}, "Модули проекта"),
+    h("p", { class: "hint" }, "Включайте только то, что нужно вашей игре — выключенные модули не показываются в меню и командах. Данные при выключении не удаляются."),
+    h("div", { class: "mod-grid" }, ...MODULES.map(m => h("label", { class: "mod-card" + (moduleOn(m.id) ? " on" : "") },
+      h("input", { type: "checkbox", checked: moduleOn(m.id), onchange: e => {
+        P.modules[m.id] = e.target.checked; applyModules(); changed(false); renderGame();
+      } }),
+      h("div", {}, h("b", {}, m.name), h("div", { class: "muted" }, m.desc))))),
+    h("p", { class: "hint" }, "Расписание персонажей включается вместе с картами (раздел «Где бывает» у персонажа)."));
+
+  const pickIcon = async () => {
+    if (!status.projectOk) return toast("Сначала укажите проект Ren'Py в настройках", true);
+    const [f] = await pickFiles(false, "image/png,image/jpeg,image/webp"); if (!f) return;
+    openImageEditor({ src: URL.createObjectURL(f), name: f.name }, null, {
+      kind: "icon", saveText: "Сделать иконкой игры",
+      note: "Станет иконкой окна, значком .exe собранной игры и иконкой Android. Старые — в vne_backup.",
+      onSave: async cv => {
+        const r = await api("/api/game-icon", iconFiles(cv));
+        if (!r.ok) throw new Error(r.data.error || "Не удалось сохранить иконку");
+        g.icon = r.data.window; await loadAssets(); changed(false); renderGame(); toast("Иконка сохранена ✓ — в окне игры она видна сразу, а в .exe и APK — после новой сборки (📦 Собрать игру)");
+      } });
+  };
+  const iconRel = g.icon || "gui/window_icon.png";
+  const about = h("section", { class: "v-form" },
+    h("h2", {}, "Об игре"),
+    h("label", {}, "Название игры (заголовок окна, главное меню)", inp(g, "title", { placeholder: P.name || "как в options.rpy" })),
+    h("label", {}, "Версия", inp(g, "version", { placeholder: "1.0" })),
+    h("label", {}, "Имя файла игры (латиница, без пробелов)", inp(g, "buildName", { class: "mono", placeholder: "MyNovel — так будут называться архив и .exe" })),
+    h("label", {}, "Иконка игры", h("div", { class: "row" },
+      status.projectOk ? h("img", { class: "game-icon fixed", src: assetUrl(iconRel), onerror: e => e.target.style.visibility = "hidden" }) : null,
+      h("button", { class: "fixed", onclick: pickIcon }, "Выбрать картинку…"),
+      h("span", { class: "muted" }, "окно игры сразу; значок .exe и Android — после пересборки"))),
+    h("p", { class: "hint" }, "Пустое поле — остаётся как в options.rpy проекта. Название и версия попадают и в имя архива при сборке, например ",
+      h("code", {}, `${(g.buildName || "MyNovel")}-${g.version || "1.0"}-pc.zip`), ". Разрешение экрана меняется в ⚙ Настройках."));
+
+  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection())));
+}
+
+VIEWS.game = { render: renderGame };
+
+// ---------- переход к найденному месту ----------
+function gotoNode(id) {
+  if (P.maps.some(m => m.id === id)) { mapsState.sel = id; setView("maps"); return; }
+  setView("story"); select(id);
+}
+const menuBtnNote = ids => {
+  const m = P.ui.menu || {};
+  const on = (m.buttons || []).filter(b => ids.includes(b.id) && b.show !== false);
+  if (!m.enabled) return h("div", { class: "help" }, "Кнопка появится в главном меню, когда включено своё меню: ",
+    h("button", { class: "mini", onclick: () => { uiState.tab = "menu"; localStorage.setItem("vne_uitab", "menu"); setView("ui"); } }, "Интерфейс → Главное меню →"));
+  return on.length ? h("p", { class: "hint" }, "Кнопка в главном меню включена.")
+    : h("div", { class: "help" }, "Кнопка в главном меню выключена: ",
+      h("button", { class: "mini", onclick: () => { for (const b of m.buttons) if (ids.includes(b.id)) b.show = true; changed(true); } }, "включить"));
+};
+
+// ---------- концовки ----------
+function endingsSection() {
+  const list = P.scenes.filter(s => s.ending?.on);
+  const kind = Object.fromEntries(ENDING_KINDS);
+  return h("section", { class: "v-form" },
+    h("h2", {}, `Концовки (${list.length})`),
+    h("p", { class: "hint" }, "Отметьте сцену галочкой «🏁 Это концовка» в её свойствах (вкладка «Сюжет»). Открытые концовки запоминаются между прохождениями, игрок видит их в главном меню."),
+    list.length ? h("div", { class: "end-list" }, ...list.map(s => h("div", { class: "row" },
+      h("span", { class: "fixed" }, kind[s.ending.kind || "good"]?.split(" ")[0] || "🏁"),
+      h("b", {}, s.ending.name || s.title),
+      h("span", { class: "muted" }, "сцена «" + (s.title || s.label) + "»"),
+      h("button", { class: "mini fixed", onclick: () => gotoNode(s.id) }, "открыть →"))))
+      : h("p", { class: "muted" }, "Пока ни одна сцена не отмечена как концовка."),
+    list.length ? menuBtnNote(["endings"]) : null);
+}
+
+// ---------- галерея ----------
+function gallerySection() {
+  const items = P.gallery.map((g, i) => {
+    const a = g.image && assets.images.find(x => x.name === String(g.image).trim().toLowerCase());
+    return h("div", { class: "gal-item" },
+      a ? h("img", { src: assetUrl(a.rel) }) : h("div", { class: "noimg" }, g.image ? "нет файла" : "картинка?"),
+      inp(g, "image", { list: "dlImages", placeholder: "картинка, напр. cg kiss", after: () => renderGame() }),
+      h("div", { class: "row" }, inp(g, "name", { placeholder: "подпись" }),
+        h("button", { class: "mini fixed danger", onclick: () => { P.gallery.splice(i, 1); changed(true); } }, "✕")));
+  });
+  // картинки, которые показываются в сценах, — кандидаты в галерею
+  const used = new Set();
+  for (const s of P.scenes) for (const l of s.lines) if ((l.type === "bg" || l.type === "show") && l.image && !VNGen.bgColor(l.image)) used.add(String(l.image).trim().toLowerCase());
+  const inGal = new Set(P.gallery.map(g => String(g.image || "").trim().toLowerCase()));
+  const cand = [...used].filter(x => !inGal.has(x) && (x.startsWith("cg") || x.startsWith("bg")));
+  return h("section", { class: "v-form" },
+    h("h2", {}, `Галерея (${P.gallery.length})`),
+    h("p", { class: "hint" }, "Картинка открывается в галерее, как только игрок увидит её в игре (фон или «Показать»). Обычно сюда кладут CG — особые иллюстрации."),
+    items.length ? h("div", { class: "gal-grid" }, ...items) : null,
+    h("div", { class: "row" },
+      h("button", { class: "fixed", onclick: () => { P.gallery.push({ image: "", name: "" }); changed(true); } }, "+ картинка"),
+      cand.length ? h("button", { class: "fixed", title: cand.join(", "), onclick: () => { for (const x of cand) P.gallery.push({ image: x, name: "" }); changed(true); } }, `+ все фоны и CG из сцен (${cand.length})`) : null),
+    P.gallery.length ? menuBtnNote(["gallery"]) : null);
+}
+
+// ---------- проверка сюжета ----------
+function storyCheck() {
+  const out = [];
+  const add = (level, text, id) => out.push({ level, text, id });
+  const t = s => `«${s.title || s.label || "без названия"}»`;
+  const byId = id => P.scenes.find(s => s.id === id) || P.maps.find(m => m.id === id);
+  if (!P.scenes.length) { add("error", "В проекте нет ни одной сцены."); return out; }
+  const start = P.scenes.find(s => s.id === P.startScene) || P.scenes[0];
+  if (!P.scenes.some(s => s.id === P.startScene)) add("warn", `Стартовая сцена не выбрана — игра начнётся с ${t(start)}.`, start.id);
+
+  // достижимость: обход от стартовой сцены по всем переходам (включая карты и расписания)
+  const next = id => {
+    const n = byId(id); if (!n) return [];
+    const res = edgesOf(n).map(e => e.to);
+    if (n.locations) {
+      for (const c of P.characters) for (const e of c.schedule || []) if (e.map === n.id && e.target) res.push(e.target);
+    }
+    return res;
+  };
+  const seen = new Set([start.id]), queue = [start.id];
+  while (queue.length) for (const to of next(queue.shift())) if (!seen.has(to) && byId(to)) { seen.add(to); queue.push(to); }
+
+  for (const s of P.scenes) {
+    const where = "Сцена " + t(s);
+    if (!seen.has(s.id)) add("warn", `${where} недостижима: в неё не ведёт ни один переход от стартовой сцены.`, s.id);
+    if (!s.lines.length) add("warn", `${where} пустая.`, s.id);
+    let ended = false;
+    s.lines.forEach((l, i) => {
+      const n = `${where}, команда ${i + 1}`;
+      if (l.type === "jump") { if (!l.target) add("error", `${n}: «Переход» никуда не ведёт.`, s.id); else if (!l.cond) ended = true; }
+      if (l.type === "if") {
+        if (!l.then && !l.else) add("error", `${n}: у «Условия» не выбрана ни одна сцена.`, s.id);
+        if (l.then && l.else) ended = true;
+      }
+      if (l.type === "choice") {
+        const opts = l.options || [];
+        if (!opts.length) add("error", `${n}: «Выбор» без вариантов.`, s.id);
+        opts.forEach((o, k) => { if (!String(o.text || "").trim()) add("error", `${n}: у варианта ${k + 1} нет текста.`, s.id); });
+        if (opts.length && opts.every(o => o.target)) ended = true;
+      }
+      if (l.type === "map") { if (!l.map || !P.maps.some(m => m.id === l.map)) add("error", `${n}: не выбрана карта.`, s.id); else ended = true; }
+      if (l.type === "end") ended = true;
+      if (l.type === "say" && !String(l.text || "").trim()) add("warn", `${n}: пустая реплика.`, s.id);
+      if (l.type === "item" && !P.items.some(x => x.id === l.item)) add("error", `${n}: не выбран предмет.`, s.id);
+      if (l.type === "shop" && !P.shops.some(x => x.id === l.shop)) add("error", `${n}: не выбран магазин.`, s.id);
+      if (l.type === "quest" && !P.quests.some(x => x.id === l.quest)) add("error", `${n}: не выбрано задание.`, s.id);
+      if (l.type === "stat" && !P.stats.some(x => x.id === l.stat)) add("error", `${n}: не выбран стат.`, s.id);
+    });
+    if (s.lines.length && !ended && !s.ending?.on)
+      add("warn", `${where} — тупик: после неё игра закончится и вернётся в главное меню. Добавьте переход, выбор или отметьте сцену как концовку.`, s.id);
+  }
+  for (const m of P.maps) {
+    if (!seen.has(m.id)) add("warn", `Карта «${m.name}» недостижима: ни одна сцена не отправляет на неё.`, m.id);
+    for (const loc of m.locations || []) {
+      const npc = P.characters.some(c => (c.schedule || []).some(e => e.map === m.id && e.loc === loc.id));
+      if (!loc.target && !loc.shop && !(loc.events || []).length && !npc) add("warn", `Карта «${m.name}», локация «${loc.name}»: клик по ней ничего не делает.`, m.id);
+    }
+  }
+  for (const sh of P.shops) {
+    if (!sh.currency) add("error", `Магазин «${sh.name}»: не выбрано, чем платить.`);
+    if (!sh.items.length) add("warn", `Магазин «${sh.name}»: нет товаров.`);
+  }
+  // то, что создано, но нигде не используется
+  const lines = P.scenes.flatMap(s => s.lines);
+  const codeText = lines.filter(l => l.type === "set" || l.type === "raw").map(l => l.code || "").join("\n");
+  for (const st of P.stats) if (!lines.some(l => l.type === "stat" && l.stat === st.id) && !codeText.includes(st.var)
+    && !(moduleOn("items") && P.shops.some(sh => sh.currency === st.id)))
+    add("info", `Стат «${st.name || st.var}» нигде не меняется.`);
+  if (moduleOn("items")) for (const it of P.items)
+    if (!(Number(it.start) > 0) && !lines.some(l => l.type === "item" && l.item === it.id && l.op !== "take") && !P.shops.some(sh => sh.items.some(r => r.item === it.id)))
+      add("info", `Предмет «${it.name}» игрок нигде не может получить.`);
+  if (moduleOn("quests")) for (const q of P.quests) if (!lines.some(l => l.type === "quest" && l.quest === q.id && (l.state || "active") === "active"))
+    add("info", `Задание «${q.name}» нигде не выдаётся.`);
+  if (!P.scenes.some(s => s.ending?.on)) add("info", "Ни одна сцена не отмечена как концовка — экрана «Концовки» в игре не будет.");
+  // предупреждения генератора и отсутствующие файлы
+  try { for (const w of VNGen.generate(P).warnings) add("info", w); } catch (e) { add("error", "Ошибка генерации: " + e.message); }
+  for (const w of assetWarnings()) add("warn", w);
+  // убираем повторы
+  const uniq = new Map(); for (const x of out) uniq.set(x.level + x.text, x);
+  return [...uniq.values()];
+}
+function checkSection() {
+  const res = storyCheck();
+  const order = { error: 0, warn: 1, info: 2 };
+  res.sort((a, b) => order[a.level] - order[b.level]);
+  const cnt = l => res.filter(x => x.level === l).length;
+  const ICON = { error: "⛔", warn: "⚠️", info: "ℹ️" };
+  return h("section", { class: "v-form" },
+    h("h2", {}, "Проверка сюжета", h("button", { class: "mini", style: "margin-left:10px", onclick: () => { renderGame(); toast("Проверено"); } }, "↻ проверить снова")),
+    h("p", { class: "hint" }, "Ищет недостижимые сцены, тупики, пустые переходы и забытые настройки. ⛔ — сломает игру, ⚠️ — скорее всего ошибка, ℹ️ — на заметку."),
+    h("div", { class: "check-sum" }, h("span", {}, `⛔ ${cnt("error")}`), h("span", {}, `⚠️ ${cnt("warn")}`), h("span", {}, `ℹ️ ${cnt("info")}`)),
+    res.length ? h("div", { class: "check-list" }, ...res.map(x => h("div", { class: "check-row " + x.level },
+      h("span", { class: "ic" }, ICON[x.level]), h("span", { class: "tx" }, x.text),
+      x.id ? h("button", { class: "mini fixed", onclick: () => gotoNode(x.id) }, "открыть →") : null)))
+      : h("p", {}, "✅ Проблем не найдено."));
+}
+
+// иконка: квадрат → PNG нужных размеров для ico, окна и Android
+function iconFiles(cv) {
+  const S = Math.max(cv.width, cv.height);
+  const sq = document.createElement("canvas"); sq.width = sq.height = S;
+  sq.getContext("2d").drawImage(cv, (S - cv.width) / 2, (S - cv.height) / 2);
+  const at = (size, pad = 0, bg = null) => {
+    // ступенчатое уменьшение — мелкие значки остаются чёткими
+    let src = sq;
+    while (src.width / 2 >= size * (1 - pad)) {
+      const half = document.createElement("canvas"); half.width = half.height = Math.round(src.width / 2);
+      const hg = half.getContext("2d"); hg.imageSmoothingQuality = "high"; hg.drawImage(src, 0, 0, half.width, half.height); src = half;
+    }
+    const c = document.createElement("canvas"); c.width = c.height = size;
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+    if (bg) { g.fillStyle = bg; g.fillRect(0, 0, size, size); }
+    const inner = size * (1 - pad), o = (size - inner) / 2;
+    g.drawImage(src, o, o, inner, inner);
+    return c.toDataURL("image/png");
+  };
+  // фон Android-иконки — средний цвет непрозрачных пикселей картинки
+  const t = document.createElement("canvas"); t.width = t.height = 16;
+  const tg = t.getContext("2d", { willReadFrequently: true }); tg.drawImage(sq, 0, 0, 16, 16);
+  const d = tg.getImageData(0, 0, 16, 16).data; let r = 0, gg = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; }
+  const avg = n ? `rgb(${Math.round(r / n * .6)},${Math.round(gg / n * .6)},${Math.round(b / n * .6)})` : "#1b1b24";
+  const bgc = document.createElement("canvas"); bgc.width = bgc.height = 432;
+  const bgg = bgc.getContext("2d"); bgg.fillStyle = avg; bgg.fillRect(0, 0, 432, 432);
+  const sizes = {}; for (const s of [16, 24, 32, 48, 64, 128, 256]) sizes[s] = at(s);
+  // у Android-иконки края обрезаются кругом/«каплей»: рисунок кладём в безопасную середину
+  return { window: at(256), sizes, androidFg: at(432, 0.34), androidBg: bgc.toDataURL("image/png") };
+}

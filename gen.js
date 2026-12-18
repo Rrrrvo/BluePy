@@ -1,0 +1,1233 @@
+// Генератор Ren'Py-скрипта из проекта редактора.
+// Используется и сервером, и браузером (window.VNGen).
+
+const OUT_FILE = "vne_script.rpy";
+
+const DEFAULT_CALENDAR = {
+  enabled: true,
+  periods: ["Утро", "День", "Вечер", "Ночь"],
+  weekdays: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+  startWeekday: 0, startDay: 1, startPeriod: 0, showDate: true,
+};
+
+function ident(s, fallback = "x") {
+  let r = String(s || "").trim().replace(/[^A-Za-z0-9_]/g, "_");
+  if (!r) r = fallback;
+  if (/^[0-9]/.test(r)) r = "_" + r;
+  return r;
+}
+
+// строка Ren'Py-скрипта (в реплике [..] и {..} остаются интерполяцией и тегами)
+function str(s) {
+  return '"' + String(s ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r?\n/g, "\\n") + '"';
+}
+// строка для подписи в интерфейсе: [ и { экранируем
+const label = s => str(String(s ?? "").replace(/\[/g, "[[").replace(/\{/g, "{{"));
+// строка Python
+const py = s => JSON.stringify(String(s ?? ""));
+const num = (v, d = 0) => (v === "" || v == null || isNaN(Number(v))) ? d : Number(v);
+
+// ключи предметов/заданий/магазинов в игре
+const itemKey = it => ident(it.var || it.id, "item");
+const questKey = q => ident(q.var || q.id, "quest");
+const shopScreen = sh => "vne_shop_" + ident(sh.label || sh.id, "shop");
+const QUEST_STATES = { none: "не взято", active: "взято", done: "выполнено", failed: "провалено" };
+
+function eventCond(ev) {
+  const parts = [];
+  const ch = Number(ev.chance);
+  if (ev.chance !== "" && ev.chance != null && !isNaN(ch) && ch < 100) parts.push(`renpy.random.randint(1, 100) <= ${Math.max(0, ch)}`);
+  if (ev.periods && ev.periods.length) parts.push(`vne_period in (${ev.periods.join(", ")},)`);
+  if (ev.weekdays && ev.weekdays.length) parts.push(`vne_weekday() in (${ev.weekdays.join(", ")},)`);
+  if (ev.dayFrom !== "" && ev.dayFrom != null) parts.push(`vne_day >= ${num(ev.dayFrom)}`);
+  if (ev.dayTo !== "" && ev.dayTo != null) parts.push(`vne_day <= ${num(ev.dayTo)}`);
+  if (ev.cond && ev.cond.trim()) parts.push(`(${ev.cond.trim()})`);
+  return parts.join(" and ") || "True";
+}
+
+// --- HUD: какие элементы и в каком порядке ---
+const HUD_DEFAULTS = { pos: "tr", layout: "v", bg: "#000000", alpha: 63, size: 18, dateSize: 22, dateColor: "#ffffff",
+  nameW: 120, barW: 140, barH: 12, pad: 12, showNames: true, order: [], texts: [] };
+// кнопки «Сумка» / «Задания» на экране игры
+const BTN_DEFAULTS = { pos: "bl", layout: "h", look: "text", size: 20, color: "#ffffff", hoverColor: "#ffffff",
+  bg: "#000000", alpha: 63, hover: "#2a4f6a", padX: 14, padY: 6, spacing: 10, offX: 12, offY: "",
+  iconSize: 40, bagText: "Сумка", journalText: "Задания", bagIcon: "", journalIcon: "" };
+const BTN_POS = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mr: [1, 0.5], bl: [0, 1], bc: [0.5, 1], br: [1, 1] };
+function btnConf(project) { return Object.assign({}, BTN_DEFAULTS, (project.ui && project.ui.buttons) || {}); }
+// окно диалога, кнопки выбора, заставка, титры (вкладка «Интерфейс»)
+const SAY_DEFAULTS = { enabled: false, look: "color", bg: "#000000", alpha: 75, image: "", height: 185, width: 100, bottom: 0,
+  textX: 268, textY: 50, textW: 744, textSize: 22, textColor: "#ffffff", nameX: 240, nameY: 0, nameSize: 30, nameBg: "", nameAlpha: 80 };
+const CHOICE_DEFAULTS = { enabled: false, look: "color", width: 790, textSize: 22, color: "#cccccc", hoverColor: "#ffffff",
+  bg: "#000000", alpha: 60, hover: "#2a4f6a", hoverAlpha: 90, image: "", hoverImage: "", y: 270, spacing: 15, align: "center", padY: 8 };
+const SPLASH_DEFAULTS = { enabled: false, bg: "#000000", fade: 0.7, skippable: true, music: "", slides: [] };
+const CREDITS_DEFAULTS = { enabled: false, text: "", bg: "#000000", color: "#ffffff", headColor: "#ffd27a", size: 30, time: 20, music: "" };
+// строки титров: «# Заголовок», пустая строка — отступ
+function creditLines(text) {
+  return String(text || "").split(/\r?\n/).map(l => l.trim())
+    .map(l => !l ? { kind: "gap" } : l.startsWith("#") ? { kind: "head", text: l.replace(/^#+\s*/, "") } : { kind: "line", text: l });
+}
+const uiConf = (project, key, defs) => Object.assign({}, defs, (project.ui && project.ui[key]) || {});
+const hexA = (c, a, d = "#000000") => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : d) + Math.round(Math.max(0, Math.min(100, Number(a) || 0)) * 2.55).toString(16).padStart(2, "0");
+// ---- панели на экране игры (несколько HUD-окон) ----
+const PANEL_DEFAULTS = { name: "Панель", show: true, pos: "tr", offX: 12, offY: 12, layout: "v", look: "color", bg: "#000000", alpha: 63,
+  image: "", padX: 16, padY: 10, spacing: 6, cond: "", items: [] };
+const PANEL_ITEM_DEFAULTS = {
+  date: { size: 22, color: "#ffffff" },
+  stat: { stat: "", view: "bar", max: false, icon: "", name: true, nameW: 120, barW: 140, barH: 12, size: 18 },
+  text: { text: "", size: 18, color: "#ffffff" },
+  image: { image: "", w: 120, h: 120 },
+  button: { text: "Кнопка", icon: "", iconSize: 48, action: "bag", panel: "", code: "", size: 20, color: "#ffffff", hoverColor: "#ffffff",
+    box: false, bg: "#000000", alpha: 63, hover: "light", hoverBg: "#2a4f6a" },
+  space: { size: 10 },
+};
+const PANEL_POS = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mr: [1, 0.5], bl: [0, 1], bc: [0.5, 1], br: [1, 1] };
+const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
+  prefs: "Настройки", history: "История реплик", menu: "Меню игры", skip: "Пропуск", auto: "Авточтение",
+  var: "Изменить переменную или стат", scene: "Перейти в сцену", time: "Сдвинуть время",
+  sound: "Проиграть звук", notify: "Показать уведомление", window: "Окно с информацией", code: "Своё действие (код)" };
+// старые проекты: одна плашка HUD + кнопки «Сумка»/«Задания» → две панели
+function legacyPanels(project) {
+  const hc = hudConf(project), cal = Object.assign({}, DEFAULT_CALENDAR, project.calendar || {});
+  const items = [];
+  for (const key of hudItems(project)) {
+    if (key === "date") items.push({ type: "date", size: num(hc.dateSize, 22), color: hc.dateColor || "#ffffff" });
+    else if (key.startsWith("t:")) { const t = (hc.texts || []).find(x => "t:" + x.id === key); if (t) items.push({ type: "text", text: t.text, color: t.color || "#ffffff", size: num(hc.size, 18) }); }
+    else {
+      const st = (project.stats || []).find(x => "s:" + x.id === key);
+      if (st) items.push({ type: "stat", stat: st.id, view: st.hud === "bar" ? "bar" : "number", max: !!st.hudMax, icon: st.icon || "", name: hc.showNames !== false,
+        nameW: num(hc.nameW, 120), barW: num(hc.barW, 140), barH: num(hc.barH, 12), size: num(hc.size, 18) });
+    }
+  }
+  const cOff = (pos, i, v) => (PANEL_POS[pos] || [1, 0])[i] === 0.5 ? 0 : v;
+  const out = [{ id: "main", name: "Дата и статы", show: true, pos: hc.pos, offX: cOff(hc.pos, 0, num(hc.pad, 12)), offY: cOff(hc.pos, 1, num(hc.pad, 12)), layout: hc.layout === "h" ? "h" : "v",
+    look: num(hc.alpha, 63) > 0 ? "color" : "none", bg: hc.bg || "#000000", alpha: num(hc.alpha, 63), padX: 16, padY: 10, spacing: hc.layout === "h" ? 28 : 4, items }];
+  const bc = btnConf(project), btns = [];
+  const btn = (action, text, icon) => ({ type: "button", action, text, icon: bc.look === "text" ? "" : icon || "", iconSize: num(bc.iconSize, 40),
+    size: num(bc.size, 20), color: bc.color, hoverColor: bc.hoverColor, box: num(bc.alpha, 63) > 0, bg: bc.bg, alpha: num(bc.alpha, 63),
+    hover: "light", hoverBg: bc.hover, hideText: bc.look === "icon" && !!icon });
+  if (project.ui?.bagButton !== false) btns.push(btn("bag", bc.bagText || "Сумка", bc.bagIcon));
+  if (project.ui?.journalButton !== false) btns.push(btn("journal", bc.journalText || "Задания", bc.journalIcon));
+  const [, ay] = BTN_POS[bc.pos] || [0, 1];
+  out.push({ id: "buttons", name: "Кнопки", show: true, pos: bc.pos, offX: cOff(bc.pos, 0, num(bc.offX, 12)), offY: cOff(bc.pos, 1, bc.offY === "" || bc.offY == null ? (ay === 1 ? 48 : 12) : num(bc.offY, 12)),
+    layout: bc.layout === "v" ? "v" : "h", look: "none", bg: "#000000", alpha: 0, padX: 0, padY: 0, spacing: num(bc.spacing, 10), items: btns });
+  return out;
+}
+function panelsOf(project) {
+  const list = project.ui && Array.isArray(project.ui.panels) ? project.ui.panels : legacyPanels(project);
+  return list.map(p => ({ ...PANEL_DEFAULTS, ...p, items: (p.items || []).map(it => ({ ...(PANEL_ITEM_DEFAULTS[it.type] || {}), ...it })) }));
+}
+function hudConf(project) { return Object.assign({}, HUD_DEFAULTS, (project.ui && project.ui.hud) || {}); }
+function hudItems(project) {
+  const cal = Object.assign({}, DEFAULT_CALENDAR, project.calendar || {});
+  const hud = hudConf(project);
+  const incl = [];
+  if (cal.enabled && cal.showDate) incl.push("date");
+  for (const s of project.stats || []) if (s.hud && s.hud !== "none") incl.push("s:" + s.id);
+  for (const t of hud.texts || []) if (t.text) incl.push("t:" + t.id);
+  const order = (hud.order || []).filter(k => incl.includes(k));
+  for (const k of incl) if (!order.includes(k)) order.push(k);
+  return order;
+}
+
+// фон-заливка: "#rrggbb", "black", "white" → цвет, иначе null (обычная картинка)
+function bgColor(v) {
+  const t = String(v || "").trim().toLowerCase();
+  if (t === "black") return "#000000";
+  if (t === "white") return "#ffffff";
+  return /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(t) ? t : null;
+}
+
+// --- команда «Условие»: пункты {what, op, val} → выражение Python ---
+const IF_OPS = [">", ">=", "<", "<=", "==", "!="];
+function ifCond(ln, project) {
+  const parts = [], problems = [];
+  const stats = project.stats || [];
+  for (const c of ln.conds || []) {
+    const op = IF_OPS.includes(c.op) ? c.op : ">=";
+    const w = String(c.what || "");
+    const v = c.val;
+    if (w === "code") { if (String(v || "").trim()) parts.push(`(${String(v).trim()})`); else problems.push("пустое условие-код"); continue; }
+    if (w === "chance") { parts.push(`renpy.random.randint(1, 100) <= ${num(v, 50)}`); continue; }
+    if (w.startsWith("q:")) {
+      const q = (project.quests || []).find(x => x.id === w.slice(2));
+      if (!q) { problems.push("задание удалено"); continue; }
+      parts.push(`vne_qstate(${py(questKey(q))}) ${op === "!=" ? "!=" : "=="} ${py(QUEST_STATES[v] ? v : "active")}`);
+      continue;
+    }
+    if (w.startsWith("i:")) {
+      const it = (project.items || []).find(x => x.id === w.slice(2));
+      if (!it) { problems.push("предмет удалён"); continue; }
+      parts.push(`vne_count(${py(itemKey(it))}) ${op} ${num(v, 1)}`);
+      continue;
+    }
+    let left = null;
+    if (w.startsWith("s:")) {
+      const st = stats.find(x => x.id === w.slice(2));
+      if (st) left = ident(st.var || st.id, "stat"); else problems.push("стат удалён");
+    } else if (w.startsWith("v:")) left = ident(w.slice(2));
+    else if (w === "day") left = "vne_day";
+    else if (w === "period") left = "vne_period";
+    else if (w === "weekday") left = "vne_weekday()";
+    else problems.push("не выбрано, что сравнивать");
+    if (!left) continue;
+    let right;
+    const t = String(v ?? "").trim();
+    if (t === "") { problems.push("не указано значение"); right = "0"; }
+    else if (!isNaN(Number(t))) right = String(Number(t));
+    else if (/^(True|False|None)$/.test(t)) right = t;
+    else right = py(t);
+    parts.push(`${left} ${op} ${right}`);
+  }
+  const join = ln.join === "or" ? " or " : " and ";
+  return { code: parts.join(join) || "", problems };
+}
+
+function generate(project) {
+  const out = [];
+  const warnings = [];
+  const sceneLine = {};
+  const W = "config.screen_width", H = "config.screen_height";
+  const scenes = project.scenes || [];
+  const chars = project.characters || [];
+  const maps = project.maps || [];
+  const stats = project.stats || [];
+  const cal = Object.assign({}, DEFAULT_CALENDAR, project.calendar || {});
+  if (!cal.enabled) { cal.periods = []; cal.weekdays = []; }
+
+  // --- метки ---
+  const labelOf = {};
+  const used = new Set(["start"]);
+  const claim = (id, l) => {
+    if (used.has(l)) {
+      warnings.push(`Метка "${l}" повторяется — переименована.`);
+      let i = 2; while (used.has(l + "_" + i)) i++; l = l + "_" + i;
+    }
+    used.add(l); labelOf[id] = l;
+  };
+  for (const s of scenes) claim(s.id, ident(s.label, "scene_" + s.id));
+  for (const m of maps) claim(m.id, "vne_map_" + ident(m.label || m.id, "map"));
+
+  const charVar = {};
+  for (const c of chars) charVar[c.id] = ident(c.var || c.id, "c");
+  const statVar = {};
+  for (const s of stats) statVar[s.id] = ident(s.var || s.id, "stat");
+
+  const target = (id, where) => {
+    if (!id) { warnings.push(`${where}: не указана цель перехода.`); return null; }
+    if (!labelOf[id]) { warnings.push(`${where}: цель перехода удалена.`); return null; }
+    return labelOf[id];
+  };
+  const emit = (indent, text) => out.push("    ".repeat(indent) + text);
+
+  out.push("# Сгенерировано визуальным редактором. Не правьте вручную — изменения перезапишутся.");
+  out.push("# Свой код держите в отдельных .rpy-файлах или в блоках «Код» внутри редактора.");
+  out.push("");
+
+  // --- шрифты (переопределяем gui.* сразу после gui.rpy, до стилей screens.rpy) ---
+  const ui = project.ui || {};
+  const fonts = ui.fonts || {};
+  const fdefs = [];
+  const fslot = (slot, fontVars, sizeVars) => {
+    const f = fonts[slot] || {};
+    if (f.file) fontVars.forEach((v, i) => fdefs.push([v, i === 0 ? str(f.file) : fontVars[0]]));
+    if (f.size !== "" && f.size != null && !isNaN(Number(f.size))) sizeVars.forEach((v, i) => fdefs.push([v, i === 0 ? String(Number(f.size)) : sizeVars[0]]));
+  };
+  fslot("text", ["gui.text_font", "gui.choice_button_text_font"], ["gui.text_size", "gui.choice_button_text_size"]);
+  fslot("name", ["gui.name_text_font"], ["gui.name_text_size"]);
+  fslot("ui", ["gui.interface_text_font", "gui.button_text_font"], ["gui.interface_text_size", "gui.button_text_size"]);
+  const ignore = fdefs.map(d => d[0]);
+  if (fdefs.length) {
+    out.push("init offset = -2");
+    for (const [k, v] of fdefs) out.push(`define ${k} = ${v}`);
+    out.push("init offset = 0");
+    out.push("");
+  }
+  const menu = ui.menu || {};
+  // концовки (сцены с отметкой) и галерея (картинки открываются, когда игрок их увидел)
+  const endings = (project.scenes || []).filter(s => s.ending && s.ending.on);
+  const gallery = (project.gallery || []).filter(g => String(g.image || "").trim());
+  const credits = uiConf(project, "credits", CREDITS_DEFAULTS);
+  if (menu.enabled && menu.music) { out.push(`define config.main_menu_music = ${str(menu.music)}`); ignore.push("config.main_menu_music"); out.push(""); }
+  // экраны настроек / сохранений / загрузки — на фоне своего меню (затемнённом), растянутом на весь экран
+  if (menu.enabled && menu.bg) {
+    const bgT = `Transform(${str(menu.bg)}, xysize=(config.screen_width, config.screen_height), matrixcolor=BrightnessMatrix(-0.35))`;
+    out.push(`define gui.main_menu_background = ${bgT}`, `define gui.game_menu_background = ${bgT}`, "");
+    ignore.push("gui.main_menu_background", "gui.game_menu_background");
+  }
+  const game = project.game || {};
+  if (game.title) { out.push(`define config.name = ${str(game.title)}`); ignore.push("config.name"); }
+  if (game.version) { out.push(`define config.version = ${str(game.version)}`); ignore.push("config.version"); }
+  if (game.icon) { out.push(`define config.window_icon = ${str(game.icon)}`); ignore.push("config.window_icon"); }
+  const buildName = String(game.buildName || "").trim().replace(/[^A-Za-z0-9_-]+/g, "_");
+  if (buildName) { out.push(`define build.name = ${str(buildName)}`); ignore.push("build.name"); }
+  if (game.title || game.version || game.icon || buildName) out.push("");
+  if (ignore.length) {
+    out.push("init -999 python:");
+    emit(1, `config.lint_ignore_redefine += [${ignore.map(py).join(", ")}]`);
+    out.push("");
+  }
+
+  // --- персонажи ---
+  for (const c of chars) {
+    const args = [str(c.name || c.id)];
+    if (c.color) args.push(`color=${str(c.color)}`);
+    if (c.image) args.push(`image=${str(c.image)}`);
+    out.push(`define ${charVar[c.id]} = Character(${args.join(", ")})`);
+  }
+  if (chars.length) out.push("");
+
+  // --- переменные и статы ---
+  for (const v of project.variables || []) {
+    if (!v.name) continue;
+    out.push(`default ${ident(v.name)} = ${v.value === "" || v.value == null ? "None" : v.value}`);
+  }
+  for (const s of stats) out.push(`default ${statVar[s.id]} = ${num(s.value)}`);
+  out.push(`default vne_day = ${num(cal.startDay, 1)}`);
+  out.push(`default vne_period = ${Math.min(num(cal.startPeriod), Math.max(0, cal.periods.length - 1))}`);
+  out.push("default vne_seen = set()");
+  out.push("default vne_hud_visible = True");
+  const items = project.items || [], quests = project.quests || [], shops = project.shops || [];
+  const mods = project.modules || {};
+  const startInv = items.filter(it => num(it.start) > 0).map(it => `${py(itemKey(it))}: ${num(it.start)}`);
+  out.push(`default vne_inv = {${startInv.join(", ")}}`);
+  out.push("default vne_quests = {}");
+  // переменные из команды «Ввод имени»
+  const inputVars = new Map();
+  for (const sc of scenes) for (const ln of sc.lines || [])
+    if (ln.type === "input" && ident(ln.var || "")) inputVars.set(ident(ln.var), ln.def ?? "");
+  const declared = new Set((project.variables || []).map(v => ident(v.name || "")));
+  for (const [v, d] of inputVars) if (!declared.has(v)) out.push(`default ${v} = ${py(d)}`);
+  out.push("");
+  // отдельный канал для фоновых звуков (дождь, улица) — играет вместе с музыкой
+  if (scenes.some(sc => (sc.lines || []).some(ln => ln.type === "ambient"))) {
+    out.push("init python:");
+    emit(1, 'renpy.music.register_channel("ambient", "sfx", loop=True, tight=True)');
+    out.push("");
+  }
+
+  // --- события (собираем из карт) ---
+  const events = [];
+  for (const m of maps) {
+    for (const ev of m.events || []) events.push({ ev, where: "map:" + m.id, place: `Карта «${m.name}»` });
+    for (const loc of m.locations || [])
+      for (const ev of loc.events || []) events.push({ ev, where: loc.id, place: `Локация «${loc.name}»` });
+  }
+
+  // --- рантайм симуляции ---
+  const panels = panelsOf(project);
+  const panelKey = p => "vne_panel_" + ident(String(p.id || p.name), "p");
+  const hud = panels.length > 0;
+  out.push("init python:");
+  emit(1, `VNE_PERIODS = [${cal.periods.map(py).join(", ")}]`);
+  emit(1, `VNE_WEEKDAYS = [${cal.weekdays.map(py).join(", ")}]`);
+  emit(1, `VNE_START_WD = ${num(cal.startWeekday)}`);
+  emit(1, `VNE_STATS = {${stats.map(s => `${py(statVar[s.id])}: (${s.min === "" || s.min == null ? "None" : num(s.min)}, ${s.max === "" || s.max == null ? "None" : num(s.max)})`).join(", ")}}`);
+  emit(1, "");
+  emit(1, "def vne_advance(n=1):");
+  emit(2, "if not VNE_PERIODS:");
+  emit(3, "store.vne_day += n");
+  emit(3, "return");
+  emit(2, "store.vne_period += n");
+  emit(2, "while store.vne_period >= len(VNE_PERIODS):");
+  emit(3, "store.vne_period -= len(VNE_PERIODS)");
+  emit(3, "store.vne_day += 1");
+  emit(1, "");
+  // «до вечера»: ближайшая такая часть дня (если она уже прошла или идёт сейчас — завтра)
+  emit(1, "def vne_goto_period(period):");
+  emit(2, "n = len(VNE_PERIODS)");
+  emit(2, "if not n:");
+  emit(3, "return");
+  emit(2, "d = (period - store.vne_period) % n");
+  emit(2, "vne_advance(d or n)");
+  emit(1, "");
+  emit(1, "def vne_next_day(period=0):");
+  emit(2, "store.vne_day += 1");
+  emit(2, "store.vne_period = period");
+  emit(1, "");
+  emit(1, "def vne_weekday():");
+  emit(2, "return (store.vne_day - 1 + VNE_START_WD) % max(1, len(VNE_WEEKDAYS))");
+  emit(1, "");
+  emit(1, "def vne_date_text():");
+  emit(2, `parts = ["День %d" % store.vne_day]`);
+  emit(2, "if VNE_WEEKDAYS:");
+  emit(3, "parts.append(VNE_WEEKDAYS[vne_weekday()])");
+  emit(2, "if VNE_PERIODS:");
+  emit(3, "parts.append(VNE_PERIODS[store.vne_period])");
+  emit(2, `return ", ".join(parts)`);
+  emit(1, "");
+  // уведомление с подстановкой переменных: «Получено [money] монет»
+  emit(1, "def vne_notify(msg):");
+  emit(2, "renpy.notify(renpy.substitute(msg))");
+  emit(1, "");
+  emit(1, "def vne_clamp():");
+  emit(2, "for name, (lo, hi) in VNE_STATS.items():");
+  emit(3, "v = getattr(store, name, None)");
+  emit(3, "if isinstance(v, (int, float)):");
+  emit(4, "if lo is not None and v < lo:");
+  emit(5, "setattr(store, name, lo)");
+  emit(4, "elif hi is not None and v > hi:");
+  emit(5, "setattr(store, name, hi)");
+  emit(1, "");
+  emit(1, "config.python_callbacks.append(vne_clamp)");
+  emit(1, "");
+  emit(1, "VNE_EVENTS = [");
+  events.forEach(({ ev, where, place }, i) => {
+    const t = ev.target && labelOf[ev.target];
+    if (!t) { warnings.push(`${place}: событие «${ev.name || i + 1}» без сцены — пропущено.`); return; }
+    emit(2, `(${py(ev.id || "ev" + i)}, ${py(where)}, lambda: ${eventCond(ev)}, ${ev.once ? "True" : "False"}, ${py(t)}),`);
+  });
+  emit(1, "]");
+  emit(1, "");
+  emit(1, "def vne_pick_event(where):");
+  emit(2, "for eid, ewhere, test, once, lbl in VNE_EVENTS:");
+  emit(3, "if ewhere != where or (once and eid in store.vne_seen):");
+  emit(4, "continue");
+  emit(3, "try:");
+  emit(4, "ok = test()");
+  emit(3, "except Exception:");
+  emit(4, "ok = False");
+  emit(3, "if ok:");
+  emit(4, "if once:");
+  emit(5, "store.vne_seen.add(eid)");
+  emit(4, "return lbl");
+  emit(2, "return None");
+  if (hud) { emit(1, ""); for (const p of panels) emit(1, `config.overlay_screens.append(${py(panelKey(p))})`); }
+  // предметы и задания
+  emit(1, "");
+  emit(1, `VNE_ITEMS = {${items.map(it => `${py(itemKey(it))}: (${py(it.name || itemKey(it))}, ${it.icon ? py(it.icon) : "None"}, ${py(it.desc || "")})`).join(", ")}}`);
+  emit(1, `VNE_QUESTS = {${quests.map(q => `${py(questKey(q))}: (${py(q.name || questKey(q))}, ${py(q.desc || "")})`).join(", ")}}`);
+  emit(1, "def vne_count(i):");
+  emit(2, "return store.vne_inv.get(i, 0)");
+  emit(1, "def vne_has(i, n=1):");
+  emit(2, "return vne_count(i) >= n");
+  emit(1, "def vne_give(i, n=1, notify=True):");
+  emit(2, "store.vne_inv[i] = vne_count(i) + n");
+  emit(2, "if notify and i in VNE_ITEMS:");
+  emit(3, `renpy.notify("Получено: " + VNE_ITEMS[i][0] + ("" if n == 1 else " ×%d" % n))`);
+  emit(1, "def vne_take(i, n=1):");
+  emit(2, "c = vne_count(i)");
+  emit(2, "if c <= n:");
+  emit(3, "store.vne_inv.pop(i, None)");
+  emit(2, "else:");
+  emit(3, "store.vne_inv[i] = c - n");
+  emit(2, "return c >= n");
+  emit(1, "def vne_buy(i, price, cur):");
+  emit(2, "if getattr(store, cur) < price:");
+  emit(3, `renpy.notify("Не хватает денег")`);
+  emit(3, "return");
+  emit(2, "setattr(store, cur, getattr(store, cur) - price)");
+  emit(2, "vne_give(i, 1, False)");
+  emit(2, `renpy.notify("Куплено: " + VNE_ITEMS[i][0])`);
+  // картинка персонажа для карты: сам тег, иначе первая его эмоция
+  emit(1, "def vne_npc_img(tag):");
+  emit(2, "if renpy.has_image(tag, exact=True):");
+  emit(3, "return tag");
+  emit(2, "attrs = renpy.get_available_image_attributes(tag)");
+  emit(2, "if attrs:");
+  emit(3, `return tag + " " + " ".join(attrs[0])`);
+  emit(2, 'return Solid("#ffffff40", xysize=(80, 120))');
+  emit(1, "def vne_qstate(q):");
+  emit(2, `return store.vne_quests.get(q, "none")`);
+  emit(1, "def vne_quest(q, state):");
+  emit(2, "store.vne_quests[q] = state");
+  emit(2, "name = VNE_QUESTS.get(q, (q, ''))[0]");
+  emit(2, `renpy.notify({"active": "Новое задание: ", "done": "Задание выполнено: ", "failed": "Задание провалено: "}.get(state, "") + name)`);
+  const hasBag = !!(mods.items && items.length), hasJournal = !!(mods.quests && quests.length);
+  out.push("");
+
+  // --- кнопки «Сумка» и «Задания», экраны сумки и журнала ---
+  const panel = (name, title, body) => {
+    out.push(`screen ${name}():`);
+    emit(1, "modal True");
+    emit(1, "zorder 150");
+    emit(1, 'add Solid("#000000a0")');
+    emit(1, "frame:");
+    emit(2, "align (0.5, 0.5)");
+    emit(2, "xsize 820");
+    emit(2, "padding (30, 24)");
+    emit(2, 'background Solid("#1d2030f2")');
+    emit(2, "vbox:");
+    emit(3, "spacing 12");
+    emit(3, `text ${str(title)} size 34 color "#ffffff"`);
+    body(3);
+    emit(3, `textbutton "Закрыть" action Hide(${py(name)}) xalign 1.0`);
+    out.push("");
+  };
+  if (mods.items && items.length) panel("vne_inventory", "Сумка", ind => {
+    emit(ind, "if not vne_inv:");
+    emit(ind + 1, 'text "Пусто." color "#aaaaaa"');
+    emit(ind, "viewport:");
+    emit(ind + 1, 'ymaximum 460 mousewheel True draggable True');
+    emit(ind + 1, "vbox:");
+    emit(ind + 2, "spacing 10");
+    emit(ind + 2, "for _i, _n in sorted(vne_inv.items()):");
+    emit(ind + 3, "if _i in VNE_ITEMS:");
+    emit(ind + 4, "hbox:");
+    emit(ind + 5, "spacing 14");
+    emit(ind + 5, "if VNE_ITEMS[_i][1]:");
+    emit(ind + 6, 'add Transform(VNE_ITEMS[_i][1], xysize=(64, 64), fit="contain")');
+    emit(ind + 5, "vbox:");
+    emit(ind + 6, 'text (VNE_ITEMS[_i][0] + ("" if _n == 1 else "  ×%d" % _n)) size 24 color "#ffffff"');
+    emit(ind + 6, "if VNE_ITEMS[_i][2]:");
+    emit(ind + 7, 'text VNE_ITEMS[_i][2] size 17 color "#b8bfd0"');
+  });
+  if (mods.quests && quests.length) panel("vne_journal", "Задания", ind => {
+    emit(ind, "viewport:");
+    emit(ind + 1, 'ymaximum 460 mousewheel True draggable True');
+    emit(ind + 1, "vbox:");
+    emit(ind + 2, "spacing 10");
+    emit(ind + 2, 'if not [q for q in vne_quests if vne_quests[q] != "none"]:');
+    emit(ind + 3, 'text "Пока нет заданий." color "#aaaaaa"');
+    emit(ind + 2, 'for _st, _mark, _col in (("active", "•", "#ffffff"), ("done", "✔", "#8fd18f"), ("failed", "✘", "#d18f8f")):');
+    emit(ind + 3, "for _q in VNE_QUESTS:");
+    emit(ind + 4, "if vne_quests.get(_q) == _st:");
+    emit(ind + 5, "vbox:");
+    emit(ind + 6, 'text (_mark + " " + VNE_QUESTS[_q][0]) size 24 color _col');
+    emit(ind + 6, 'if VNE_QUESTS[_q][1] and _st == "active":');
+    emit(ind + 7, 'text VNE_QUESTS[_q][1] size 17 color "#b8bfd0"');
+  });
+
+  // --- магазины ---
+  for (const sh of mods.items ? shops : []) {
+    const where = `Магазин «${sh.name}»`;
+    const cur = sh.currency && statVar[sh.currency];
+    if (!cur) warnings.push(`${where}: не выбрана валюта (стат с деньгами).`);
+    out.push(`screen ${shopScreen(sh)}():`);
+    emit(1, "modal True");
+    emit(1, "zorder 150");
+    if (sh.bg) emit(1, `add Transform(${str(sh.bg)}, xysize=(${W}, ${H}))`);
+    emit(1, 'add Solid("#00000080")');
+    emit(1, "frame:");
+    emit(2, "align (0.5, 0.5) xsize 900 padding (30, 24)");
+    emit(2, 'background Solid("#1d2030f2")');
+    emit(2, "vbox:");
+    emit(3, "spacing 12");
+    emit(3, "hbox:");
+    emit(4, "xfill True");
+    emit(4, `text ${label(sh.name || "Магазин")} size 34 color "#ffffff"`);
+    if (cur) {
+      const cs = stats.find(s => s.id === sh.currency);
+      emit(4, `text ${str((cs.name || cur) + ": [" + cur + "]")} size 24 color "#ffd27a" xalign 1.0 yalign 0.5`);
+    }
+    emit(3, "viewport:");
+    emit(4, 'ymaximum 470 mousewheel True draggable True');
+    emit(4, "vbox:");
+    emit(5, "spacing 10");
+    const rows = (sh.items || []).filter(r => items.some(it => it.id === r.item));
+    if (!rows.length) { warnings.push(`${where}: нет товаров.`); emit(5, 'text "Товаров нет." color "#aaaaaa"'); }
+    for (const r of rows) {
+      const it = items.find(x => x.id === r.item);
+      const price = r.price !== "" && r.price != null ? num(r.price) : num(it.price);
+      emit(5, "hbox:");
+      emit(6, "spacing 16 xfill True");
+      if (it.icon) emit(6, `add Transform(${str(it.icon)}, xysize=(64, 64), fit="contain")`);
+      emit(6, "vbox:");
+      emit(7, "xsize 520");
+      emit(7, `text ${label(it.name || itemKey(it))} size 24 color "#ffffff"`);
+      if (it.desc) emit(7, `text ${label(it.desc)} size 17 color "#b8bfd0"`);
+      emit(6, `text "${price}" size 24 color "#ffd27a" yalign 0.5 min_width 80 text_align 1.0`);
+      if (cur) emit(6, `textbutton "Купить" action Function(vne_buy, ${py(itemKey(it))}, ${price}, ${py(cur)}) sensitive ${cur} >= ${price} yalign 0.5`);
+    }
+    emit(3, 'textbutton "Уйти" action Return() xalign 1.0');
+    out.push("");
+  }
+
+
+  // --- панели на экране (HUD) ---
+  if (hud) {
+    const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v || "") ? v : d;
+    const aHex = a => Math.round(Math.max(0, Math.min(100, num(a))) * 2.55).toString(16).padStart(2, "0");
+    out.push(`default vne_hidden_panels = set([${panels.filter(p => p.show === false).map(p => py(p.id)).join(", ")}])`);
+    out.push("");
+    // окно с информацией (действие кнопки «Окно с информацией»); [переменные] в тексте подставляются
+    if (panels.some(p => (p.items || []).some(it => it.type === "button" && [it, ...(it.more || [])].some(x => x.action === "window")))) {
+      out.push('screen vne_info(title="", body="", img=None):');
+      emit(1, "modal True");
+      emit(1, "zorder 200");
+      emit(1, 'add Solid("#00000088")');
+      emit(1, 'key "game_menu" action Hide("vne_info")');
+      emit(1, "frame:");
+      emit(2, `xalign 0.5 yalign 0.5 xmaximum int(${W} * 0.66) padding (40, 30)`);
+      emit(2, 'background Solid("#1e2026f2")');
+      emit(2, "vbox:");
+      emit(3, "spacing 18");
+      emit(3, "if title:");
+      emit(4, 'text title size 34 color "#ffffff"');
+      emit(3, "hbox:");
+      emit(4, "spacing 28");
+      emit(4, "if img:");
+      emit(5, `add Transform(img, xysize=(int(${H} * 0.3), int(${H} * 0.3)), fit="contain")`);
+      emit(4, "if body:");
+      emit(5, 'text body size 24 color "#e6e6ea"');
+      emit(3, 'textbutton "Закрыть" action Hide("vne_info") xalign 1.0 text_size 24');
+      out.push("");
+    }
+    out.push("transform vne_hover_light:");
+    emit(1, "on idle:");
+    emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.0)");
+    emit(1, "on hover:");
+    emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.18)");
+    out.push("");
+    const imgExpr = name => String(name).includes("[") ? `DynamicImage(${py(name)})` : str(name);
+    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
+      prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")' };
+    const item = (it, ind, pname) => {
+      const where = `Панель «${pname}»`;
+      switch (it.type) {
+        case "date": emit(ind, `text vne_date_text() size ${num(it.size, 22)} color "${hex(it.color, "#ffffff")}" yalign 0.5`); break;
+        case "text": if (String(it.text || "").trim()) emit(ind, `text ${str(it.text)} size ${num(it.size, 18)} color "${hex(it.color, "#ffffff")}" yalign 0.5`); break;
+        case "space": emit(ind, `null width ${num(it.size, 10)} height ${num(it.size, 10)}`); break;
+        case "image":
+          if (!it.image) { warnings.push(`${where}: картинка не выбрана.`); break; }
+          emit(ind, `add Transform(${imgExpr(it.image)}, xysize=(${num(it.w, 120)}, ${num(it.h, 120)}), fit="contain") yalign 0.5`);
+          break;
+        case "stat": {
+          const s = stats.find(x => x.id === it.stat);
+          if (!s) { warnings.push(`${where}: стат не выбран или удалён.`); break; }
+          const v = statVar[s.id], sz = num(it.size, 18);
+          emit(ind, "hbox:");
+          emit(ind + 1, "spacing 8");
+          if (it.icon) emit(ind + 1, `add Transform(${str(it.icon)}, ysize=${sz + 6}, fit="contain") yalign 0.5`);
+          if (it.name !== false) emit(ind + 1, `text ${label(s.name || v)} size ${sz} min_width ${num(it.nameW, 120)} color ${str(s.color || "#ffffff")} yalign 0.5`);
+          const hasMax = s.max !== "" && s.max != null;
+          if (it.view === "bar" && hasMax) {
+            const lo = num(s.min), hi = num(s.max);
+            emit(ind + 1, `bar value StaticValue(${v} - (${lo}), ${hi - lo || 1}) xsize ${num(it.barW, 140)} ysize ${num(it.barH, 12)} yalign 0.5` +
+              ` left_bar Solid(${str(s.color || "#66c1e0")}) right_bar Solid("#ffffff30")`);
+          }
+          emit(ind + 1, `text "[${v}]${it.max && hasMax ? "/" + num(s.max) : ""}" size ${sz} color "#ffffff" yalign 0.5`);
+          break;
+        }
+        case "button": {
+          // одно действие кнопки → список действий Ren'Py (или null, если его не выполнить)
+          const oneAct = x => {
+            let act = ACT[x.action];
+            if (x.action === "bag" && !hasBag) return null;        // нет предметов — кнопка не нужна
+            if (x.action === "journal" && !hasJournal) return null;
+            if (x.action === "panel") {
+              const tp = panels.find(q => q.id === x.panel);
+              if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
+              act = `ToggleSetMembership(vne_hidden_panels, ${py(tp.id)})`;
+            }
+            if (x.action === "map") {
+              const mp = maps.find(q => q.id === x.map);
+              if (!mp) { warnings.push(`${where}: кнопка «${it.text || "карта"}» не знает, какую карту открыть.`); return null; }
+              act = `Jump(${py(labelOf[mp.id])})`;
+            }
+            if (x.action === "var") {
+              const tg = String(x.target || "");
+              const name = tg.startsWith("s:") ? statVar[tg.slice(2)] : tg.startsWith("v:") ? ident(tg.slice(2)) : "";
+              if (!name) { warnings.push(`${where}: кнопка «${it.text || "…"}» не знает, что менять.`); return null; }
+              const val = String(x.value ?? "").trim(), op = x.op || "+";
+              act = op === "toggle" ? `ToggleVariable(${py(name)})`
+                : op === "=" ? `SetVariable(${py(name)}, ${val || "0"})`
+                : `IncrementVariable(${py(name)}, ${op === "-" ? "-" : ""}(${val || "1"}))`;
+              act = `[${act}, Function(vne_clamp)]`;   // статы не выходят за свои пределы
+            }
+            if (x.action === "scene") {
+              const t = labelOf[x.scene];
+              if (!t || !scenes.some(q => q.id === x.scene)) { warnings.push(`${where}: кнопка «${it.text || "…"}» не знает, в какую сцену переходить.`); return null; }
+              act = `Jump(${py(t)})`;
+            }
+            if (x.action === "time") act = x.timeMode === "nextday" ? "Function(vne_next_day, 0)" : `Function(vne_advance, ${Math.max(1, num(x.n, 1))})`;
+            if (x.action === "sound") {
+              if (!String(x.sound || "").trim()) { warnings.push(`${where}: у кнопки «${it.text || "…"}» не выбран звук.`); return null; }
+              act = `Play("sound", ${str(String(x.sound).trim())})`;
+            }
+            if (x.action === "notify") {
+              if (!String(x.message || "").trim()) return null;
+              act = `Function(vne_notify, ${str(x.message)})`;
+            }
+            if (x.action === "window") {
+              if (!String(x.title || "").trim() && !String(x.body || "").trim()) { warnings.push(`${where}: у кнопки «${it.text || "…"}» пустое окно.`); return null; }
+              act = `Show("vne_info", title=${str(x.title || "")}, body=${str(x.body || "")}, img=${x.image ? str(x.image) : "None"})`;
+            }
+            if (x.action === "code") act = String(x.code || "").trim() || "NullAction()";
+            return act ? [act] : null;
+          };
+          // переходы (карта, сцена, экраны меню) — в конец: после них остальные действия уже не выполнятся
+          const LEAVE = ["map", "scene", "save", "load", "prefs", "history", "menu"];
+          const list = [it, ...(it.more || [])].map((x, i) => ({ x, i }))
+            .sort((a, b) => (LEAVE.includes(a.x.action) - LEAVE.includes(b.x.action)) || a.i - b.i);
+          if (list.filter(e => LEAVE.includes(e.x.action)).length > 1)
+            warnings.push(`${where}: у кнопки «${it.text || "…"}» несколько переходов — сработает только первый.`);
+          const parts = list.map(e => oneAct(e.x)).filter(Boolean).flat();
+          if (!parts.length) break;
+          const act = parts.length === 1 ? parts[0] : `[${parts.join(", ")}]`;
+          const showIcon = !!it.icon, showText = !(it.hideText && showIcon) && String(it.text || "").trim();
+          const boxBg = it.box ? `Solid("${hex(it.bg, "#000000")}${aHex(it.alpha)}")` : "None";
+          // условие доступности: кнопка серая (или спрятана), пока условие не выполнено
+          const cond = String(it.cond || "").trim();
+          if (cond && it.condMode === "hide") { emit(ind, `if (${cond}):`); ind++; }
+          const dim = cond && it.condMode !== "hide";
+          emit(ind, "button:");
+          emit(ind + 1, `action ${act}`);
+          if (dim) emit(ind + 1, `sensitive (${cond})`);
+          emit(ind + 1, `background ${boxBg}`);
+          emit(ind + 1, `hover_background ${it.hover === "bg" ? `Solid("${hex(it.hoverBg, "#2a4f6a")}ee")` : boxBg}`);
+          emit(ind + 1, `padding ${it.box || it.hover === "bg" ? "(14, 6)" : "(0, 0)"}`);
+          emit(ind + 1, "yalign 0.5");
+          if (it.hover === "light") emit(ind + 1, "at vne_hover_light");
+          emit(ind + 1, "hbox:");
+          emit(ind + 2, "spacing 8");
+          if (showIcon) emit(ind + 2, `add Transform(${str(it.icon)}, xysize=(${num(it.iconSize, 48)}, ${num(it.iconSize, 48)}), fit="contain"${dim ? `, alpha=(1.0 if (${cond}) else 0.4)` : ""}) yalign 0.5`);
+          if (showText) emit(ind + 2, `text ${str(it.text)} size ${num(it.size, 20)} color "${hex(it.color, "#ffffff")}" hover_color "${hex(it.hoverColor, "#ffffff")}"${dim ? ` insensitive_color "${hex(it.color, "#ffffff")}66"` : ""} yalign 0.5`);
+          break;
+        }
+      }
+    };
+    for (const p of panels) {
+      const [ax, ay] = PANEL_POS[p.pos] || [1, 0];
+      const offX = num(p.offX, 12), offY = num(p.offY, 12);
+      out.push(`screen ${panelKey(p)}():`);
+      emit(1, "zorder 50");
+      emit(1, `if vne_hud_visible and ${py(p.id)} not in vne_hidden_panels${String(p.cond || "").trim() ? ` and (${p.cond})` : ""}:`);
+      emit(2, "frame:");
+      // у края — отступ внутрь экрана, по центру — сдвиг со знаком
+      emit(3, `xalign ${ax.toFixed(1)} yalign ${ay.toFixed(1)} xoffset ${ax === 1 ? -offX : offX} yoffset ${ay === 1 ? -offY : offY}`);
+      if (p.look === "color" && num(p.alpha) > 0) emit(3, `background Solid("${hex(p.bg, "#000000")}${aHex(p.alpha)}")`);
+      else if (p.look === "image" && p.image) emit(3, `background Frame(${str(p.image)}, 16, 16)`);
+      else emit(3, "background None");
+      emit(3, `padding (${num(p.padX, 16)}, ${num(p.padY, 10)})`);
+      const its = p.items || [];
+      if (!its.length) { emit(3, "null"); out.push(""); continue; }
+      const sp = num(p.spacing, 6);
+      if (p.layout === "portrait" && its[0].type === "image") {
+        emit(3, "hbox:");
+        emit(4, `spacing ${Math.max(sp, 12)}`);
+        item(its[0], 4, p.name);
+        emit(4, "vbox:");
+        emit(5, `spacing ${sp} yalign 0.5`);
+        for (const it of its.slice(1)) item(it, 5, p.name);
+        if (its.length === 1) emit(5, "null");
+      } else {
+        emit(3, p.layout === "h" ? "hbox:" : "vbox:");
+        emit(4, `spacing ${sp}`);
+        for (const it of its) item(it, 4, p.name);
+      }
+      out.push("");
+    }
+  }
+
+  // --- главное меню ---
+  if (menu.enabled) {
+    const ACTIONS = {
+      start: 'Start()', load: 'ShowMenu("load")', prefs: 'ShowMenu("preferences")',
+      about: 'ShowMenu("about")', help: 'ShowMenu("help")', quit: "Quit(confirm=False)", credits: 'Start("vne_credits")',
+      gallery: 'ShowMenu("vne_gallery")', endings: 'ShowMenu("vne_endings")',
+    };
+    const btns = (menu.buttons || []).filter(b => b.show !== false && (b.id !== "credits" || credits.enabled)
+      && (b.id !== "gallery" || gallery.length) && (b.id !== "endings" || endings.length));
+    out.push("screen main_menu():");
+    emit(1, "tag menu");
+    if (menu.bg) emit(1, `add Transform(${str(menu.bg)}, xysize=(${W}, ${H}))`);
+    else emit(1, "add gui.main_menu_background");
+    if (menu.frame) { emit(1, "frame:"); emit(2, 'style "main_menu_frame"'); }
+    const layout = menu.layout || "left";
+    emit(1, layout === "bottom" ? "hbox:" : "vbox:");
+    emit(2, 'style_prefix "navigation"');
+    if (layout === "left") { emit(2, "xpos gui.navigation_xpos"); emit(2, "yalign 0.5"); }
+    if (layout === "center") { emit(2, "xalign 0.5"); emit(2, "yalign 0.62"); }
+    if (layout === "right") { emit(2, "xalign 0.94"); emit(2, "yalign 0.5"); }
+    if (layout === "bottom") { emit(2, "xalign 0.5"); emit(2, "yalign 0.94"); }
+    emit(2, `spacing ${menu.spacing !== "" && menu.spacing != null ? num(menu.spacing) : (layout === "bottom" ? 40 : "gui.navigation_spacing")}`);
+    const tprops = [];
+    if (menu.btnSize) tprops.push(`text_size ${num(menu.btnSize)}`);
+    if (menu.btnColor) tprops.push(`text_idle_color ${str(menu.btnColor)}`);
+    if (menu.btnHover) tprops.push(`text_hover_color ${str(menu.btnHover)}`);
+    if (layout === "center") tprops.push("xalign 0.5", "text_xalign 0.5");
+    if (!btns.length) warnings.push("Главное меню: не выбрано ни одной кнопки.");
+    for (const b of btns) {
+      const t = `textbutton _(${label(b.text || b.id)}) ${tprops.join(" ")}`.trimEnd();
+      if (b.id === "continue") {
+        emit(2, "if renpy.newest_slot() is not None:");
+        emit(3, `${t} action FileLoad(renpy.newest_slot(), slot=True)`);
+      } else emit(2, `${t} action ${ACTIONS[b.id] || "NullAction()"}`);
+    }
+    if (menu.title && menu.titlePos !== "hidden") {
+      const tp = { top: "xalign 0.5 yalign 0.12", center: "xalign 0.5 yalign 0.35", right: "xalign 0.95 yalign 0.95", left: "xpos 60 ypos 50" }[menu.titlePos || "top"];
+      emit(1, `text ${label(menu.title)} ${tp} size ${num(menu.titleSize, 60)} color ${str(menu.titleColor || "#ffffff")} outlines [(3, "#00000080", 0, 0)]` + (menu.titleFont ? ` font ${str(menu.titleFont)}` : ""));
+    }
+    out.push("");
+    // меню внутри экранов настроек / сохранений — те же кнопки и подписи, что в главном меню
+    const txt = id => { const b = (menu.buttons || []).find(x => x.id === id); return label((b && b.text) || { load: "Загрузить", prefs: "Настройки", quit: "Выход", about: "Об игре", help: "Помощь" }[id]); };
+    const shown = id => btns.some(b => b.id === id);
+    out.push("screen navigation():");
+    emit(1, "vbox:");
+    emit(2, 'style_prefix "navigation"');
+    emit(2, "xpos gui.navigation_xpos");
+    emit(2, "yalign 0.5");
+    emit(2, "spacing gui.navigation_spacing");
+    emit(2, "if main_menu:");
+    for (const b of btns) {
+      if (b.id === "continue") { emit(3, "if renpy.newest_slot() is not None:"); emit(4, `textbutton _(${label(b.text || b.id)}) action FileLoad(renpy.newest_slot(), slot=True)`); }
+      else emit(3, `textbutton _(${label(b.text || b.id)}) action ${ACTIONS[b.id] || "NullAction()"}`);
+    }
+    emit(2, "else:");
+    emit(3, 'textbutton _("История") action ShowMenu("history")');
+    emit(3, 'textbutton _("Сохранить") action ShowMenu("save")');
+    emit(3, `textbutton _(${txt("load")}) action ShowMenu("load")`);
+    emit(3, `textbutton _(${txt("prefs")}) action ShowMenu("preferences")`);
+    if (shown("about")) emit(3, `textbutton _(${txt("about")}) action ShowMenu("about")`);
+    if (shown("help")) emit(3, `textbutton _(${txt("help")}) action ShowMenu("help")`);
+    emit(3, "if _in_replay:");
+    emit(4, 'textbutton _("Завершить повтор") action EndReplay(confirm=True)');
+    emit(3, "else:");
+    emit(4, 'textbutton _("Главное меню") action MainMenu()');
+    emit(3, `textbutton _(${txt("quit")}) action Quit(confirm=not main_menu)`);
+    out.push("");
+  }
+
+  // --- окно диалога ---
+  const say = uiConf(project, "say", SAY_DEFAULTS);
+  if (say.enabled) {
+    out.push("style window:");
+    if (say.look === "color") emit(1, `background Solid("${hexA(say.bg, say.alpha)}")`);
+    else if (say.look === "image" && say.image) emit(1, `background Frame(${str(say.image)}, 0, 0)`);
+    emit(1, `ysize ${num(say.height, 185)}`);
+    const wpc = Math.max(20, Math.min(100, num(say.width, 100)));
+    if (wpc < 100) { emit(1, "xfill False"); emit(1, `xsize int(${W} * ${wpc / 100})`); emit(1, "xalign 0.5"); }
+    if (num(say.bottom)) emit(1, `yoffset ${-num(say.bottom)}`);
+    out.push("style say_dialogue:");
+    emit(1, `xpos ${num(say.textX, 268)} ypos ${num(say.textY, 50)} xsize ${num(say.textW, 744)}`);
+    emit(1, `size ${num(say.textSize, 22)} color "${/^#[0-9a-f]{6}$/i.test(say.textColor || "") ? say.textColor : "#ffffff"}"`);
+    out.push("style say_label:");
+    emit(1, `size ${num(say.nameSize, 30)}`);
+    out.push("style namebox:");
+    emit(1, `xpos ${num(say.nameX, 240)} ypos ${num(say.nameY, 0)}`);
+    if (/^#[0-9a-f]{6}$/i.test(say.nameBg || "")) { emit(1, `background Solid("${hexA(say.nameBg, say.nameAlpha)}")`); emit(1, "padding (14, 4)"); }
+    out.push("");
+  }
+  // --- кнопки выбора ---
+  const ch = uiConf(project, "choice", CHOICE_DEFAULTS);
+  if (ch.enabled) {
+    out.push("style choice_vbox:");
+    emit(1, `xalign ${{ left: "0.1", right: "0.9" }[ch.align] || "0.5"} ypos ${num(ch.y, 270)} yanchor 0.5 spacing ${num(ch.spacing, 15)}`);
+    out.push("style choice_button:");
+    emit(1, `xsize ${num(ch.width, 790)} padding (20, ${num(ch.padY, 8)})`);
+    if (ch.look === "image" && ch.image) {
+      emit(1, `background Frame(${str(ch.image)}, 12, 12)`);
+      emit(1, `hover_background Frame(${str(ch.hoverImage || ch.image)}, 12, 12)`);
+    } else if (ch.look !== "image") {
+      emit(1, `background Solid("${hexA(ch.bg, ch.alpha)}")`);
+      emit(1, `hover_background Solid("${hexA(ch.hover, ch.hoverAlpha)}")`);
+    }
+    out.push("style choice_button_text:");
+    const hx = (c, d) => /^#[0-9a-f]{6}$/i.test(c || "") ? c : d;
+    emit(1, `size ${num(ch.textSize, 22)} idle_color "${hx(ch.color, "#cccccc")}" hover_color "${hx(ch.hoverColor, "#ffffff")}"`);
+    out.push("");
+  }
+  // --- заставка при запуске ---
+  const sp = uiConf(project, "splash", SPLASH_DEFAULTS);
+  const slides = (sp.slides || []).filter(x => x.kind === "text" ? String(x.text || "").trim() : x.image);
+  if (sp.enabled && slides.length) {
+    const fade = num(sp.fade, 0.7);
+    out.push("label splashscreen:");
+    emit(1, "$ suppress_overlay = True");
+    emit(1, `scene expression Solid("${hexA(sp.bg, 100)}")`);
+    if (sp.music) emit(1, `play music ${str(sp.music)} fadein 1.0`);
+    for (const x of slides) {
+      if (x.kind === "text") emit(1, `show expression Text(${label(x.text)}, size=${num(x.size, 48)}, color=${py(/^#[0-9a-f]{6}$/i.test(x.color || "") ? x.color : "#ffffff")}, text_align=0.5) at truecenter as vne_splash`);
+      else emit(1, `show expression Transform(${str(x.image)}, xysize=(int(${W} * 0.8), int(${H} * 0.8)), fit="contain") at truecenter as vne_splash`);
+      if (fade) emit(1, `with Dissolve(${fade})`);
+      emit(1, `$ renpy.pause(${num(x.time, 2.5)}${sp.skippable === false ? ", hard=True" : ""})`);
+      emit(1, "hide vne_splash");
+      if (fade) emit(1, `with Dissolve(${fade})`);
+    }
+    if (sp.music) emit(1, "stop music fadeout 1.0");
+    emit(1, "$ suppress_overlay = False");
+    emit(1, "return");
+    out.push("");
+  }
+  // --- титры ---
+  if (credits.enabled) {
+    const t = Math.max(3, num(credits.time, 20));
+    const hx = (c, d) => /^#[0-9a-f]{6}$/i.test(c || "") ? c : d;
+    out.push("transform vne_credits_roll(t):");
+    emit(1, "xalign 0.5 yanchor 0.0 ypos 1.0");
+    emit(1, "linear t yanchor 1.0 ypos 0.0");
+    out.push("");
+    out.push("screen vne_credits(t):");
+    emit(1, "modal True");
+    emit(1, "zorder 200");
+    emit(1, `add Solid("${hexA(credits.bg, 100)}")`);
+    emit(1, "vbox at vne_credits_roll(t):");
+    emit(2, "spacing 14");
+    for (const c of creditLines(credits.text)) {
+      if (c.kind === "gap") emit(2, "null height 40");
+      else emit(2, `text ${label(c.text)} xalign 0.5 text_align 0.5 size ${c.kind === "head" ? Math.round(num(credits.size, 30) * 1.3) : num(credits.size, 30)} color "${c.kind === "head" ? hx(credits.headColor, "#ffd27a") : hx(credits.color, "#ffffff")}"`);
+    }
+    emit(1, `timer ${t + 1} action Return()`);
+    emit(1, 'textbutton "Пропустить" action Return() xalign 0.98 yalign 0.98 text_size 18');
+    out.push("");
+    out.push("label vne_credits:");
+    if (credits.music) emit(1, `play music ${str(credits.music)} fadein 1.0`);
+    emit(1, `call screen vne_credits(${t})`);
+    if (credits.music) emit(1, "stop music fadeout 1.5");
+    emit(1, "return");
+    out.push("");
+  }
+
+  // --- концовки и галерея ---
+  if (endings.length || gallery.length) {
+    const KIND = { good: "#3f8f5a", bad: "#9a3a3a", neutral: "#4a5a7a", secret: "#7a3fa0" };
+    out.push("default persistent.vne_endings = set()");
+    out.push("");
+    out.push("init python:");
+    emit(1, `VNE_ENDINGS = [${endings.map(s => `(${py(labelOf[s.id])}, ${py(s.ending.name || s.title || labelOf[s.id])}, ${py(KIND[s.ending.kind] || KIND.neutral)}, ${py(s.ending.desc || "")}, ${py(s.ending.hint || "")})`).join(", ")}]`);
+    emit(1, `VNE_GALLERY = [${gallery.map(g => `(${py(String(g.image).trim())}, ${py(g.name || "")})`).join(", ")}]`);
+    out.push("");
+    const head = (title, counter) => {
+      emit(1, "tag menu");
+      emit(1, menu.enabled && menu.bg ? `add Transform(${str(menu.bg)}, xysize=(${W}, ${H}))` : "add gui.main_menu_background");
+      emit(1, 'add Solid("#000000b0")');
+      emit(1, `text ${py(title)} xalign 0.5 ypos 30 size 46 color "#ffffff"`);
+      emit(1, `$ vne_open = ${counter}`);
+      emit(1, 'text "Открыто: [vne_open[0]] из [vne_open[1]]" xalign 0.5 ypos 90 size 20 color "#bbbbbb"');
+      emit(1, 'textbutton "Назад" action Return() xpos 40 yalign 0.96 text_size 26');
+    };
+    if (endings.length) {
+      out.push("screen vne_endings():");
+      head("Концовки", "(len([e for e in VNE_ENDINGS if e[0] in persistent.vne_endings]), len(VNE_ENDINGS))");
+      emit(1, "viewport:");
+      emit(2, "xalign 0.5 ypos 140 xsize 900 ysize 470 mousewheel True draggable True");
+      emit(2, "vbox:");
+      emit(3, "spacing 10 xfill True");
+      emit(3, "for key, name, color, desc, hint in VNE_ENDINGS:");
+      emit(4, "frame:");
+      emit(5, "xfill True padding (20, 12)");
+      emit(5, "if key in persistent.vne_endings:");
+      emit(6, 'background Solid(color + "d0")');
+      emit(6, "vbox:");
+      emit(7, 'text "{font=DejaVuSans.ttf}★{/font} [name!q]" size 26 color "#ffffff"');
+      emit(7, 'if desc:');
+      emit(8, 'text "[desc!q]" size 18 color "#dddddd"');
+      emit(5, "else:");
+      emit(6, 'background Solid("#222222d0")');
+      emit(6, "vbox:");
+      emit(7, 'text "???" size 26 color "#777777"');
+      emit(7, "if hint:");
+      emit(8, 'text "Подсказка: [hint!q]" size 18 color "#999999"');
+      out.push("");
+    }
+    if (gallery.length) {
+      out.push("screen vne_gallery():");
+      head("Галерея", "(len([g for g in VNE_GALLERY if renpy.seen_image(g[0])]), len(VNE_GALLERY))");
+      emit(1, "vpgrid:");
+      emit(2, "cols 4 spacing 18 xalign 0.5 ypos 140 ysize 470 mousewheel True draggable True");
+      emit(2, "for img, name in VNE_GALLERY:");
+      emit(3, "vbox:");
+      emit(4, "spacing 4");
+      emit(4, "if renpy.seen_image(img):");
+      emit(5, 'button action Show("vne_gallery_view", img=img) padding (0, 0):');
+      emit(6, 'add Transform(img, xysize=(260, 146), fit="cover")');
+      emit(5, 'text "[name!q]" size 16 color "#dddddd" xalign 0.5');
+      emit(4, "else:");
+      emit(5, 'frame xysize (260, 146) background Solid("#222222d0"):');
+      emit(6, 'text "?" xalign 0.5 yalign 0.5 size 48 color "#555555"');
+      emit(5, 'text "???" size 16 color "#777777" xalign 0.5');
+      out.push("");
+      out.push("screen vne_gallery_view(img):");
+      emit(1, "modal True");
+      emit(1, "zorder 200");
+      emit(1, 'add Solid("#000000")');
+      emit(1, `add Transform(img, xysize=(${W}, ${H}), fit="contain")`);
+      emit(1, 'button action Hide("vne_gallery_view") xfill True yfill True background None');
+      emit(1, 'key "game_menu" action Hide("vne_gallery_view")');
+      out.push("");
+    }
+  }
+
+  // --- start ---
+  const start = scenes.find(s => s.id === project.startScene) || scenes[0];
+  out.push("label start:");
+  if (start) emit(1, `jump ${labelOf[start.id]}`);
+  else { emit(1, "return"); warnings.push("В проекте нет ни одной сцены."); }
+  out.push("");
+
+  // --- сцены ---
+  for (const s of scenes) {
+    const where = `Сцена «${s.title || labelOf[s.id]}»`;
+    out.push(`label ${labelOf[s.id]}:`);
+    sceneLine[s.id] = out.length + 1;
+    if (s.ending && s.ending.on) {
+      const key = py(labelOf[s.id]);
+      emit(1, `if ${key} not in persistent.vne_endings:`);
+      emit(2, `$ persistent.vne_endings.add(${key})`);
+      if (s.ending.notify !== false) emit(2, `$ renpy.notify(${py("Открыта концовка: " + (s.ending.name || s.title || labelOf[s.id]))})`);
+    }
+    let terminated = false, count = 0;
+
+    for (const ln of s.lines || []) {
+      const before = out.length;
+      terminated = false;
+      switch (ln.type) {
+        case "say": {
+          if (!String(ln.text || "").trim()) { warnings.push(`${where}: пустая реплика пропущена.`); break; }
+          const who = ln.char ? charVar[ln.char] : null;
+          if (ln.char && !who) warnings.push(`${where}: персонаж удалён.`);
+          const expr = (ln.expr || "").trim();
+          if (ln.voice) emit(1, `voice ${str(ln.voice)}`);
+          if (who) emit(1, `${who}${expr ? " " + expr : ""} ${str(ln.text)}`);
+          else emit(1, str(ln.text));
+          break;
+        }
+        case "bg":
+          if (!ln.image) { warnings.push(`${where}: фон без картинки.`); break; }
+          {
+            const c = bgColor(ln.image);
+            emit(1, c ? `scene expression Solid(${str(c)})` : `scene ${ln.image}`);
+          }
+          if (ln.transition) emit(1, `with ${ln.transition}`);
+          break;
+        case "show":
+          if (!ln.image) { warnings.push(`${where}: «показать» без картинки.`); break; }
+          emit(1, `show ${ln.image}${ln.at ? " at " + ln.at : ""}`);
+          if (ln.transition) emit(1, `with ${ln.transition}`);
+          break;
+        case "hide":
+          if (!ln.image) break;
+          emit(1, `hide ${ln.image}`);
+          if (ln.transition) emit(1, `with ${ln.transition}`);
+          break;
+        case "music":
+          if (ln.action === "stop") emit(1, `stop music fadeout ${num(ln.fade, 1.0)}`);
+          else if (ln.file) emit(1, `play music ${str(ln.file)}${ln.fade ? " fadein " + num(ln.fade) : ""}`);
+          break;
+        case "sound":
+          if (ln.file) emit(1, `play sound ${str(ln.file)}`);
+          break;
+        case "fx": {
+          const k = ln.kind || "shake";
+          const col = /^#[0-9a-f]{6}$/i.test(ln.color || "") ? ln.color : null;
+          if (k === "shake") emit(1, `with ${ln.dir === "h" ? "hpunch" : "vpunch"}`);
+          else if (k === "flash") emit(1, `with Fade(0.05, 0.0, ${num(ln.dur, 0.6)}, color=${py(col || "#ffffff")})`);
+          else if (k === "fade") { const d = num(ln.dur, 1.0) / 2; emit(1, `with Fade(${d}, ${num(ln.hold, 0.3)}, ${d}, color=${py(col || "#000000")})`); }
+          else if (k === "dissolve") emit(1, `with Dissolve(${num(ln.dur, 0.5)})`);
+          break;
+        }
+        case "input": {
+          const v = ident(ln.var || "");
+          if (!v) { warnings.push(`${where}: «Ввод имени» без переменной.`); break; }
+          const d = py(ln.def ?? "");
+          emit(1, `$ ${v} = renpy.input(${py(ln.prompt || "Как вас зовут?")}, default=${d}, length=${num(ln.max, 20)}).strip() or ${d}`);
+          break;
+        }
+        case "ambient":
+          if (ln.action === "stop") emit(1, `stop ambient fadeout ${num(ln.fade, 1.0)}`);
+          else if (ln.file) emit(1, `play ambient ${str(ln.file)}${ln.fade ? " fadein " + num(ln.fade) : ""}`);
+          break;
+        case "pause":
+          emit(1, ln.seconds ? `pause ${num(ln.seconds)}` : "pause");
+          break;
+        case "set":
+          if (ln.code) emit(1, `$ ${ln.code}`);
+          break;
+        case "stat": {
+          const v = statVar[ln.stat];
+          if (!v) { warnings.push(`${where}: не выбран стат.`); break; }
+          emit(1, `$ ${v} ${ln.op === "-" ? "-=" : ln.op === "=" ? "=" : "+="} ${num(ln.value)}`);
+          break;
+        }
+        case "time":
+          if (ln.mode === "nextday") emit(1, `$ vne_next_day(${num(ln.period)})`);
+          else if (ln.mode === "until") emit(1, `$ vne_goto_period(${num(ln.period)})`);
+          else emit(1, `$ vne_advance(${num(ln.n, 1)})`);
+          break;
+        case "item": {
+          const it = items.find(x => x.id === ln.item);
+          if (!it) { warnings.push(`${where}: в команде «Предмет» не выбран предмет.`); break; }
+          const n = Math.max(1, num(ln.n, 1));
+          emit(1, ln.op === "take" ? `$ vne_take(${py(itemKey(it))}, ${n})` : `$ vne_give(${py(itemKey(it))}, ${n})`);
+          break;
+        }
+        case "shop": {
+          const sh = shops.find(x => x.id === ln.shop);
+          if (!sh) { warnings.push(`${where}: в команде «Магазин» не выбран магазин.`); break; }
+          emit(1, `call screen ${shopScreen(sh)}`);
+          break;
+        }
+        case "quest": {
+          const q = quests.find(x => x.id === ln.quest);
+          if (!q) { warnings.push(`${where}: в команде «Задание» не выбрано задание.`); break; }
+          emit(1, `$ vne_quest(${py(questKey(q))}, ${py(["active", "done", "failed"].includes(ln.state) ? ln.state : "active")})`);
+          break;
+        }
+        case "hud": {
+          const vis = !(ln.visible === false || ln.visible === "false");
+          const tp = ln.panel && panels.find(x => x.id === ln.panel);
+          if (tp) emit(1, `$ vne_hidden_panels.${vis ? "discard" : "add"}(${py(tp.id)})`);
+          else emit(1, `$ vne_hud_visible = ${vis ? "True" : "False"}`);
+          break;
+        }
+        case "map": {
+          const t = target(ln.map, where);
+          if (t) { emit(1, `jump ${t}`); terminated = true; }
+          break;
+        }
+        case "choice": {
+          emit(1, "menu:");
+          if (ln.prompt) emit(2, str(ln.prompt));
+          const opts = ln.options || [];
+          if (!opts.length) { warnings.push(`${where}: выбор без вариантов.`); emit(2, `"…":`); emit(3, "pass"); }
+          let allJump = opts.length > 0;
+          for (const o of opts) {
+            emit(2, `${str(o.text || "…")}${o.cond ? " if " + o.cond : ""}:`);
+            if (o.code) emit(3, `$ ${o.code}`);
+            const t = o.target ? target(o.target, where) : null;
+            if (t) emit(3, `jump ${t}`);
+            else { if (!o.code) emit(3, "pass"); allJump = false; }
+          }
+          terminated = allJump;
+          break;
+        }
+        case "if": {
+          const { code, problems } = ifCond(ln, project);
+          for (const p of problems) warnings.push(`${where}: условие — ${p}.`);
+          if (!code) { warnings.push(`${where}: в условии нет ни одного пункта.`); break; }
+          const tThen = ln.then ? target(ln.then, where) : null;
+          const tElse = ln.else ? target(ln.else, where) : null;
+          if (tThen) {
+            emit(1, `if ${code}:`); emit(2, `jump ${tThen}`);
+            if (tElse) { emit(1, "else:"); emit(2, `jump ${tElse}`); terminated = true; }
+          } else if (tElse) { emit(1, `if not (${code}):`); emit(2, `jump ${tElse}`); }
+          else warnings.push(`${where}: у условия не выбрано ни одной сцены.`);
+          break;
+        }
+        case "jump": {
+          const t = target(ln.target, where);
+          if (!t) break;
+          if (ln.cond) { emit(1, `if ${ln.cond}:`); emit(2, `jump ${t}`); }
+          else { emit(1, `jump ${t}`); terminated = true; }
+          break;
+        }
+        case "raw":
+          for (const l of String(ln.code || "").split(/\r?\n/)) emit(1, l);
+          break;
+        case "credits":
+          if (!credits.enabled) { warnings.push(`${where}: титры выключены (Интерфейс → Заставка и титры).`); break; }
+          emit(1, "call vne_credits");
+          break;
+        case "end":
+          emit(1, "return");
+          terminated = true;
+          break;
+      }
+      count += out.length - before;
+    }
+    if (!count) emit(1, "pass");
+    if (!terminated) emit(1, "return");
+    out.push("");
+  }
+
+  // --- карты ---
+  const pct = v => (num(v) / 100).toFixed(4);
+  // записи расписания персонажей (модуль карт)
+  const npcEntries = [];
+  for (const c of chars) (c.schedule || []).forEach((s, i) => {
+    if (!s.map || !s.loc) return;
+    if (!(c.avatar || c.image)) { warnings.push(`Персонаж «${c.name}»: для показа на карте нужен тег картинок или аватар.`); return; }
+    npcEntries.push({ c, s, key: `npc:${c.id}:${i}` });
+  });
+  for (const m of maps) {
+    const where = `Карта «${m.name}»`;
+    const scr = labelOf[m.id];
+    out.push(`screen ${scr}():`);
+    emit(1, "modal True");
+    if (m.bg) emit(1, `add Transform(${str(m.bg)}, xysize=(${W}, ${H}))`);
+    else emit(1, 'add Solid("#1b1d24")');
+    if (m.showTitle !== false) emit(1, `text ${label(m.name)} xalign 0.5 ypos 24 size 34 color "#ffffff" outlines [(2, "#000000", 0, 0)]`);
+    for (const loc of m.locations || []) {
+      const conds = [];
+      if (loc.periods && loc.periods.length) conds.push(`vne_period in (${loc.periods.join(", ")},)`);
+      if (loc.cond && loc.cond.trim()) conds.push(`(${loc.cond.trim()})`);
+      let ind = 1;
+      if (conds.length) { emit(1, `if ${conds.join(" and ")}:`); ind = 2; }
+      const pos = `(int(${W} * ${pct(loc.x)}), int(${H} * ${pct(loc.y)}))`;
+      const size = `(int(${W} * ${pct(loc.w)}), int(${H} * ${pct(loc.h)}))`;
+      if (loc.kind === "image" && loc.image) {
+        // локация-картинка: кликабельна только непрозрачная часть, при наведении подсвечивается
+        emit(ind, "imagebutton:");
+        emit(ind + 1, `pos ${pos}`);
+        emit(ind + 1, `idle Transform(${str(loc.image)}, xysize=${size})`);
+        if (loc.hoverImage) emit(ind + 1, `hover Transform(${str(loc.hoverImage)}, xysize=${size})`);
+        else emit(ind + 1, `hover Transform(${str(loc.image)}, xysize=${size}, matrixcolor=BrightnessMatrix(0.18))`);
+        // маска клика — всегда по обычной картинке: иначе при другой форме hover-картинки
+        // курсор «выпадает» из маски и кнопка мигает hover ↔ idle
+        emit(ind + 1, `focus_mask Transform(${str(loc.image)}, xysize=${size})`);
+        emit(ind + 1, `action Return(${py(loc.id)})`);
+        if (loc.showName !== false)
+          emit(ind, `text ${label(loc.name)} xpos int(${W} * ${pct(num(loc.x) + num(loc.w) / 2)}) ypos int(${H} * ${pct(num(loc.y) + num(loc.h))}) xanchor 0.5 yanchor 1.0 size 22 color "#ffffff" outlines [(2, "#000000", 0, 0)]`);
+        if (!loc.image) warnings.push(`${where}: у локации «${loc.name}» не выбрана картинка.`);
+      } else {
+        emit(ind, "button:");
+        emit(ind + 1, `pos ${pos}`);
+        emit(ind + 1, `xysize ${size}`);
+        emit(ind + 1, `background Solid(${str(loc.idle || "#ffffff18")})`);
+        emit(ind + 1, `hover_background Solid(${str(loc.hover || "#ffffff50")})`);
+        emit(ind + 1, `action Return(${py(loc.id)})`);
+        if (loc.showName !== false) emit(ind + 1, `text ${label(loc.name)} align (0.5, 0.5) size 26 color "#ffffff" outlines [(2, "#000000", 0, 0)]`);
+      }
+      // персонажи по расписанию: иконки в правом нижнем углу локации
+      const npcs = npcEntries.filter(e => e.s.map === m.id && e.s.loc === loc.id);
+      if (npcs.length) {
+        emit(ind, "hbox:");
+        emit(ind + 1, `xpos int(${W} * ${pct(num(loc.x) + num(loc.w))}) ypos int(${H} * ${pct(num(loc.y) + num(loc.h))}) xanchor 1.0 yanchor 1.0 spacing 4`);
+        for (const e of npcs) {
+          emit(ind + 1, `if ${eventCond(e.s)}:`);
+          emit(ind + 2, "button:");
+          emit(ind + 3, 'background None hover_background Solid("#ffffff40") padding (4, 4)');
+          emit(ind + 3, `action Return(${py(e.key)})`);
+          emit(ind + 3, "vbox:");
+          const img = e.c.avatar ? str(e.c.avatar) : `vne_npc_img(${py(e.c.image)})`;
+          emit(ind + 4, `add Transform(${img}, ysize=int(${H} * 0.16), fit="contain") xalign 0.5`);
+          emit(ind + 4, `text ${label(e.c.name)} size 18 xalign 0.5 color ${str(e.c.color || "#ffffff")} outlines [(2, "#000000", 0, 0)]`);
+        }
+      }
+    }
+    out.push("");
+
+    out.push(`label ${scr}:`);
+    sceneLine[m.id] = out.length + 1;
+    emit(1, `$ _vne_ev = vne_pick_event(${py("map:" + m.id)})`);
+    emit(1, "if _vne_ev:");
+    emit(2, "jump expression _vne_ev");
+    emit(1, `call screen ${scr}`);
+    emit(1, "$ _vne_loc = _return");
+    emit(1, "$ _vne_ev = vne_pick_event(_vne_loc)");
+    if (!(m.locations || []).length) warnings.push(`${where}: нет ни одной локации.`);
+    for (const e of npcEntries.filter(e => e.s.map === m.id)) {
+      emit(1, `if _vne_loc == ${py(e.key)}:`);
+      if (num(e.s.time) > 0) emit(2, `$ vne_advance(${num(e.s.time)})`);
+      const t = e.s.target && labelOf[e.s.target];
+      if (t) emit(2, `jump ${t}`);
+      else { warnings.push(`Персонаж «${e.c.name}»: в расписании не выбрана сцена разговора.`); emit(2, str(e.c.name + ": ...")); }
+    }
+    for (const loc of m.locations || []) {
+      emit(1, `if _vne_loc == ${py(loc.id)}:`);
+      if (num(loc.time) > 0) emit(2, `$ vne_advance(${num(loc.time)})`);
+      emit(2, "if _vne_ev:");
+      emit(3, "jump expression _vne_ev");
+      const t = loc.target && labelOf[loc.target];
+      const sh = mods.items && loc.shop && shops.find(x => x.id === loc.shop);
+      if (loc.target && !t) warnings.push(`${where}: у локации «${loc.name}» удалена сцена.`);
+      if (t) emit(2, `jump ${t}`);
+      else if (sh) emit(2, `call screen ${shopScreen(sh)}`);
+      else emit(2, str(loc.empty || "Здесь пока ничего не происходит."));
+    }
+    emit(1, `jump ${scr}`);
+    out.push("");
+  }
+
+  return { code: out.join("\n"), warnings, sceneLine, file: OUT_FILE, labels: labelOf };
+}
+
+const API = { generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
+  PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
+  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines };
+if (typeof module !== "undefined") module.exports = API;
+else window.VNGen = API;
+

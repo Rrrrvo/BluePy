@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>BluePy</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/png" href="favicon.png">
+</head>
+<body>
+<header id="topbar">
+  <img class="app-logo" src="icon.png" alt="" title="BluePy — визуальный редактор Ren'Py">
+  <input id="projName" class="proj-name" spellcheck="false" title="Название проекта">
+  <span id="saveState" class="muted"></span>
+  <button id="btnUndo" class="mini hist" title="Отменить (Ctrl+Z)" disabled>↶</button>
+  <button id="btnRedo" class="mini hist" title="Повторить (Ctrl+Y)" disabled>↷</button>
+  <nav id="viewTabs">
+    <button data-view="story">Сюжет</button>
+    <button data-view="chars">Персонажи</button>
+    <button data-group="world" title="Карты, предметы, задания, статы и время">Мир</button>
+    <button data-view="ui">Интерфейс</button>
+    <button data-view="game">Игра</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="run-group">
+    <button id="btnRun" class="primary" title="Сгенерировать скрипт и запустить игру с начала">▶ Запустить</button>
+    <button id="btnRunMore" class="primary" title="Ещё варианты запуска и проверка">▾</button>
+    <div class="run-pop">
+      <button id="btnRunScene" title="Запустить с выбранной на графе сцены (--warp)">▶ С выбранной сцены</button>
+      <button id="btnLint" title="Проверка проекта средствами Ren'Py (lint)">✓ Проверить скрипт (lint)</button>
+      <hr>
+      <button id="btnBuild" title="Собрать готовую игру для отправки игрокам (Ren'Py «Build Distributions»)">📦 Собрать игру…</button>
+      <button id="btnLauncher" title="Открыть обычное окно Ren'Py (лаунчер): сборка для Android, веба, перевод и т.д.">🚀 Открыть лаунчер Ren'Py</button>
+    </div>
+  </div>
+  <button id="btnSettings">⚙ Настройки</button>
+  <a id="btnHelp" class="btn-help" href="help.html" target="_blank" title="Инструкция пользователя">?</a>
+</header>
+<nav id="subnav" class="hidden">
+  <button data-view="maps">🗺 Карты</button>
+  <button data-view="items">🎒 Предметы</button>
+  <button data-view="quests">📜 Задания</button>
+  <button data-view="sim">📊 Статы и время</button>
+</nav>
+
+<main id="layout">
+  <aside id="sidebar">
+    <details class="side-sec" data-k="chars" open>
+      <summary><h3>Персонажи <button class="mini" id="addChar" title="Новый персонаж">+</button></h3></summary>
+      <div id="charList"></div>
+    </details>
+    <details class="side-sec" data-k="maps" open>
+      <summary><h3>Карты <button class="mini" id="addMapSide" title="Новая карта">+</button></h3></summary>
+      <div id="mapListSide"></div>
+    </details>
+    <details class="side-sec" data-k="vars" open>
+      <summary><h3>Переменные <button class="mini" id="addVar">+</button></h3></summary>
+      <div id="varList"></div>
+      <p class="hint">Объявляются через <code>default</code>. Используются в условиях выбора, в «Изменить переменную» и в тексте как <code>[имя]</code>.</p>
+    </details>
+    <details class="side-sec" data-k="assets">
+      <summary><h3>Ресурсы <button class="mini" id="refreshAssets" title="Обновить">↻</button></h3></summary>
+      <div id="assetList"></div>
+    </details>
+  </aside>
+
+  <section id="center">
+    <div id="graph">
+      <div id="world">
+        <svg id="edges"></svg>
+        <div id="nodes"></div>
+      </div>
+      <div id="graphHelp" class="muted">Двойной клик по пустому месту — новая сцена · перетаскивание фона — сдвиг · колесо — масштаб · тяните ● от сцены к сцене — переход</div>
+    </div>
+    <div id="bottom">
+      <div class="tabs">
+        <button data-tab="code" class="active">Код .rpy</button>
+        <button data-tab="warn">Предупреждения <span id="warnCount"></span></button>
+        <button data-tab="log">Журнал</button>
+        <div class="spacer"></div>
+        <button class="mini" id="toggleBottom" title="Свернуть / развернуть">▾</button>
+      </div>
+      <pre id="tab-code" class="tab-body"></pre>
+      <div id="tab-warn" class="tab-body hidden"></div>
+      <pre id="tab-log" class="tab-body hidden"></pre>
+    </div>
+  </section>
+
+  <aside id="inspector"></aside>
+</main>
+
+<main id="view-chars" class="view hidden"></main>
+<main id="view-maps" class="view hidden"></main>
+<main id="view-sim" class="view hidden"></main>
+<main id="view-ui" class="view hidden"></main>
+<main id="view-game" class="view hidden"></main>
+<main id="view-items" class="view hidden"></main>
+<main id="view-quests" class="view hidden"></main>
+
+<input type="file" id="filePick" accept="image/*" multiple class="hidden">
+<style id="fontFaces"></style>
+
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+
+<datalist id="dlImages"></datalist>
+<datalist id="dlAudio"></datalist>
+<datalist id="dlTransitions">
+  <option value="dissolve"><option value="fade"><option value="pixellate"><option value="move">
+  <option value="ease"><option value="vpunch"><option value="hpunch"><option value="Dissolve(1.0)">
+</datalist>
+<datalist id="dlPositions">
+  <option value="left"><option value="right"><option value="center"><option value="truecenter">
+  <option value="offscreenleft"><option value="offscreenright">
+</datalist>
+
+<script src="/gen.js"></script>
+<script src="app.js"></script>
+<script src="chars.js"></script>
+<script src="imgedit.js"></script>
+<script src="maps.js"></script>
+<script src="sim.js"></script>
+<script src="ui.js"></script>
+<script src="screen.js"></script>
+<script src="game.js"></script>
+<script src="items.js"></script>
+<script src="quests.js"></script>
+<script src="preview.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# личные настройки (пути к Ren'Py и проектам на этом компьютере)
+settings.json
+# проект, открытый без папки Ren'Py
+data/
+# сборка: exe выкладывается в GitHub Releases, а не в репозиторий
+dist/
+.build-tools/
+node_modules/
+*.log
