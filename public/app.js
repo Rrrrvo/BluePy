@@ -1014,7 +1014,7 @@ function renderInspector() {
       h("button", { onclick: () => openScenePreview(s.id), title: "Посмотреть сцену прямо здесь, без запуска Ren'Py" }, "👁 Превью"),
       h("button", { onclick: () => runGame(s.id), title: "Запустить игру с этой сцены" }, "▶"),
       h("button", { class: "danger", onclick: () => deleteScene(s.id) }, "Удалить")),
-    endingBlock(s), replayBlock(s)));
+    endingBlock(s), replayBlock(s), flowBlock(s)));
 
   const lines = h("div", { class: "lines" });
   s.lines.forEach((l, idx) => {
@@ -1052,6 +1052,11 @@ function endingBlock(s) {
 }
 
 // отметка «эта сцена есть в повторе сцен»
+function flowBlock(s) {
+  if (!P.flow?.on) return null;
+  return h("label", { class: "chk", style: "margin-top:6px" }, h("input", { type: "checkbox", checked: !s.flowHide, onchange: ev => { s.flowHide = !ev.target.checked; changed(false); } }),
+    "🧭 Показывать в схеме прохождения", h("span", { class: "muted" }, " — уберите галочку у служебных сцен"));
+}
 function replayBlock(s) {
   const r = s.replay || {};
   const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!r.on, onchange: ev => {
@@ -1706,7 +1711,7 @@ function normalizeProject() {
       { id: "load", text: "Загрузить", show: true }, { id: "prefs", text: "Настройки", show: true },
       { id: "about", text: "Об игре", show: false }, { id: "help", text: "Помощь", show: false },
       { id: "quit", text: "Выход", show: true }] }, P.ui.menu || {});
-  for (const [id, text] of [["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["credits", "Титры"]])
+  for (const [id, text] of [["gallery", "Галерея"], ["endings", "Концовки"], ["achievements", "Достижения"], ["replay", "Повтор сцен"], ["music", "Музыка"], ["flow", "Схема прохождения"], ["credits", "Титры"]])
     if (!P.ui.menu.buttons.some(b => b.id === id)) P.ui.menu.buttons.splice(P.ui.menu.buttons.length - 1, 0, { id, text, show: id !== "credits" });
 }
 window.addEventListener("DOMContentLoaded", async function init() {

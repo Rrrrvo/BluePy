@@ -186,6 +186,7 @@ function itemCard(p, it, i, upd, redraw) {
       if (it.action === "notebook" && !(moduleOn("quests") && P.notes.length)) warn = "В блокноте нет записей или модуль выключен — кнопки не будет.";
       if (it.action === "relations" && !P.stats.some(s => s.owner && P.characters.some(c => c.id === s.owner))) warn = "Ни у одного персонажа нет отношений — кнопки не будет.";
       if (it.action === "phone" && !(moduleOn("phone") && (P.phone?.contacts || []).length)) warn = "Нет контактов или модуль «Телефон» выключен — кнопки не будет.";
+      if (it.action === "flow" && !P.flow?.on) warn = "Схема прохождения выключена (вкладка «Игра») — кнопки не будет.";
       const others = panelsEdit().filter(x => x !== p);
       body = [
         inp(it, "text", { placeholder: "Текст кнопки", after: redraw }),
@@ -283,6 +284,7 @@ function screenStage(interactive) {
           if (it.action === "notebook" && !(moduleOn("quests") && P.notes.length)) return null;
           if (it.action === "relations" && !P.stats.some(s => s.owner && P.characters.some(c => c.id === s.owner))) return null;
           if (it.action === "phone" && !(moduleOn("phone") && (P.phone?.contacts || []).length)) return null;
+          if (it.action === "flow" && !P.flow?.on) return null;
           const icon = it.icon && uiImgUrl(it.icon);
           const showText = !(it.hideText && icon) && it.text;
           const bg = it.box ? hexAlpha(it.bg, it.alpha) : "transparent";
@@ -366,7 +368,7 @@ function panelButtonNote(action, label) {
 const MENU_ACTS = ["save", "load", "prefs", "history", "menu"];
 const MENU_ACT_NAMES = { save: "Сохранить", load: "Загрузить", prefs: "Настройки", history: "История реплик", menu: "Меню игры (пауза)" };
 const ACTION_GROUPS = [
-  ["Открыть", [["bag", "Сумку"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["phone", "Телефон"], ["map", "Карту"], ["panel", "Показать/скрыть панель"], ["gamemenu", "Пункт меню игры…"]]],
+  ["Открыть", [["bag", "Сумку"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["phone", "Телефон"], ["flow", "Схему прохождения"], ["map", "Карту"], ["panel", "Показать/скрыть панель"], ["gamemenu", "Пункт меню игры…"]]],
   ["Сюжет и игра", [["var", "Изменить переменную или стат"], ["scene", "Перейти в сцену"], ["time", "Сдвинуть время"], ["skip", "Пропуск"], ["auto", "Авточтение"]]],
   ["Звук и сообщения", [["sound", "Проиграть звук"], ["notify", "Показать уведомление"], ["window", "Окно с информацией"]]],
   ["Другое", [["code", "Своё действие (код)"]]],

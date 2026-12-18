@@ -42,7 +42,7 @@ function renderGame() {
     h("p", { class: "hint" }, "Пустое поле — остаётся как в options.rpy проекта. Название и версия попадают и в имя архива при сборке, например ",
       h("code", {}, `${(g.buildName || "MyNovel")}-${g.version || "1.0"}-pc.zip`), ". Разрешение экрана меняется в ⚙ Настройках."));
 
-  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection(), achievementsSection(), replaySection(), musicSection())));
+  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection(), achievementsSection(), replaySection(), musicSection(), flowSection())));
 }
 
 VIEWS.game = { render: renderGame };
@@ -152,6 +152,46 @@ function replaySection() {
       h("button", { class: "mini fixed", onclick: () => gotoNode(s.id) }, "открыть →"))))
       : h("p", { class: "muted" }, "Пока ни одна сцена не отмечена."),
     list.length ? menuBtnNote(["replay"]) : null);
+}
+
+// ---------- схема прохождения ----------
+const FLOW_LOOK = { seen: "#2b3350", text: "#ffffff", lock: "#3a3d48", lockText: "#8a8fa0", line: "#ffd27a", lineOff: "#8a8f9a", now: "#ffd27a" };
+function flowSection() {
+  P.flow ||= {};
+  const F = P.flow;
+  F.look ||= {};
+  const on = !!F.on;
+  const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: on, onchange: e => { F.on = e.target.checked; changed(true); } }), " Включить схему прохождения");
+  if (!on) return h("section", { class: "v-form" }, h("h2", {}, "🧭 Схема прохождения"),
+    h("p", { class: "hint" }, "Дерево сцен для игрока: пройденные сцены подписаны, следующие за ними — «???». Открытое запоминается навсегда, между прохождениями. Сцены стоят так же, как на холсте «Сюжета»."), toggle);
+  const col = (k, t) => h("label", { class: "row" }, h("input", { type: "color", value: F.look[k] || FLOW_LOOK[k], oninput: e => { F.look[k] = e.target.value; changed(false); redraw(); } }), h("span", {}, " " + t));
+  const pv = h("div", { class: "flow-pv" });
+  const redraw = () => {
+    const L = k => F.look[k] || FLOW_LOOK[k];
+    pv.innerHTML = "";
+    const nodes = [[8, 40, "Начало", "seen", 1], [38, 12, "Кафе", "seen", 0], [38, 68, "???", "lock", 0], [70, 12, "???", "lock", 0]];
+    if (F.mode === "seen") nodes.splice(2, 2);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 100 100"); svg.setAttribute("preserveAspectRatio", "none");
+    svg.innerHTML = `<line x1="28" y1="50" x2="38" y2="22" stroke="${L("line")}" stroke-width="0.8"/>` + (F.mode === "seen" ? "" : `<line x1="28" y1="50" x2="38" y2="78" stroke="${L("lineOff")}" stroke-width="0.4"/><line x1="58" y1="22" x2="70" y2="22" stroke="${L("lineOff")}" stroke-width="0.4"/>`);
+    pv.append(svg, ...nodes.map(([x, y, t, st, cur]) => h("div", { class: "flow-node", style: `left:${x}%;top:${y}%;background:${st === "seen" ? L("seen") : L("lock")};color:${st === "seen" ? L("text") : L("lockText")};${cur ? `box-shadow:inset 4px 0 0 ${L("now")}` : ""}` }, t)));
+  };
+  redraw();
+  const hidden = P.scenes.filter(s => s.flowHide);
+  return h("section", { class: "v-form" }, h("h2", {}, "🧭 Схема прохождения"), toggle,
+    h("label", {}, "Заголовок окна", inp(F, "title", { placeholder: "Схема прохождения" })),
+    h("label", {}, "Что видно игроку", h("select", { onchange: e => { F.mode = e.target.value; changed(false); redraw(); } },
+      ...[["next", "пройденное и следующие шаги «???»"], ["all", "всё дерево, непройденное — «???»"], ["seen", "только пройденное"]].map(([v, t]) => h("option", { value: v, selected: (F.mode || "next") === v }, t)))),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: F.replay !== false, onchange: e => { F.replay = e.target.checked; changed(false); } }), " Клик по пройденной сцене в главном меню — пересмотреть её"),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: F.maps !== false, onchange: e => { F.maps = e.target.checked; changed(false); } }), " Показывать карты 🗺 как узлы схемы"),
+    h("h3", {}, "Цвета"),
+    h("div", { class: "grid3" }, col("seen", "пройденная сцена"), col("text", "её надпись"), col("now", "текущая сцена")),
+    h("div", { class: "grid3" }, col("lock", "«???»"), col("lockText", "надпись «???»"), h("span")),
+    h("div", { class: "grid3" }, col("line", "пройденный путь"), col("lineOff", "ещё не пройденный"), h("span")),
+    pv,
+    h("p", { class: "hint" }, "Концовки красятся в цвет своего вида (хорошая, плохая…). Служебные сцены можно убрать из схемы галочкой «🧭 Показывать в схеме» в свойствах сцены." + (hidden.length ? ` Скрыто сцен: ${hidden.length}.` : "")),
+    h("p", { class: "hint" }, "Открыть схему: кнопка главного меню «Схема прохождения» и/или кнопка на экране игры с действием «Открыть → Схему прохождения»."),
+    menuBtnNote(["flow"]));
 }
 
 // ---------- музыкальная комната ----------

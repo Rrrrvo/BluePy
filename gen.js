@@ -173,7 +173,7 @@ const PANEL_ITEM_DEFAULTS = {
   space: { size: 10 },
 };
 const PANEL_POS = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mr: [1, 0.5], bl: [0, 1], bc: [0.5, 1], br: [1, 1] };
-const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", notebook: "Открыть блокнот", relations: "Открыть отношения", phone: "Открыть телефон", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
+const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", notebook: "Открыть блокнот", relations: "Открыть отношения", phone: "Открыть телефон", flow: "Схема прохождения", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
   prefs: "Настройки", history: "История реплик", menu: "Меню игры", skip: "Пропуск", auto: "Авточтение",
   var: "Изменить переменную или стат", scene: "Перейти в сцену", time: "Сдвинуть время",
   sound: "Проиграть звук", notify: "Показать уведомление", window: "Окно с информацией", code: "Своё действие (код)" };
@@ -385,6 +385,10 @@ function generate(project) {
   const achs = (project.achievements || []).filter(a => String(a.name || "").trim());
   const achKey = a => ident(a.code || a.id, "ach");
   const replays = (project.scenes || []).filter(s => s.replay && s.replay.on);
+  // схема прохождения: узлы — сцены (и карты), связи — переходы между ними
+  const FLOW = Object.assign({ on: false, mode: "next", replay: true, maps: true, title: "Схема прохождения" }, project.flow || {});
+  const flowOn = !!FLOW.on && (project.scenes || []).length > 0;
+  const replayOn = replays.length > 0 || (flowOn && FLOW.replay !== false);
   const tracks = (project.music || []).filter(t => String(t.file || "").trim());
   const credits = uiConf(project, "credits", CREDITS_DEFAULTS);
   if (menu.enabled && menu.music) { out.push(`define config.main_menu_music = ${str(menu.music)}`); ignore.push("config.main_menu_music"); out.push(""); }
@@ -2616,7 +2620,7 @@ function generate(project) {
     emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.18)");
     out.push("");
     const imgExpr = name => String(name).includes("[") ? `DynamicImage(${py(name)})` : str(name);
-    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', phone: 'Show("vne_phone")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
+    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', phone: 'Show("vne_phone")', flow: 'ShowMenu("vne_flow")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
       prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")' };
     const item = (it, ind, pname) => {
       const where = `Панель «${pname}»`;
@@ -2654,6 +2658,7 @@ function generate(project) {
             if (x.action === "notebook" && !hasNotes) return null;
             if (x.action === "relations" && !hasRel) return null;
             if (x.action === "phone" && !hasPhone) return null;
+            if (x.action === "flow" && !flowOn) return null;
             if (x.action === "panel") {
               const tp = panels.find(q => q.id === x.panel);
               if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
@@ -2765,11 +2770,11 @@ function generate(project) {
       start: 'Start()', load: 'ShowMenu("load")', prefs: 'ShowMenu("preferences")',
       about: 'ShowMenu("about")', help: 'ShowMenu("help")', quit: "Quit(confirm=False)", credits: 'Start("vne_credits")',
       gallery: 'ShowMenu("vne_gallery")', endings: 'ShowMenu("vne_endings")',
-      achievements: 'ShowMenu("vne_achievements")', replay: 'ShowMenu("vne_replay")', music: 'ShowMenu("vne_music")',
+      achievements: 'ShowMenu("vne_achievements")', replay: 'ShowMenu("vne_replay")', music: 'ShowMenu("vne_music")', flow: 'ShowMenu("vne_flow")',
     };
     const btns = (menu.buttons || []).filter(b => b.show !== false && (b.id !== "credits" || credits.enabled)
       && (b.id !== "gallery" || gallery.length) && (b.id !== "endings" || endings.length)
-      && (b.id !== "achievements" || achs.length) && (b.id !== "replay" || replays.length) && (b.id !== "music" || tracks.length));
+      && (b.id !== "achievements" || achs.length) && (b.id !== "replay" || replays.length) && (b.id !== "music" || tracks.length) && (b.id !== "flow" || flowOn));
     out.push("screen main_menu():");
     emit(1, "tag menu");
     if (menu.bg) emit(1, `add Transform(${str(menu.bg)}, xysize=(${W}, ${H}))`);
@@ -2921,7 +2926,7 @@ function generate(project) {
   }
 
   // --- концовки и галерея ---
-  if (endings.length || gallery.length || achs.length || replays.length || tracks.length) {
+  if (endings.length || gallery.length || achs.length || replays.length || tracks.length || flowOn) {
     const KIND = { good: "#3f8f5a", bad: "#9a3a3a", neutral: "#4a5a7a", secret: "#7a3fa0" };
     out.push("default persistent.vne_endings = set()");
     out.push("");
@@ -2973,8 +2978,104 @@ function generate(project) {
       const firstBg = s => { const l = (s.lines || []).find(x => x.type === "bg" && x.image && !bgColor(x.image)); return l ? String(l.image).trim() : ""; };
       emit(1, `VNE_REPLAY = [${replays.map(s => { const im = String(s.replay.image || "").trim() || firstBg(s); return `(${py(labelOf[s.id])}, ${py(s.replay.name || s.title || labelOf[s.id])}, ${im ? py(im) : "None"})`; }).join(", ")}]`);
     }
+    if (flowOn) {
+      const KC = { good: "#3f8f5a", bad: "#9a3a3a", neutral: "#4a5a7a", secret: "#7a3fa0" };
+      const nodes = [...scenes.filter(x => !x.flowHide).map(x => ({ id: x.id, lbl: labelOf[x.id], name: x.title || labelOf[x.id], x: num(x.x, 0), y: num(x.y, 0),
+          kind: x.ending && x.ending.on ? (KC[x.ending.kind] || KC.neutral) : "", rep: true, ends: x.ending && x.ending.on })),
+        ...(FLOW.maps !== false ? maps.map(m => ({ id: m.id, lbl: labelOf[m.id], name: "🗺 " + (m.name || "Карта"), x: num(m.x, 0), y: num(m.y, 0), kind: "", rep: false, map: true })) : [])];
+      const ids = new Set(nodes.map(n => n.id));
+      const tg = x => {
+        const r = [];
+        if (x.locations) {
+          for (const ev of x.events || []) r.push(ev.target);
+          for (const loc of x.locations) { r.push(loc.target); for (const ev of loc.events || []) r.push(ev.target); }
+          return r;
+        }
+        for (const l of x.lines || []) {
+          if (l.type === "map") r.push(l.map);
+          if (l.type === "if") r.push(l.then, l.else);
+          if (l.type === "jump") r.push(l.target);
+          if (l.type === "phone" && l.mode !== "notify") for (const q of l.replies || []) r.push(q.target);
+          if (l.type === "battle") r.push(l.win, l.lose, l.flee !== false ? l.fleeTo : null);
+          if (l.type === "game") r.push(l.win, l.lose);
+          if (l.type === "choice") { for (const o of l.options || []) r.push(o.target); if (Number(l.timer) > 0) r.push(l.timeoutTo); }
+        }
+        return r;
+      };
+      const edges = [], seenE = new Set();
+      for (const x of [...scenes, ...maps]) {
+        if (!ids.has(x.id)) continue;
+        for (const t of tg(x)) if (t && ids.has(t) && t !== x.id && !seenE.has(x.id + ">" + t)) { seenE.add(x.id + ">" + t); edges.push([labelOf[x.id], labelOf[t]]); }
+      }
+      const mx = Math.min(...nodes.map(n => n.x)), my = Math.min(...nodes.map(n => n.y));
+      emit(1, `VNE_FC_K = ${W} / 1920.0`);
+      emit(1, "VNE_FC_NW, VNE_FC_NH = int(230 * VNE_FC_K), int(70 * VNE_FC_K)");
+      emit(1, `VNE_FC_NODES = [${nodes.map(n => `(${py(n.lbl)}, ${py(n.name)}, int(${Math.round(n.x - mx) + 40} * VNE_FC_K * 1.15), int(${Math.round(n.y - my) + 40} * VNE_FC_K * 1.15), ${n.kind ? py(n.kind) : "None"}, ${n.rep ? "True" : "False"})`).join(", ")}]`);
+      emit(1, `VNE_FC_EDGES = [${edges.map(([a, b]) => `(${py(a)}, ${py(b)})`).join(", ")}]`);
+      emit(1, "VNE_FC_POS = dict((n[0], n) for n in VNE_FC_NODES)");
+      emit(1, "VNE_FC_W = max([n[2] for n in VNE_FC_NODES] + [0]) + VNE_FC_NW + int(60 * VNE_FC_K)");
+      emit(1, "VNE_FC_H = max([n[3] for n in VNE_FC_NODES] + [0]) + VNE_FC_NH + int(60 * VNE_FC_K)");
+      emit(1, `VNE_FC_MODE = ${py(["next", "all", "seen"].includes(FLOW.mode) ? FLOW.mode : "next")}`);
+      emit(1, "def vne_fc(lbl):");
+      emit(2, "if store._in_replay:");
+      emit(3, "return");
+      emit(2, "p = store.vne_fc_prev");
+      emit(2, "if lbl not in persistent.vne_fc_seen:");
+      emit(3, "persistent.vne_fc_seen.add(lbl)");
+      emit(2, "if p and p != lbl and (p, lbl) not in persistent.vne_fc_edges:");
+      emit(3, "persistent.vne_fc_edges.add((p, lbl))");
+      emit(2, "store.vne_fc_prev = lbl");
+      // что видно: пройденные, «???» по режиму, и связи между видимыми
+      emit(1, "def vne_fc_view():");
+      emit(2, "seen = persistent.vne_fc_seen");
+      emit(2, "st = {}");
+      emit(2, "for n in VNE_FC_NODES:");
+      emit(3, "if n[0] in seen:");
+      emit(4, 'st[n[0]] = "seen"');
+      emit(3, 'elif VNE_FC_MODE == "all":');
+      emit(4, 'st[n[0]] = "lock"');
+      const st0 = scenes.find(x => x.id === project.startScene) || scenes[0];
+      emit(2, `if not st and ${py(labelOf[st0.id])} in VNE_FC_POS:`);
+      emit(3, `st[${py(labelOf[st0.id])}] = "lock"`);
+      emit(2, 'if VNE_FC_MODE == "next":');
+      emit(3, "for a, b in VNE_FC_EDGES:");
+      emit(4, "if a in seen and b not in st:");
+      emit(5, 'st[b] = "lock"');
+      emit(2, "es = [(a, b, (a, b) in persistent.vne_fc_edges) for a, b in VNE_FC_EDGES if a in st and b in st]");
+      emit(2, "return st, es");
+      emit(1, "def vne_fc_seg(a, b):");
+      emit(2, "A, B = VNE_FC_POS[a], VNE_FC_POS[b]");
+      emit(2, "w, h = VNE_FC_NW, VNE_FC_NH");
+      emit(2, "if B[2] >= A[2] + w:");
+      emit(3, "return (A[2] + w, A[3] + h // 2, B[2], B[3] + h // 2)");
+      emit(2, "if B[2] + w <= A[2]:");
+      emit(3, "return (A[2], A[3] + h // 2, B[2] + w, B[3] + h // 2)");
+      emit(2, "if B[3] > A[3]:");
+      emit(3, "return (A[2] + w // 2, A[3] + h, B[2] + w // 2, B[3])");
+      emit(2, "return (A[2] + w // 2, A[3], B[2] + w // 2, B[3] + h)");
+      emit(1, "class VneFlowLines(renpy.Displayable):");
+      emit(2, "def __init__(self, es, on, off, **kw):");
+      emit(3, "super(VneFlowLines, self).__init__(**kw)");
+      emit(3, "self.es, self.on, self.off = es, Color(on), Color(off)");
+      emit(2, "def render(self, width, height, st, at):");
+      emit(3, "import math");
+      emit(3, "r = renpy.Render(VNE_FC_W, VNE_FC_H)");
+      emit(3, "c = r.canvas()");
+      emit(3, "lw = max(2, int(3 * VNE_FC_K))");
+      emit(3, "al = max(8, int(14 * VNE_FC_K))");
+      emit(3, "for a, b, walked in self.es:");
+      emit(4, "x1, y1, x2, y2 = vne_fc_seg(a, b)");
+      emit(4, "col = self.on if walked else self.off");
+      emit(4, "c.line(col, (x1, y1), (x2, y2), lw if walked else max(1, lw // 2))");
+      emit(4, "ang = math.atan2(y2 - y1, x2 - x1)");
+      emit(4, "p1 = (x2 - al * math.cos(ang - 0.45), y2 - al * math.sin(ang - 0.45))");
+      emit(4, "p2 = (x2 - al * math.cos(ang + 0.45), y2 - al * math.sin(ang + 0.45))");
+      emit(4, "c.polygon(col, [(x2, y2), p1, p2])");
+      emit(3, "return r");
+    }
     out.push("");
     if (achs.length) out.push("default persistent.vne_ach = set()", "");
+    if (flowOn) out.push("default persistent.vne_fc_seen = set()", "default persistent.vne_fc_edges = set()", "default vne_fc_prev = None", "");
     const galFrom = out.length;
     // окно в общем стиле «Окна и настройки»; тело — с отступом 3 внутри vbox
     const head = (kind, title, counter) => {
@@ -3130,6 +3231,34 @@ function generate(project) {
       emit(7, 'text "???" size 20 color "#8a8fa0" xalign 0.5');
       out.push("");
     }
+    if (flowOn) {
+      const FC = Object.assign({ seen: "#2b3350", text: "#ffffff", lock: "#3a3d48", lockText: "#8a8fa0", line: "#ffd27a", lineOff: "#8a8f9a", now: "#ffd27a" }, FLOW.look || {});
+      const fcc = k => /^#[0-9a-f]{6}$/i.test(FC[k] || "") ? FC[k] : { seen: "#2b3350", text: "#ffffff", lock: "#3a3d48", lockText: "#8a8fa0", line: "#ffd27a", lineOff: "#8a8f9a", now: "#ffd27a" }[k];
+      out.push("screen vne_flow():");
+      head("flow", String(FLOW.title || "").trim() || "Схема прохождения", "(len([n for n in VNE_FC_NODES if n[0] in persistent.vne_fc_seen]), len(VNE_FC_NODES))");
+      emit(3, "$ vne_st, vne_es = vne_fc_view()");
+      emit(3, "$ vne_cur = None if main_menu else vne_fc_prev");
+      if (FLOW.replay !== false) emit(3, 'text ("Нажмите на пройденную сцену, чтобы пересмотреть её. Схему можно двигать мышью." if main_menu else "Схему можно двигать мышью. Пройденные сцены пересматриваются из главного меню.") size 18 color "#9aa0b4"');
+      else emit(3, 'text "Схему можно двигать мышью." size 18 color "#9aa0b4"');
+      emit(3, "viewport:");
+      emit(4, 'mousewheel True draggable True scrollbars "both" vscrollbar_unscrollable "hide" scrollbar_unscrollable "hide" vscrollbar_xsize 8 scrollbar_ysize 8 vscrollbar_base_bar Solid("#ffffff14") vscrollbar_thumb Solid("#ffd27a99") scrollbar_base_bar Solid("#ffffff14") scrollbar_thumb Solid("#ffd27a99")');
+      emit(4, "fixed:");
+      emit(5, "xysize (VNE_FC_W, VNE_FC_H)");
+      emit(5, `add VneFlowLines(vne_es, "${fcc("line")}", "${fcc("lineOff")}")`);
+      emit(5, "for lbl, name, x, y, endc, rep in VNE_FC_NODES:");
+      emit(6, "if lbl in vne_st:");
+      emit(7, '$ ok = vne_st[lbl] == "seen"');
+      emit(7, "button:");
+      emit(8, "pos (x, y) xysize (VNE_FC_NW, VNE_FC_NH) padding (12, 6)");
+      emit(8, `background Solid(((endc or "${fcc("seen")}") + "d0") if ok else "${fcc("lock")}")`);
+      emit(8, `hover_background Solid(((endc or "${fcc("seen")}") if ok else "${fcc("lock")}"))`);
+      emit(8, FLOW.replay !== false ? 'action (Replay(lbl) if (main_menu and ok and rep) else NullAction())' : "action NullAction()");
+      emit(8, "if lbl == vne_cur:");
+      emit(9, `add Solid("${fcc("now")}") xysize (6, VNE_FC_NH) xpos -12 ypos -6`);
+      emit(8, 'text (name if ok else "???"):');
+      emit(9, `xalign 0.5 yalign 0.5 text_align 0.5 size int(22 * VNE_FC_K) color ("${fcc("text")}" if ok else "${fcc("lockText")}") layout "subtitle"`);
+      out.push("");
+    }
     if (tracks.length) {
       out.push("screen vne_music():");
       head("music", "Музыка", "(len([t for t in VNE_MUSIC if vne_mr.is_unlocked(t[0])]), len(VNE_MUSIC))");
@@ -3167,7 +3296,8 @@ function generate(project) {
     const where = `Сцена «${s.title || labelOf[s.id]}»`;
     out.push(`label ${labelOf[s.id]}:`);
     sceneLine[s.id] = out.length + 1;
-    if (replays.length) emit(1, `if _in_replay and _in_replay != ${py(labelOf[s.id])}:`), emit(2, "$ renpy.end_replay()");
+    if (replayOn) emit(1, `if _in_replay and _in_replay != ${py(labelOf[s.id])}:`), emit(2, "$ renpy.end_replay()");
+    if (flowOn && !s.flowHide) emit(1, `$ vne_fc(${py(labelOf[s.id])})`);
     if (s.ending && s.ending.on) {
       const key = py(labelOf[s.id]);
       emit(1, `if ${key} not in persistent.vne_endings:`);
@@ -3578,7 +3708,8 @@ function generate(project) {
 
     out.push(`label ${scr}:`);
     sceneLine[m.id] = out.length + 1;
-    if (replays.length) emit(1, "if _in_replay:"), emit(2, "$ renpy.end_replay()");
+    if (replayOn) emit(1, "if _in_replay:"), emit(2, "$ renpy.end_replay()");
+    if (flowOn && FLOW.maps !== false) emit(1, `$ vne_fc(${py(scr)})`);
     emit(1, `$ _vne_ev = vne_pick_event(${py("map:" + m.id)})`);
     emit(1, "if _vne_ev:");
     emit(2, "jump expression _vne_ev");
