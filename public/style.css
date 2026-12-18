@@ -704,3 +704,16 @@ details.newproj label.chk { margin-top: 10px; }
 .pc-pair canvas, .pc-pair svg { width: 84px; height: 84px; border-radius: 4px; background: #0b0c10; }
 .modal-box input.stat-val { width: 72px; flex: 0 0 auto; }
 @media (max-width: 900px) { .pc-main { flex-direction: column; } .pc-side { width: 100%; } }
+
+/* бои */
+#view-battle { grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr); }
+.bt-balance { font-size: 12px; padding: 6px 8px; border-radius: 6px; border-left: 3px solid var(--line); background: #ffffff08; }
+.bt-balance.easy { border-left-color: #5ccf6a; }
+.bt-balance.mid { border-left-color: #e0b84f; }
+.bt-balance.hard { border-left-color: #e05a5a; }
+.bt-balance .muted { font-size: 11px; }
+.bt-face { width: 34px; height: 34px; border-radius: 6px; background: var(--panel); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.bt-face img { max-width: 100%; max-height: 100%; }
+.bt-foes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bt-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 2px 4px 2px 10px; }
+.bt-foes select { width: auto; }

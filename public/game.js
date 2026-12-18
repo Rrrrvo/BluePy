@@ -143,6 +143,11 @@ function storyCheck() {
         opts.forEach((o, k) => { if (!String(o.text || "").trim()) add("error", `${n}: у варианта ${k + 1} нет текста.`, s.id); });
         if (opts.length && opts.every(o => o.target)) ended = true;
       }
+      if (l.type === "battle") {
+        const en = P.battle?.enemies || [];
+        if (!(l.foes || []).some(id => en.some(e => e.id === id))) add("error", `${n}: в «Бое» не выбраны враги.`, s.id);
+      }
+      if (l.type === "skill" && !(P.battle?.skills || []).some(x => x.id === l.skill)) add("error", `${n}: в команде «Способность» не выбрана способность.`, s.id);
       if (l.type === "game") {
         const k = l.kind || "code";
         if (k === "code" && !/^\d{1,8}$/.test(String(l.code || ""))) add("error", `${n}: у кодового замка код должен быть из цифр (до 8).`, s.id);

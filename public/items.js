@@ -55,6 +55,10 @@ function itemsSection() {
     h("td", {}, inp(it, "price", { type: "number", min: "0", class: "num" })),
     h("td", {}, inp(it, "start", { type: "number", min: "0", class: "num", title: "Сколько штук у игрока в начале игры" })),
     h("td", {}, inp(it, "desc", { placeholder: "описание (видно в сумке и магазине)" })),
+    moduleOn("battle") ? h("td", {}, h("div", { class: "row" },
+      h("select", { style: "width:auto", onchange: e => { it.bkind = e.target.value; changed(true); } },
+        h("option", { value: "" }, "—"), ...VNGen.BATTLE_ITEM_KINDS.map(([k, t]) => h("option", { value: k, selected: it.bkind === k }, t))),
+      it.bkind ? inp(it, "bpow", { type: "number", min: "1", class: "num", placeholder: "30", title: "Сколько" }) : null)) : null,
     h("td", {}, h("button", { class: "mini danger", onclick: () => {
       const u = itemUsage(it.id);
       if (u && !confirm(`Предмет «${it.name}» используется в ${u} местах. Удалить?`)) return;
@@ -67,7 +71,7 @@ function itemsSection() {
   return h("section", { class: "v-form" },
     h("h2", {}, "Предметы", h("button", { class: "mini", style: "margin-left:10px", onclick: () => { newItem(); changed(true); } }, "+ предмет")),
     P.items.length ? h("table", { class: "stats items" },
-      h("thead", {}, h("tr", {}, ...["Иконка", "Название", "Код", "Цена", "В начале", "Описание", ""].map(t => h("th", {}, t)))),
+      h("thead", {}, h("tr", {}, ...["Иконка", "Название", "Код", "Цена", "В начале", "Описание", ...(moduleOn("battle") ? ["В бою"] : []), ""].map(t => h("th", {}, t)))),
       h("tbody", {}, ...rows)) : h("p", { class: "muted" }, "Пока нет предметов. Подарки, еда, ключи, букет — всё, что игрок может получить или купить."),
     panelButtonNote("bag", "Сумка"),
     h("div", { class: "help" }, h("b", {}, "Как пользоваться"), h("ul", {},

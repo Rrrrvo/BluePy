@@ -128,7 +128,8 @@ function renderUI() {
 
   const tabs = h("div", { class: "subtabs" }, ...UI_TABS.map(([k, t]) =>
     h("button", { class: k === tab ? "on" : "", onclick: () => { uiState.tab = k; localStorage.setItem("vne_uitab", k); renderUI(); } }, t)));
-  const form = tab === "screen" ? screenSection(redraw) : tab === "say" ? saySection(redraw) : tab === "splash" ? splashSection(redraw) : tab === "fonts" ? fontsSec
+  const form = tab === "say" ? saySection(redraw) : tab === "splash" ? splashSection(redraw) : tab === "fonts" ? fontsSec
+    : tab === "screen" ? h("div", {}, screenSection(redraw), qmSection(redraw))
     : tab === "windows" ? windowsSection(redraw) : tab === "minigames" ? h("div", {}, mgSection(redraw), pipesSection(redraw)) : menuSec;
   root.append(h("div", { class: "ui-forms" }, tabs, form),
     h("section", { class: "v-form ui-right" }, h("h2", {}, "Превью"), preview,

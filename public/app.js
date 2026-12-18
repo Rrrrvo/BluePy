@@ -52,6 +52,7 @@ const TYPES = {
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
   item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
+  battle: "Бой", skill: "Способность",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
   "game:present": "Предъявить улику", "game:board": "Доска улик",
 };
@@ -126,9 +127,9 @@ function changed(structural = false) {
   }
 }
 
-const VIEW_MODULE = { maps: "maps", sim: "sim", items: "items", quests: "quests" };
+const VIEW_MODULE = { maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle" };
 // вкладки «Мир»: карты, предметы, задания, статы — во второй строке
-const WORLD_VIEWS = ["maps", "items", "quests", "sim"];
+const WORLD_VIEWS = ["maps", "items", "quests", "sim", "battle"];
 function worldViews() { return WORLD_VIEWS.filter(v => moduleOn(VIEW_MODULE[v])); }
 function applyModules() {
   document.querySelectorAll("#viewTabs [data-view], #subnav [data-view]").forEach(b => {
@@ -151,7 +152,7 @@ function setView(v) {
   $("#subnav").classList.toggle("hidden", !inWorld);
   document.body.classList.toggle("has-sub", inWorld);
   $("#layout").classList.toggle("hidden", v !== "story");
-  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests"]) $("#view-" + k).classList.toggle("hidden", v !== k);
+  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle"]) $("#view-" + k).classList.toggle("hidden", v !== k);
   $("#btnRunScene").classList.toggle("hidden", v !== "story");
   if (v === "story") { renderSidebar(); renderGraph(); renderInspector(); }
   else VIEWS[v].render();
@@ -244,6 +245,11 @@ function edgesOf(s) {
       if (l.else) res.push({ to: l.else, label: "иначе", cond: true });
     }
     if (l.type === "jump" && l.target) res.push({ to: l.target, label: l.cond ? "если " + l.cond : "", cond: !!l.cond });
+    if (l.type === "battle") {
+      if (l.win) res.push({ to: l.win, label: "⚔ победа", cond: true });
+      if (l.lose) res.push({ to: l.lose, label: "✘ поражение", cond: true });
+      if (l.fleeTo && l.flee !== false) res.push({ to: l.fleeTo, label: "↩ побег", cond: true });
+    }
     if (l.type === "game") {
       if (l.win) res.push({ to: l.win, label: "✔ " + (GAME_KINDS[l.kind]?.name || "игра"), cond: true });
       if (l.lose) res.push({ to: l.lose, label: "✘ проигрыш", cond: true });
@@ -647,6 +653,10 @@ function lineBody(l, idx, s) {
       return ifEditor(l);
     case "game":
       return gameEditor(l);
+    case "battle":
+      return battleLineEditor(l);
+    case "skill":
+      return skillLineEditor(l);
     case "item": {
       if (!P.items.length) return [h("div", { class: "muted" }, "В проекте ещё нет предметов."), h("button", { onclick: () => setView("items") }, "Создать предмет во вкладке «Предметы»")];
       const it = P.items.find(x => x.id === l.item);
@@ -809,6 +819,7 @@ function newLine(type) {
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
+    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" },
     game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "torn",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
@@ -887,6 +898,7 @@ const CMD_GROUPS = [
   { name: "Карты", module: "maps", items: ["map"] },
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
   { name: "Задания и блокнот", module: "quests", items: ["quest", "note"] },
+  { name: "Бои", module: "battle", items: ["battle", "skill"] },
   { name: "Для опытных", items: ["raw"] },
 ];
 const CMD_HINT = {
@@ -897,6 +909,7 @@ const CMD_HINT = {
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
   game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
+  battle: "бой с врагами: пошаговый или на реакцию", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",
@@ -930,6 +943,7 @@ const MODULES = [
   { id: "sim", name: "Статы, время и HUD", desc: "Симпатия, деньги, энергия; дни и части дня; плашка с датой и статами." },
   { id: "items", name: "Предметы и магазины", desc: "Сумка игрока, подарки и ключи, магазины с ценами. Условия «есть ли предмет»." },
   { id: "quests", name: "Задания и блокнот", desc: "Задания (взято / выполнено / провалено) и блокнот героя с записями; кнопки «Задания» и «Блокнот» в игре." },
+  { id: "battle", name: "Бои и способности", desc: "Враги, способности героя, бои пошаговые или на реакцию; зелья из сумки и награда за победу." },
 ];
 const moduleOn = id => !!(P.modules && P.modules[id]);
 
@@ -1022,6 +1036,7 @@ function deleteScene(id) {
     if (l.type === "jump" && l.target === id) l.target = "";
     if (l.type === "if") { if (l.then === id) l.then = ""; if (l.else === id) l.else = ""; }
     if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; }
+    if (l.type === "battle") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.fleeTo === id) l.fleeTo = ""; }
   }
   for (const c of P.characters) for (const e of c.schedule || []) if (e.target === id) e.target = "";
   for (const s of P.scenes) for (const l of s.lines) {
@@ -1640,6 +1655,7 @@ function normalizeProject() {
   P.calendar = Object.assign({}, VNGen.DEFAULT_CALENDAR, P.calendar || {});
   P.modules.items ??= P.items.length > 0;
   P.modules.quests ??= P.quests.length > 0 || P.notes.length > 0;
+  P.modules.battle ??= !!(P.battle && ((P.battle.enemies || []).length || (P.battle.skills || []).length));
   P.ui ||= {};
   P.ui.fonts ||= {};
   P.ui.menu = Object.assign({ enabled: false, bg: "", frame: true, layout: "left", title: P.name || "", titlePos: "top", titleSize: 60,

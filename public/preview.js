@@ -301,6 +301,31 @@ function pvStep() {
           h("button", { onclick: () => go(l.else) }, "✘ иначе → " + (scene(l.else)?.title || "дальше")))));
       return "wait";
     }
+    case "battle": {
+      if (PV.fast) { PV.history.push({ sceneId: PV.sceneId, idx: PV.idx }); return false; }
+      PV.history.push({ sceneId: PV.sceneId, idx: PV.idx });
+      PV.waiting = "if";
+      const foes = (l.foes || []).map(id => (P.battle?.enemies || []).find(e => e.id === id)).filter(Boolean);
+      const res = r => {
+        PV.waiting = null;
+        if (r === "win") {
+          const st = P.stats.find(x => x.id === l.winStat);
+          if (st && Number(l.winVal)) { PV.vars[st.var] = (Number(PV.vars[st.var]) || 0) + Number(l.winVal); pvNote(`${st.name || st.var}: +${l.winVal} → ${PV.vars[st.var]}`, "stat"); }
+          const it = P.items.find(x => x.id === l.winItem);
+          if (it) pvNote(`Получено: ${it.name}`, "stat");
+        }
+        const t = r === "win" ? l.win : r === "flee" ? (l.fleeTo || l.lose) : l.lose;
+        if (t) pvGo(t, "→ " + (scene(t)?.title || "")); else { PV.idx++; pvRun(); }
+      };
+      pvUi(h("div", { class: "pv-cond" },
+        h("div", {}, "⚔ Бой: ", h("b", {}, foes.map(e => e.name).join(", ") || "враги не выбраны"), l.kind === "qte" ? " (на реакцию)" : " (пошаговый)"),
+        h("div", { class: "muted" }, "В превью бой не играется (его видно в игре, кнопка ▶). Чем закончился?"),
+        h("div", { class: "row" },
+          h("button", { onclick: () => res("win") }, "✔ победа → " + (scene(l.win)?.title || "дальше")),
+          h("button", { onclick: () => res("lose") }, "✘ поражение → " + (scene(l.lose)?.title || "дальше")),
+          l.flee !== false ? h("button", { onclick: () => res("flee") }, "↩ побег → " + (scene(l.fleeTo || l.lose)?.title || "дальше")) : null)));
+      return "wait";
+    }
     case "game": {
       if (PV.fast) { PV.history.push({ sceneId: PV.sceneId, idx: PV.idx }); return false; }
       PV.history.push({ sceneId: PV.sceneId, idx: PV.idx });

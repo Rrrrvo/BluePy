@@ -95,6 +95,40 @@ const MG_DEFAULTS = { back: "#15161c", backAlpha: 96, backImage: "", dim: 67, im
   quit: "Уйти", finish: "Закончить обыск", quitPos: "br",
   display: "#0b0c10", boardBg: "#6b4c33", card: "#f3ead2", thread: "#d33a2c" };
 const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"]];
+// окно подтверждения: тексты Ren'Py (gui.*) по-русски и свой вид
+// бой: вид и подписи, герой по умолчанию
+const BATTLE_LOOK_DEFAULTS = { back: "#101218", backImage: "", dim: 30, hp: "#e05a5a", heroHp: "#5ccf6a", mp: "#4f9be0", barBg: "#000000",
+  zone: "#3fbf6a", crit: "#ffd27a", mark: "#ffffff", btnSize: 30, enemySize: 42,
+  labels: { attack: "Атака", skills: "Способности", items: "Предметы", guard: "Защита", flee: "Сбежать", back: "Назад",
+    win: "Победа!", lose: "Поражение", fled: "Вы сбежали", next: "Дальше", hp: "Здоровье", mp: "Энергия",
+    startLog: "Бой начался!", miss: "Промах", missLog: "промах", crit: "крит", down: "повержен", guardLog: "в защите",
+    guarded: "В защите", noMp: "Не хватает энергии", allLog: "удар по всем", shieldLog: "урон вдвое меньше",
+    stunned: "оглушён", stunSkip: "оглушён и пропускает ход", fleeFail: "Сбежать не удалось!", block: "Блок!", blockLog: "увернулся",
+    aimHint: "Жмите, когда метка в зелёной зоне", strike: "Удар! (пробел)", dodgeHint: "Защищайтесь:", ready: "Приготовьтесь…",
+    enemyTurn: "Ход противника…", learned: "Новая способность: " } };
+const BATTLE_HERO_DEFAULTS = { name: "", image: "", hp: { stat: "", val: 100 }, mp: { stat: "", val: 30 }, atk: { stat: "", val: 12 }, def: { stat: "", val: 3 } };
+const BATTLE_SKILL_KINDS = [["dmg", "Удар по цели"], ["all", "Удар по всем"], ["drain", "Вампиризм (урон + лечение)"], ["stun", "Оглушение (цель пропускает ход)"], ["heal", "Лечение"], ["shield", "Щит (урон вдвое меньше 2 хода)"]];
+const BATTLE_ITEM_KINDS = [["heal", "лечит"], ["mp", "восстанавливает энергию"], ["dmg", "урон по цели"], ["all", "урон по всем"]];
+
+const CONFIRM_TEXTS = [
+  ["OVERWRITE_SAVE", "Перезаписать сохранение?"], ["DELETE_SAVE", "Удалить это сохранение?"],
+  ["LOADING", "Несохранённый прогресс пропадёт.\nЗагрузить сохранение?"], ["QUIT", "Выйти из игры?"],
+  ["MAIN_MENU", "Вернуться в главное меню?\nНесохранённый прогресс пропадёт."], ["ARE_YOU_SURE", "Вы уверены?"],
+  ["CONTINUE", "Продолжить с того места, где вы остановились?"], ["END_REPLAY", "Завершить повтор сцены?"],
+  ["SLOW_SKIP", "Начать пропуск?"], ["FAST_SKIP_SEEN", "Пропустить до следующего выбора?"],
+  ["FAST_SKIP_UNSEEN", "Пропустить непрочитанный текст до следующего выбора?"],
+  ["UNKNOWN_TOKEN", "Это сохранение сделано на другом устройстве. Специально испорченные сохранения могут навредить компьютеру. Вы доверяете автору сохранения и всем, кто мог изменить файл?"],
+  ["TRUST_TOKEN", "Доверять устройству, на котором сделано сохранение? Отвечайте «Да», только если вы его единственный пользователь."]];
+const CONFIRM_DEFAULTS = { ru: true, enabled: false, yes: "Да", no: "Нет", texts: {} };
+// всплывающие уведомления («Получено: …»)
+const NOTIFY_DEFAULTS = { enabled: false, pos: "tl", bg: "", alpha: 90, image: "", border: 16, text: "", size: 26, time: 3, offX: 30, offY: 30 };
+// экран «История»
+const HISTORY_DEFAULTS = { enabled: false, title: "История", empty: "История пока пуста.", nameSize: 26, size: 24, bg: "" };
+// нижнее меню (quick menu)
+const QM_ITEMS = [["back", "Назад", "Rollback()"], ["history", "История", 'ShowMenu("history")'], ["skip", "Пропуск", "Skip() alternate Skip(fast=True, confirm=True)"],
+  ["auto", "Авто", 'Preference("auto-forward", "toggle")'], ["save", "Сохранить", 'ShowMenu("save")'], ["qsave", "Б.Сохр", "QuickSave()"],
+  ["qload", "Б.Загр", "QuickLoad()"], ["prefs", "Опции", 'ShowMenu("preferences")'], ["hide", "Скрыть", "HideInterface()"], ["menu", "Меню", "ShowMenu()"]];
+const QM_DEFAULTS = { enabled: false, pos: "bottom", size: "", color: "#888888", hover: "#ffffff", bg: "#000000", alpha: 0, spacing: 24, hidden: { hide: true, menu: true }, labels: {} };
 // экраны «Сохранить» и «Загрузить»
 const SAVES_DEFAULTS = { enabled: false, bg: "", saveTitle: "Сохранить", loadTitle: "Загрузить", back: "Назад", cols: 3, rows: 2, pages: 9,
   auto: true, quick: true, autoText: "Авто", quickText: "Быстрые", empty: "Пустой слот", showName: true, del: true };
@@ -281,6 +315,7 @@ function generate(project) {
       .replace(/size 3[46] color "#(ffd27a|ffffff)"/g, `size ${num(WC.titleSize, 36)} color "${wc(WC.title, "#ffd27a")}"`)
       .replace(/text_hover_color "#ffffff"/g, `text_hover_color "${wc(WC.btnHover, "#ffffff")}"`)
       .replace(/"#ffd27a"/g, `"${wc(WC.accent, "#ffd27a")}"`)
+      .replace(/"#ffd27a99"/g, `"${wc(WC.accent, "#ffd27a")}99"`)
       .replace(/"#c8ccd8"/g, `"${wc(WC.btn, "#c8ccd8")}"`)
       .replace(/"#(8a8fa0|b8bfd0|aaaaaa|9aa0b4)"/g, `"${wc(WC.muted, "#9aa0b4")}"`)
       .replace(/color "#ffffff"/g, `color "${wc(WC.text, "#ffffff")}"`)
@@ -828,6 +863,7 @@ function generate(project) {
     emit(4, "xfill True");
     emit(4, `text ${str(String(PF.title || "").trim() || "Настройки")} size 36 color "#ffd27a"`);
     emit(4, `textbutton ${str(String(PF.back || "").trim() || "Назад")} action Return() xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"`);
+    emit(3, 'use vne_menu_nav("preferences")');
     // переключатели
     emit(3, "hbox:");
     emit(4, "spacing 70");
@@ -881,10 +917,10 @@ function generate(project) {
     for (const [scr, title] of [["save", t(SV.saveTitle, "Сохранить")], ["load", t(SV.loadTitle, "Загрузить")]]) {
       out.push(`screen ${scr}():`);
       emit(1, "tag menu");
-      emit(1, `use vne_file_slots(${title})`);
+      emit(1, `use vne_file_slots(${title}, ${py(scr)})`);
       out.push("");
     }
-    out.push("screen vne_file_slots(title):");
+    out.push("screen vne_file_slots(title, cur):");
     for (const l of [
       "python:",
       `    _fw, _fh = int(${W} * ${winW}), int(${H} * ${winH})`,
@@ -905,6 +941,7 @@ function generate(project) {
       '            text title size 36 color "#ffd27a"',
       '            text _pgname size 24 color "#9aa0b4" xalign 0.5 yalign 0.5',
       `            textbutton ${t(SV.back, "Назад")} action Return() xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"`,
+      "        use vne_menu_nav(cur)",
       `        grid ${cols} ${rows}:`,
       "            spacing 16",
       `            for _i in range(${cols * rows}):`,
@@ -935,7 +972,129 @@ function generate(project) {
     ]) emit(1, l);
     out.push("");
   }
+  // --- «История» ---
+  const HS = uiConf(project, "history", HISTORY_DEFAULTS);
+  const tt = (v, d) => str(String(v || "").trim() || d);
+  if (HS.enabled) {
+    out.push("screen history():");
+    for (const l of [
+      "tag menu",
+      "predict False",
+      HS.bg ? `add Transform(${str(HS.bg)}, xysize=(${W}, ${H}))` : "add gui.game_menu_background",
+      'key "game_menu" action Return()',
+      "frame:",
+      `    align (0.5, 0.5) xysize (int(${W} * ${winW}), int(${H} * ${winH})) padding (${winPad}, ${Math.round(winPad * 0.8)})`,
+      `    background ${winBg("history")}`,
+      "    vbox:",
+      "        spacing 14",
+      "        hbox:",
+      "            xfill True",
+      `            text ${tt(HS.title, "История")} size 36 color "#ffd27a"`,
+      '            textbutton "Закрыть" action Return() xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"',
+      '        use vne_menu_nav("history")',
+      "        viewport:",
+      "            mousewheel True draggable True scrollbars \"vertical\" yinitial 1.0 vscrollbar_unscrollable \"hide\" vscrollbar_xsize 8 vscrollbar_base_bar Solid(\"#ffffff14\") vscrollbar_thumb Solid(\"#ffd27a99\")",
+      "            vbox:",
+      "                spacing 20 xfill True",
+      "                for h in _history_list:",
+      "                    vbox:",
+      "                        spacing 4",
+      "                        if h.who:",
+      `                            text h.who substitute False size ${Math.max(10, Math.floor(num(HS.nameSize, 26)))} color ((h.who_args or {}).get("color") or "#ffd27a")`,
+      `                        text h.what substitute False size ${Math.max(10, Math.floor(num(HS.size, 24)))} color "#ffffff"`,
+      "                if not _history_list:",
+      `                    text ${tt(HS.empty, "История пока пуста.")} size 24 color "#9aa0b4"`,
+    ]) emit(1, l);
+    out.push("");
+  }
+  // --- переходы между экранами меню (у своих экранов сохранения, настроек и истории) ---
+  if (SV.enabled || PF.enabled || HS.enabled) {
+    const navBtn = (scr, title, cond) => `${cond ? `if ${cond}:\n            ` : ""}textbutton ${title} action ShowMenu(${py(scr)}) selected (cur == ${py(scr)}) text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff" text_selected_color "#ffd27a"`;
+    out.push("screen vne_menu_nav(cur):");
+    emit(1, "hbox:");
+    emit(2, "spacing 36");
+    emit(2, navBtn("save", tt(SV.saveTitle, "Сохранить"), "not main_menu"));
+    emit(2, navBtn("load", tt(SV.loadTitle, "Загрузить")));
+    emit(2, navBtn("preferences", tt(PF.title, "Настройки")));
+    emit(2, navBtn("history", tt(HS.title, "История"), "not main_menu"));
+    out.push("");
+  }
+  // --- окно подтверждения ---
+  const CF = uiConf(project, "confirm", CONFIRM_DEFAULTS);
+  if (CF.ru !== false || Object.values(CF.texts || {}).some(v => String(v || "").trim())) {
+    // окно подтверждения берёт текст из layout.*, часть экранов шаблона — из gui.*; _() — чтобы текст можно было перевести
+    out.push("init 1 python:");
+    for (const [k, d] of CONFIRM_TEXTS) {
+      const v = String((CF.texts || {})[k] || "").trim();
+      if (v || CF.ru !== false) emit(1, `${["UNKNOWN_TOKEN", "TRUST_TOKEN"].includes(k) ? "" : `layout.${k} = `}gui.${k} = _(${str(v || d)})`);
+    }
+    out.push("");
+  }
+  if (CF.enabled) {
+    out.push("screen confirm(message, yes_action, no_action):");
+    for (const l of [
+      "modal True",
+      "zorder 200",
+      `add ${winDim()}`,
+      "frame:",
+      `    align (0.5, 0.5) xmaximum int(${W} * 0.6) padding (${Math.round(winPad * 1.4)}, ${winPad})`,
+      `    background ${winBg("confirm")}`,
+      "    vbox:",
+      "        spacing 36 xalign 0.5",
+      '        text _(message) size 30 color "#ffffff" text_align 0.5 xalign 0.5',
+      "        hbox:",
+      "            xalign 0.5 spacing 120",
+      `            textbutton ${tt(CF.yes, "Да")} action yes_action text_size 30 text_idle_color "#c8ccd8" text_hover_color "#ffd27a"`,
+      `            textbutton ${tt(CF.no, "Нет")} action no_action text_size 30 text_idle_color "#c8ccd8" text_hover_color "#ffd27a"`,
+      'key "game_menu" action no_action',
+    ]) emit(1, l);
+    out.push("");
+  }
+  // --- уведомления ---
+  const NF = uiConf(project, "notify", NOTIFY_DEFAULTS);
+  if (NF.enabled) {
+    const NP = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], bl: [0, 1], bc: [0.5, 1], br: [1, 1] }[NF.pos] || [0, 0];
+    const ox = Math.floor(num(NF.offX, 30)), oy = Math.floor(num(NF.offY, 30)), nb = Math.max(0, Math.floor(num(NF.border, 16)));
+    const nbg = NF.image ? `Frame(${str(NF.image)}, ${nb}, ${nb})` : `Solid(${str(hexA(wc(NF.bg, wc(WC.bg, "#1d2030")), NF.alpha === "" ? 90 : NF.alpha))})`;
+    out.push("transform vne_notify_tr:");
+    emit(1, "on show:");
+    emit(2, "alpha 0.0");
+    emit(2, "easein 0.25 alpha 1.0");
+    emit(1, "on hide:");
+    emit(2, "linear 0.5 alpha 0.0");
+    out.push("");
+    out.push("screen notify(message):");
+    emit(1, "zorder 100");
+    emit(1, "frame at vne_notify_tr:");
+    emit(2, `xalign ${NP[0]} yalign ${NP[1]} xoffset ${NP[0] === 1 ? -ox : NP[0] === 0 ? ox : 0} yoffset ${NP[1] === 1 ? -oy : oy}`);
+    emit(2, `background ${nbg}`);
+    emit(2, "padding (26, 12)");
+    emit(2, `text "[message!tq]" size ${Math.max(10, Math.floor(num(NF.size, 26)))} color "${wc(NF.text, wc(WC.text, "#ffffff"))}"`);
+    emit(1, `timer ${Math.max(0.5, num(NF.time, 3))} action Hide("notify")`);
+    out.push("");
+  }
   themeLines(winFrom);
+  // --- нижнее меню ---
+  const QM = uiConf(project, "qm", QM_DEFAULTS);
+  if (QM.enabled) {
+    const its = QM_ITEMS.filter(([k]) => !(QM.hidden || {})[k]);
+    const QP = { bottom: "xalign 0.5 yalign 1.0", top: "xalign 0.5 yalign 0.0", bottomright: "xalign 1.0 yalign 1.0", right: "xalign 1.0 yalign 0.5", left: "xalign 0.0 yalign 0.5" }[QM.pos] || "xalign 0.5 yalign 1.0";
+    const vert = QM.pos === "right" || QM.pos === "left";
+    const qc = (k, d) => /^#[0-9a-f]{6}$/i.test(QM[k] || "") ? QM[k] : d;
+    const tp = `${String(QM.size).trim() ? `text_size ${Math.max(8, Math.floor(num(QM.size)))} ` : ""}text_idle_color "${qc("color", "#888888")}" text_hover_color "${qc("hover", "#ffffff")}" text_selected_color "${wc(WC.accent, "#ffd27a")}" text_insensitive_color "${qc("color", "#888888")}66"`;
+    out.push("screen quick_menu():");
+    emit(1, "zorder 100");
+    emit(1, "if quick_menu:");
+    emit(2, "frame:");
+    emit(3, QP);
+    emit(3, num(QM.alpha) > 0 ? `background Solid(${str(hexA(qc("bg", "#000000"), QM.alpha))})` : "background None");
+    emit(3, "padding (20, 6)");
+    emit(3, vert ? "vbox:" : "hbox:");
+    emit(4, 'style_prefix "quick"');
+    emit(4, `spacing ${Math.max(0, Math.floor(num(QM.spacing, 24)))}`);
+    for (const [k, d, act] of its) emit(4, `textbutton ${tt((QM.labels || {})[k], d)} action ${act} ${tp}`);
+    out.push("");
+  }
 
 
   // --- мини-игры: экраны подключаются, только если в сюжете есть команда «Мини-игра» ---
@@ -1535,6 +1694,538 @@ function generate(project) {
     }
   }
 
+  // --- бой: пошаговый и «на реакцию»; движок подключается, если в сюжете есть «Бой» или «Способность» ---
+  const BT = project.battle || {};
+  const btUsed = scenes.some(s => (s.lines || []).some(l => l.type === "battle" || l.type === "skill"));
+  if (btUsed) {
+    const BL = Object.assign({}, BATTLE_LOOK_DEFAULTS, BT.look || {});
+    const LB = Object.assign({}, BATTLE_LOOK_DEFAULTS.labels, BL.labels || {});
+    const lb = k => String(LB[k] || "").trim() || BATTLE_LOOK_DEFAULTS.labels[k];
+    const bc = k => /^#[0-9a-f]{6}$/i.test(BL[k] || "") ? BL[k] : BATTLE_LOOK_DEFAULTS[k];
+    const T = { title: wc(WC.title, "#ffd27a"), text: wc(WC.text, "#ffffff"), muted: wc(WC.muted, "#9aa0b4"), btn: wc(WC.btn, "#c8ccd8"), hover: wc(WC.btnHover, "#ffffff"), accent: wc(WC.accent, "#ffd27a") };
+    const hero = Object.assign({}, BATTLE_HERO_DEFAULTS, BT.hero || {});
+    const statOf = id => stats.find(s => s.id === id);
+    const statMax = s => String(s.max ?? "").trim() !== "" ? num(s.max) : Math.max(1, num(s.value, 100));
+    const hp = (k, d) => {
+      const c = hero[k] || {}, s = statOf(c.stat);
+      if (s) return { cur: `int(store.${statVar[s.id]})`, max: statMax(s), stat: statVar[s.id] };
+      const v = Math.max(0, Math.floor(num(c.val, d)));
+      return { cur: String(v), max: v, stat: null };
+    };
+    const HP = hp("hp", 100), MP = hp("mp", 30), AT = hp("atk", 12), DF = hp("def", 3);
+    const enemies = (BT.enemies || []), skills = (BT.skills || []);
+    const enemyKey = e => ident(e.var || e.id, "enemy"), skillKey = x => ident(x.var || x.id, "skill");
+    const SK_KINDS = ["dmg", "all", "drain", "stun", "heal", "shield"];
+    const BI_KINDS = ["heal", "mp", "dmg", "all"];
+    out.push("default vne_bt = None");
+    out.push('default vne_bres = ""');
+    if (!scenes.some(s => (s.lines || []).some(l => l.type === "game"))) out.push("default vne_won = False");
+    out.push(`default vne_skills = set([${skills.filter(x => x.start).map(x => py(skillKey(x))).join(", ")}])`);
+    out.push("");
+    out.push("init python:");
+    const P = [
+      "import random",
+      "import time as vne_tm",
+      `VNE_SKILLS = {${skills.map(x => `${py(skillKey(x))}: (${py(x.name || skillKey(x))}, ${py(SK_KINDS.includes(x.kind) ? x.kind : "dmg")}, ${Math.max(0, Math.floor(num(x.power, 20)))}, ${Math.max(0, Math.floor(num(x.cost, 10)))}, ${py(x.desc || "")})`).join(", ")}}`,
+      `VNE_SKILL_ORDER = [${skills.map(x => py(skillKey(x))).join(", ")}]`,
+      `VNE_ENEMIES = {${enemies.map(e => { const sk = skills.find(x => x.id === e.skill);
+        return `${py(enemyKey(e))}: (${py(e.name || enemyKey(e))}, ${e.image ? py(e.image) : "None"}, ${Math.max(1, Math.floor(num(e.hp, 50)))}, ${Math.max(0, Math.floor(num(e.atk, 8)))}, ${Math.max(0, Math.floor(num(e.def, 1)))}, ${sk ? py(skillKey(sk)) : "None"}, ${Math.max(0, Math.min(100, Math.floor(num(e.chance, 25))))})`; }).join(", ")}}`,
+      `VNE_BITEMS = {${items.filter(it => BI_KINDS.includes(it.bkind)).map(it => `${py(itemKey(it))}: (${py(it.bkind)}, ${Math.max(1, Math.floor(num(it.bpow, 30)))})`).join(", ")}}`,
+      "VNE_BT_SPEED = (0.55, 0.85, 1.25)",
+      "VNE_BT_ZONE = (0.34, 0.24, 0.15)",
+      "VNE_BT_WIN = (1.2, 0.85, 0.55)",
+      'VNE_BT_KEYS = ("left", "up", "right", "down")',
+      'VNE_BT_ARROW = {"left": "←", "up": "↑", "right": "→", "down": "↓"}',
+      "class VneFighter(object):",
+      "    def __init__(self, name, img, hp, maxhp, atk, df, skill=None, chance=0):",
+      "        self.name = name",
+      "        self.img = img",
+      "        self.maxhp = max(1, int(maxhp))",
+      "        self.hp = max(0, min(int(hp), self.maxhp))",
+      "        self.atk = int(atk)",
+      "        self.df = int(df)",
+      "        self.skill = skill",
+      "        self.chance = chance",
+      "        self.mp = 0",
+      "        self.maxmp = 0",
+      "        self.guard = 0",
+      "        self.stun = 0",
+      '        self.pop = ""',
+      "        self.pop_t = 0",
+      "def vne_hero_stats():",
+      `    mx = ${HP.max}`,
+      `    mm = ${MP.max}`,
+      `    return dict(hp=max(1, min(${HP.cur}, mx)), maxhp=mx, mp=max(0, min(${MP.cur}, mm)), maxmp=mm, atk=${AT.cur}, df=${DF.cur})`,
+      "def vne_hero_save(hp, mp):",
+      HP.stat ? `    store.${HP.stat} = max(1, hp)` : "    pass",
+      MP.stat ? `    store.${MP.stat} = max(0, mp)` : "    pass",
+      "def vne_learn(k):",
+      "    if k in VNE_SKILLS and k not in store.vne_skills:",
+      "        store.vne_skills.add(k)",
+      `        renpy.notify(${py(lb("learned"))} + VNE_SKILLS[k][0])`,
+      "def vne_forget(k):",
+      "    store.vne_skills.discard(k)",
+      "def vne_bt_begin(music=None):",
+      "    store.vne_in_mg = True",
+      "    store._vne_qm = getattr(store, 'quick_menu', True)",
+      "    store.quick_menu = False",
+      "    store._vne_btm = None",
+      "    if music:",
+      "        p = renpy.music.get_playing()",
+      "        store._vne_btm = p or ''",
+      "        renpy.music.play(music, fadein=0.5)",
+      "def vne_bt_start(foes, kind, flee=True, diff=1):",
+      "    h = vne_hero_stats()",
+      `    hero = VneFighter(renpy.substitute(${py(String(hero.name || "").trim() || "Герой")}), ${hero.image ? py(hero.image) : "None"}, h['hp'], h['maxhp'], h['atk'], h['df'])`,
+      "    hero.mp = h['mp']",
+      "    hero.maxmp = h['maxmp']",
+      "    fs = []",
+      "    names = [VNE_ENEMIES[k][0] for k in foes if k in VNE_ENEMIES]",
+      "    seen = {}",
+      "    for k in foes:",
+      "        if k not in VNE_ENEMIES:",
+      "            continue",
+      "        e = VNE_ENEMIES[k]",
+      "        n = e[0]",
+      "        if names.count(n) > 1:",
+      "            seen[n] = seen.get(n, 0) + 1",
+      "            n = '%s %d' % (n, seen[n])",
+      "        fs.append(VneFighter(n, e[1], e[2], e[2], e[3], e[4], e[5], e[6]))",
+      "    store.vne_bt = dict(kind=kind, hero=hero, foes=fs, log=[], phase='player', menu=None, target=0, result=None,",
+      "        flee=flee, diff=max(0, min(2, diff)), queue=[], next_at=0.0, key=None, show_at=0.0, deadline=0.0, t0=0.0, cur=0)",
+      `    vne_bt_log(${py(lb("startLog"))})`,
+      "def vne_bt_end():",
+      "    b = store.vne_bt",
+      "    r = 'lose'",
+      "    if b:",
+      "        vne_hero_save(b['hero'].hp, b['hero'].mp)",
+      "        r = b['result'] or 'lose'",
+      "    store.vne_bt = None",
+      "    store.vne_in_mg = False",
+      "    store.quick_menu = getattr(store, '_vne_qm', True)",
+      "    if store._vne_btm is not None:",
+      "        if store._vne_btm:",
+      "            renpy.music.play(store._vne_btm, fadein=0.5)",
+      "        else:",
+      "            renpy.music.stop(fadeout=0.5)",
+      "    return r",
+      "def vne_bt_log(s):",
+      "    b = store.vne_bt",
+      "    b['log'] = (b['log'] + [s])[-4:]",
+      "def vne_bt_pop(f, s):",
+      "    f.pop = s",
+      "    f.pop_t = vne_tm.time()",
+      "def vne_bt_dmg(atk, df, mult=1.0):",
+      "    return max(1, int(round(atk * random.uniform(0.85, 1.15) * mult - df)))",
+      "def vne_bt_hit(dst, n, crit=False):",
+      "    if dst.guard > 0:",
+      "        n = max(1, n // 2)",
+      "    dst.hp = max(0, dst.hp - n)",
+      "    vne_bt_pop(dst, ('-%d' % n) + (' !' if crit else ''))",
+      "    return n",
+      "def vne_bt_alive():",
+      "    return [f for f in store.vne_bt['foes'] if f.hp > 0]",
+      "def vne_bt_tgt():",
+      "    b = store.vne_bt",
+      "    fs = b['foes']",
+      "    if not (0 <= b['target'] < len(fs)) or fs[b['target']].hp <= 0:",
+      "        al = [i for i, f in enumerate(fs) if f.hp > 0]",
+      "        b['target'] = al[0] if al else 0",
+      "    return fs[b['target']]",
+      "def vne_bt_select(i):",
+      "    b = store.vne_bt",
+      "    if b['foes'][i].hp > 0:",
+      "        b['target'] = i",
+      "def vne_bt_check():",
+      "    b = store.vne_bt",
+      "    if not vne_bt_alive():",
+      "        b['result'] = 'win'",
+      "    elif b['hero'].hp <= 0:",
+      "        b['result'] = 'lose'",
+      "    else:",
+      "        return False",
+      "    b['phase'] = 'end'",
+      "    b['menu'] = None",
+      "    return True",
+      "def vne_bt_after_player():",
+      "    b = store.vne_bt",
+      "    b['menu'] = None",
+      "    if vne_bt_check():",
+      "        return",
+      "    b['phase'] = 'enemy'",
+      "    b['queue'] = [i for i, f in enumerate(b['foes']) if f.hp > 0]",
+      "    b['next_at'] = vne_tm.time() + 0.7",
+      "def vne_bt_strike(mult, crit=None):",
+      "    b = store.vne_bt",
+      "    h = b['hero']",
+      "    t = vne_bt_tgt()",
+      "    if crit is None:",
+      "        crit = random.random() < 0.1",
+      "        if crit:",
+      "            mult *= 1.5",
+      "    if mult <= 0:",
+      `        vne_bt_pop(t, ${py(lb("miss"))})`,
+      `        vne_bt_log(h.name + ": " + ${py(lb("missLog"))})`,
+      "    else:",
+      "        n = vne_bt_hit(t, vne_bt_dmg(h.atk, t.df, mult), crit)",
+      `        vne_bt_log("%s → %s: −%d%s" % (h.name, t.name, n, ${py(" (" + lb("crit") + ")")} if crit else ""))`,
+      "        if t.hp <= 0:",
+      `            vne_bt_log(t.name + ": " + ${py(lb("down"))})`,
+      "    vne_bt_after_player()",
+      "def vne_bt_attack():",
+      "    b = store.vne_bt",
+      "    if b['phase'] != 'player':",
+      "        return",
+      "    if b['kind'] == 'qte':",
+      "        b['phase'] = 'aim'",
+      "        b['t0'] = vne_tm.time()",
+      "        return",
+      "    vne_bt_strike(1.0)",
+      "def vne_bt_aimpos():",
+      "    b = store.vne_bt",
+      "    if not b:",
+      "        return 0.5",
+      "    x = ((vne_tm.time() - b['t0']) * VNE_BT_SPEED[b['diff']]) % 2.0",
+      "    return x if x <= 1.0 else 2.0 - x",
+      "def vne_bt_marker(st, at):",
+      `    return Transform(Solid(${py(bc("mark"))}, xysize=(8, 64)), xpos=vne_bt_aimpos(), xanchor=0.5), 0`,
+      "def vne_bt_aim_hit():",
+      "    b = store.vne_bt",
+      "    if b['phase'] != 'aim':",
+      "        return",
+      "    p = abs(vne_bt_aimpos() - 0.5)",
+      "    z = VNE_BT_ZONE[b['diff']] / 2.0",
+      "    b['phase'] = 'player'",
+      "    if p <= z * 0.35:",
+      "        vne_bt_strike(1.6, True)",
+      "    elif p <= z:",
+      "        vne_bt_strike(1.0, False)",
+      "    else:",
+      "        vne_bt_strike(0, False)",
+      "def vne_bt_guard():",
+      "    b = store.vne_bt",
+      "    if b['phase'] != 'player':",
+      "        return",
+      "    b['hero'].guard = max(b['hero'].guard, 1)",
+      `    vne_bt_log(b['hero'].name + ": " + ${py(lb("guardLog"))})`,
+      "    vne_bt_after_player()",
+      "def vne_bt_skills():",
+      "    return [(k, VNE_SKILLS[k]) for k in VNE_SKILL_ORDER if k in store.vne_skills]",
+      "def vne_bt_skill(k):",
+      "    b = store.vne_bt",
+      "    h = b['hero']",
+      "    if b['phase'] != 'player' or k not in VNE_SKILLS:",
+      "        return",
+      "    name, kind, pw, cost, desc = VNE_SKILLS[k]",
+      "    if h.mp < cost:",
+      `        renpy.notify(${py(lb("noMp"))})`,
+      "        return",
+      "    h.mp -= cost",
+      "    if kind == 'all':",
+      "        for t in vne_bt_alive():",
+      "            vne_bt_hit(t, vne_bt_dmg(pw, t.df // 2))",
+      `        msg = "%s: %s — " % (h.name, name) + ${py(lb("allLog"))}`,
+      "    elif kind == 'heal':",
+      "        n = min(h.maxhp - h.hp, pw)",
+      "        h.hp += n",
+      "        vne_bt_pop(h, '+%d' % n)",
+      `        msg = "%s: %s, +%d" % (h.name, name, n)`,
+      "    elif kind == 'shield':",
+      "        h.guard = 2",
+      `        msg = "%s: %s — " % (h.name, name) + ${py(lb("shieldLog"))}`,
+      "    else:",
+      "        t = vne_bt_tgt()",
+      "        n = vne_bt_hit(t, vne_bt_dmg(pw, t.df // 2))",
+      `        msg = "%s: %s → %s −%d" % (h.name, name, t.name, n)`,
+      "        if kind == 'drain':",
+      "            d = min(h.maxhp - h.hp, n // 2)",
+      "            h.hp += d",
+      "            msg += ', +%d' % d",
+      "        if kind == 'stun' and t.hp > 0:",
+      "            t.stun = 1",
+      `            msg += ", " + ${py(lb("stunned"))}`,
+      "    vne_bt_log(msg)",
+      "    vne_bt_after_player()",
+      "def vne_bt_items():",
+      "    return [(k, VNE_ITEMS[k][0], vne_count(k), VNE_BITEMS[k]) for k in VNE_BITEMS if k in VNE_ITEMS and vne_count(k) > 0]",
+      "def vne_bt_item(k):",
+      "    b = store.vne_bt",
+      "    h = b['hero']",
+      "    if b['phase'] != 'player' or k not in VNE_BITEMS or vne_count(k) <= 0:",
+      "        return",
+      "    kind, pw = VNE_BITEMS[k]",
+      "    vne_take(k, 1)",
+      "    name = VNE_ITEMS[k][0]",
+      "    if kind == 'heal':",
+      "        n = min(h.maxhp - h.hp, pw)",
+      "        h.hp += n",
+      "        vne_bt_pop(h, '+%d' % n)",
+      `        msg = "%s: %s, +%d" % (h.name, name, n)`,
+      "    elif kind == 'mp':",
+      "        n = min(h.maxmp - h.mp, pw)",
+      "        h.mp += n",
+      `        msg = "%s: %s, +%d" % (h.name, name, n)`,
+      "    elif kind == 'all':",
+      "        for t in vne_bt_alive():",
+      "            vne_bt_hit(t, pw)",
+      `        msg = "%s: %s — " % (h.name, name) + ${py(lb("allLog"))}`,
+      "    else:",
+      "        t = vne_bt_tgt()",
+      "        n = vne_bt_hit(t, pw)",
+      `        msg = "%s: %s → %s −%d" % (h.name, name, t.name, n)`,
+      "    vne_bt_log(msg)",
+      "    vne_bt_after_player()",
+      "def vne_bt_flee():",
+      "    b = store.vne_bt",
+      "    if b['phase'] != 'player' or not b['flee']:",
+      "        return",
+      "    if random.random() < 0.6:",
+      "        b['result'] = 'flee'",
+      "        b['phase'] = 'end'",
+      "        b['menu'] = None",
+      "    else:",
+      `        vne_bt_log(${py(lb("fleeFail"))})`,
+      "        vne_bt_after_player()",
+      "def vne_bt_foe_hit(f, mult=1.0):",
+      "    h = store.vne_bt['hero']",
+      "    crit = random.random() < 0.08",
+      "    if crit:",
+      "        mult *= 1.5",
+      "    n = vne_bt_hit(h, vne_bt_dmg(f.atk, h.df, mult), crit)",
+      `    vne_bt_log("%s → %s: −%d%s" % (f.name, h.name, n, ${py(" (" + lb("crit") + ")")} if crit else ""))`,
+      "def vne_bt_foe_skill(f):",
+      "    h = store.vne_bt['hero']",
+      "    name, kind, pw, cost, desc = VNE_SKILLS[f.skill]",
+      "    if kind == 'heal':",
+      "        n = min(f.maxhp - f.hp, pw)",
+      "        f.hp += n",
+      "        vne_bt_pop(f, '+%d' % n)",
+      `        vne_bt_log("%s: %s, +%d" % (f.name, name, n))`,
+      "    elif kind == 'shield':",
+      "        f.guard = 2",
+      `        vne_bt_log("%s: %s — " % (f.name, name) + ${py(lb("shieldLog"))})`,
+      "    else:",
+      "        n = vne_bt_hit(h, vne_bt_dmg(pw, h.df // 2))",
+      `        msg = "%s: %s → %s −%d" % (f.name, name, h.name, n)`,
+      "        if kind == 'drain':",
+      "            d = min(f.maxhp - f.hp, n // 2)",
+      "            f.hp += d",
+      "            msg += ', +%d' % d",
+      "        if kind == 'stun' and h.hp > 0:",
+      "            h.stun = 1",
+      `            msg += ", " + ${py(lb("stunned"))}`,
+      "        vne_bt_log(msg)",
+      "def vne_bt_dodge(k):",
+      "    b = store.vne_bt",
+      "    if not b or b['phase'] != 'dodge':",
+      "        return",
+      "    now = vne_tm.time()",
+      "    f = b['foes'][b['cur']]",
+      "    if k is not None and k == b['key'] and b['show_at'] <= now <= b['deadline']:",
+      `        vne_bt_pop(b['hero'], ${py(lb("block"))})`,
+      `        vne_bt_log(b['hero'].name + ": " + ${py(lb("blockLog"))} + " — " + f.name)`,
+      "    else:",
+      "        vne_bt_foe_hit(f)",
+      "    b['phase'] = 'enemy'",
+      "    b['next_at'] = now + 0.6",
+      "    vne_bt_check()",
+      "def vne_bt_end_enemy():",
+      "    b = store.vne_bt",
+      "    h = b['hero']",
+      "    for f in [h] + b['foes']:",
+      "        f.guard = max(0, f.guard - 1)",
+      "    b['phase'] = 'player'",
+      "    if vne_bt_check():",
+      "        return",
+      "    if h.stun:",
+      "        h.stun = 0",
+      `        vne_bt_log(h.name + ": " + ${py(lb("stunSkip"))})`,
+      "        vne_bt_after_player()",
+      "def vne_bt_tick():",
+      "    b = store.vne_bt",
+      "    if not b:",
+      "        return",
+      "    now = vne_tm.time()",
+      "    ph = b['phase']",
+      "    if ph == 'aim' and now - b['t0'] > 6:",
+      "        b['phase'] = 'player'",
+      "        vne_bt_strike(0, False)",
+      "    elif ph == 'dodge' and now > b['deadline']:",
+      "        vne_bt_dodge(None)",
+      "    elif ph == 'enemy' and now >= b['next_at']:",
+      "        if not b['queue']:",
+      "            vne_bt_end_enemy()",
+      "            return",
+      "        i = b['queue'].pop(0)",
+      "        f = b['foes'][i]",
+      "        if f.hp <= 0:",
+      "            b['next_at'] = now",
+      "            return",
+      "        b['next_at'] = now + 0.9",
+      "        if f.stun:",
+      "            f.stun = 0",
+      `            vne_bt_log(f.name + ": " + ${py(lb("stunSkip"))})`,
+      "            return",
+      "        if f.skill in VNE_SKILLS and random.random() * 100 < f.chance:",
+      "            vne_bt_foe_skill(f)",
+      "        elif b['kind'] == 'qte':",
+      "            b['phase'] = 'dodge'",
+      "            b['cur'] = i",
+      "            b['key'] = random.choice(VNE_BT_KEYS)",
+      "            b['show_at'] = now + random.uniform(0.5, 1.2)",
+      "            b['deadline'] = b['show_at'] + VNE_BT_WIN[b['diff']]",
+      "            return",
+      "        else:",
+      "            vne_bt_foe_hit(f)",
+      "        vne_bt_check()",
+    ];
+    for (const l of P) emit(1, l);
+    out.push("");
+    // кнопки боя — цвета окон
+    out.push("style vne_bt_btn is button:");
+    emit(1, "background None"); emit(1, 'hover_background Solid("#ffffff14")'); emit(1, "padding (16, 6)"); emit(1, "xfill True");
+    out.push("style vne_bt_btn_text is button_text:");
+    emit(1, `idle_color "${T.btn}"`); emit(1, `hover_color "${T.hover}"`); emit(1, 'insensitive_color "#666a78"'); emit(1, `size ${Math.max(12, Math.floor(num(BL.btnSize, 30)))}`);
+    out.push("");
+    const back = BL.backImage ? `Transform(${str(BL.backImage)}, xysize=(${W}, ${H}))` : `Solid("${hexA(bc("back"), 100)}")`;
+    const bar = (val, rng, col, w, hgt) => `bar value StaticValue(${val}, ${rng}) xysize (${w}, ${hgt}) left_bar Solid("${col}") right_bar Solid("${hexA(bc("barBg"), 70)}") thumb None`;
+    const arrow = k => `"{font=DejaVuSans.ttf}" + VNE_BT_ARROW[${k}] + "{/font}"`;
+    out.push("screen vne_battle(bg=None):");
+    emit(1, "modal True");
+    emit(1, "zorder 150");
+    emit(1, 'key "rollback" action NullAction()');
+    emit(1, 'key "game_menu" action NullAction()');
+    emit(1, "default vne_tip = None");
+    emit(1, "$ b = vne_bt");
+    emit(1, "$ h = b['hero']");
+    emit(1, "$ now = vne_tm.time()");
+    emit(1, "timer 0.05 repeat True action Function(vne_bt_tick)");
+    emit(1, `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${back})`);
+    emit(1, `add Solid("${hexA("#000000", BL.dim === "" ? 30 : BL.dim)}")`);
+    emit(1, "$ n = max(1, len(b['foes']))");
+    emit(1, `$ fw = int(${W} * min(0.26, 0.86 / n))`);
+    emit(1, `$ fh = int(${H} * ${(Math.max(20, Math.min(60, num(BL.enemySize, 42))) / 100).toFixed(2)})`);
+    emit(1, "hbox:");
+    emit(2, `xalign 0.5 ypos int(${H} * 0.06) spacing int(${W} * 0.03)`);
+    emit(2, "for i, f in enumerate(b['foes']):");
+    emit(3, "button:");
+    emit(4, "action Function(vne_bt_select, i)");
+    emit(4, "sensitive (f.hp > 0 and b['phase'] == 'player')");
+    emit(4, "background None");
+    emit(4, "insensitive_background None");
+    emit(4, "padding (0, 0)");
+    emit(4, "vbox:");
+    emit(5, "spacing 6");
+    emit(5, "fixed:");
+    emit(6, "xysize (fw, fh)");
+    emit(6, "if f.img:");
+    emit(7, `add Transform(f.img, fit="contain", xysize=(fw, fh), alpha=(1.0 if f.hp > 0 else 0.25)) xalign 0.5 yalign 1.0`);
+    emit(6, "else:");
+    emit(7, `frame xysize (int(fw * 0.7), int(fh * 0.8)) xalign 0.5 yalign 1.0 background Solid("${hexA(bc("hp"), 40)}"):`);
+    emit(8, `text f.name[:1] size int(fh * 0.4) xalign 0.5 yalign 0.5 color ("#ffffff" if f.hp > 0 else "#ffffff50")`);
+    emit(6, "if f.pop and now - f.pop_t < 0.9:");
+    emit(7, `text f.pop size 54 color "${bc("hp")}" xalign 0.5 yalign 0.35 outlines [(3, "#000000", 0, 0)]`);
+    emit(6, "if f.stun:");
+    emit(7, `text ${str(lb("stunned"))} size 22 color "${T.accent}" xalign 0.5 yalign 0.05 outlines [(2, "#000000", 0, 0)]`);
+    emit(5, `text f.name size 26 xalign 0.5 color ("${T.accent}" if i == b['target'] and f.hp > 0 and len(b['foes']) > 1 else "${T.text}") outlines [(2, "#000000", 0, 0)]`);
+    emit(5, `${bar("f.hp", "f.maxhp", bc("hp"), "fw", 14)} xalign 0.5`);
+    emit(5, `text "%d / %d" % (f.hp, f.maxhp) size 18 color "${T.muted}" xalign 0.5 outlines [(1, "#000000", 0, 0)]`);
+    emit(1, "frame:");
+    emit(2, `xalign 0.5 yalign 0.97 xsize int(${W} * 0.95) ysize int(${H} * 0.32) padding (${winPad}, ${Math.round(winPad * 0.7)})`);
+    emit(2, `background ${winBg("battle")}`);
+    emit(2, "hbox:");
+    emit(3, "spacing 36");
+    // герой
+    emit(3, "vbox:");
+    emit(4, `xsize int(${W} * 0.25) spacing 8`);
+    emit(4, "hbox:");
+    emit(5, "spacing 14");
+    emit(5, "if h.img:");
+    emit(6, `add Transform(h.img, fit="contain", xysize=(int(${H} * 0.13), int(${H} * 0.13)))`);
+    emit(5, "vbox:");
+    emit(6, `text h.name size 32 color "${T.title}"`);
+    emit(6, "if h.pop and now - h.pop_t < 0.9:");
+    emit(7, `text h.pop size 30 color ("${bc("heroHp")}" if h.pop[:1] in "+${lb("block").slice(0, 1)}" else "${bc("hp")}")`);
+    emit(6, "elif h.guard:");
+    emit(7, `text ${str(lb("guarded"))} size 22 color "${T.accent}"`);
+    emit(4, `text "${lb("hp")}: %d / %d" % (h.hp, h.maxhp) size 22 color "${T.muted}"`);
+    emit(4, bar("h.hp", "h.maxhp", bc("heroHp"), `int(${W} * 0.24)`, 18));
+    emit(4, "if h.maxmp > 0:");
+    emit(5, `text "${lb("mp")}: %d / %d" % (h.mp, h.maxmp) size 22 color "${T.muted}"`);
+    emit(5, bar("h.mp", "h.maxmp", bc("mp"), `int(${W} * 0.24)`, 14));
+    // журнал
+    emit(3, "vbox:");
+    emit(4, `xsize int(${W} * 0.34) spacing 6`);
+    emit(4, "for s in b['log']:");
+    emit(5, `text s size 22 color "${T.text}"`);
+    emit(4, "if vne_tip:");
+    emit(5, `text vne_tip size 20 color "${T.muted}"`);
+    // действия
+    emit(3, "vbox:");
+    emit(4, "spacing 2 xfill True");
+    emit(4, "if b['phase'] == 'player' and b['menu'] is None:");
+    emit(5, `textbutton ${str(lb("attack"))} style "vne_bt_btn" action Function(vne_bt_attack)`);
+    emit(5, "if vne_bt_skills():");
+    emit(6, `textbutton ${str(lb("skills"))} style "vne_bt_btn" action SetDict(b, "menu", "skills")`);
+    emit(5, "if vne_bt_items():");
+    emit(6, `textbutton ${str(lb("items"))} style "vne_bt_btn" action SetDict(b, "menu", "items")`);
+    emit(5, `textbutton ${str(lb("guard"))} style "vne_bt_btn" action Function(vne_bt_guard)`);
+    emit(5, "if b['flee']:");
+    emit(6, `textbutton ${str(lb("flee"))} style "vne_bt_btn" action Function(vne_bt_flee)`);
+    emit(4, "elif b['phase'] == 'player' and b['menu'] == 'skills':");
+    emit(5, "viewport:");
+    emit(6, `mousewheel True ysize int(${H} * 0.22)`);
+    emit(6, "vbox:");
+    emit(7, "for k, s in vne_bt_skills():");
+    emit(8, `textbutton "%s  · %d" % (s[0], s[3]) style "vne_bt_btn" text_size 24 action Function(vne_bt_skill, k) sensitive (h.mp >= s[3]) hovered SetScreenVariable("vne_tip", s[4] or None) unhovered SetScreenVariable("vne_tip", None)`);
+    emit(7, `textbutton ${str("← " + lb("back"))} style "vne_bt_btn" text_size 24 action [SetDict(b, "menu", None), SetScreenVariable("vne_tip", None)]`);
+    emit(4, "elif b['phase'] == 'player' and b['menu'] == 'items':");
+    emit(5, "viewport:");
+    emit(6, `mousewheel True ysize int(${H} * 0.22)`);
+    emit(6, "vbox:");
+    emit(7, "for k, nm, c, ef in vne_bt_items():");
+    emit(8, `textbutton "%s  ×%d" % (nm, c) style "vne_bt_btn" text_size 24 action Function(vne_bt_item, k)`);
+    emit(7, `textbutton ${str("← " + lb("back"))} style "vne_bt_btn" text_size 24 action SetDict(b, "menu", None)`);
+    emit(4, "elif b['phase'] == 'aim':");
+    emit(5, `text ${str(lb("aimHint"))} size 22 color "${T.muted}"`);
+    emit(5, `$ bw = int(${W} * 0.26)`);
+    emit(5, "fixed:");
+    emit(6, "xysize (bw, 64)");
+    emit(6, `add Solid("${hexA(bc("barBg"), 70)}")`);
+    emit(6, `add Solid("${bc("zone")}") xsize int(bw * VNE_BT_ZONE[b['diff']]) xalign 0.5`);
+    emit(6, `add Solid("${bc("crit")}") xsize int(bw * VNE_BT_ZONE[b['diff']] * 0.35) xalign 0.5`);
+    emit(6, "add DynamicDisplayable(vne_bt_marker)");
+    emit(5, `textbutton ${str(lb("strike"))} style "vne_bt_btn" action Function(vne_bt_aim_hit)`);
+    emit(5, 'key "K_SPACE" action Function(vne_bt_aim_hit)');
+    emit(5, 'key "K_RETURN" action Function(vne_bt_aim_hit)');
+    emit(4, "elif b['phase'] == 'dodge':");
+    emit(5, "if now >= b['show_at']:");
+    emit(6, `text ${str(lb("dodgeHint"))} + " " + ${arrow("b['key']")} size 40 color "${T.accent}"`);
+    emit(5, "else:");
+    emit(6, `text ${str(lb("ready"))} size 30 color "${T.muted}"`);
+    emit(5, "hbox:");
+    emit(6, "spacing 10");
+    emit(6, "for k in VNE_BT_KEYS:");
+    emit(7, `textbutton ${arrow("k")} style "vne_bt_btn" xfill False xsize 90 text_size 40 text_xalign 0.5 action Function(vne_bt_dodge, k)`);
+    emit(5, 'key "K_LEFT" action Function(vne_bt_dodge, "left")');
+    emit(5, 'key "K_UP" action Function(vne_bt_dodge, "up")');
+    emit(5, 'key "K_RIGHT" action Function(vne_bt_dodge, "right")');
+    emit(5, 'key "K_DOWN" action Function(vne_bt_dodge, "down")');
+    emit(4, "elif b['phase'] == 'enemy':");
+    emit(5, `text ${str(lb("enemyTurn"))} size 26 color "${T.muted}"`);
+    emit(1, "if b['phase'] == 'end':");
+    emit(2, `add Solid("${hexA("#000000", 55)}")`);
+    emit(2, "frame:");
+    emit(3, `align (0.5, 0.45) padding (${winPad * 2}, ${winPad})`);
+    emit(3, `background ${winBg("battle")}`);
+    emit(3, "vbox:");
+    emit(4, "spacing 24");
+    emit(4, `text {"win": ${str(lb("win"))}, "flee": ${str(lb("fled"))}}.get(b['result'], ${str(lb("lose"))}) size 56 xalign 0.5 color ("${bc("heroHp")}" if b['result'] == "win" else "${T.title}" if b['result'] == "flee" else "${bc("hp")}")`);
+    emit(4, `textbutton ${str(lb("next"))} style "vne_bt_btn" xfill False xalign 0.5 action Return(b['result'])`);
+    emit(4, 'key "K_RETURN" action Return(b["result"])');
+    out.push("");
+  }
+
   // --- панели на экране (HUD) ---
   if (hud) {
     const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v || "") ? v : d;
@@ -1543,14 +2234,15 @@ function generate(project) {
     out.push("");
     // окно с информацией (действие кнопки «Окно с информацией»); [переменные] в тексте подставляются
     if (panels.some(p => (p.items || []).some(it => it.type === "button" && [it, ...(it.more || [])].some(x => x.action === "window")))) {
+      const infoFrom = out.length;
       out.push('screen vne_info(title="", body="", img=None):');
       emit(1, "modal True");
       emit(1, "zorder 200");
-      emit(1, 'add Solid("#00000088")');
+      emit(1, `add ${winDim()}`);
       emit(1, 'key "game_menu" action Hide("vne_info")');
       emit(1, "frame:");
-      emit(2, `xalign 0.5 yalign 0.5 xmaximum int(${W} * 0.66) padding (40, 30)`);
-      emit(2, 'background Solid("#1e2026f2")');
+      emit(2, `xalign 0.5 yalign 0.5 xmaximum int(${W} * 0.66) padding (${winPad + 10}, ${winPad})`);
+      emit(2, `background ${winBg("info")}`);
       emit(2, "vbox:");
       emit(3, "spacing 18");
       emit(3, "if title:");
@@ -1560,9 +2252,10 @@ function generate(project) {
       emit(4, "if img:");
       emit(5, `add Transform(img, xysize=(int(${H} * 0.3), int(${H} * 0.3)), fit="contain")`);
       emit(4, "if body:");
-      emit(5, 'text body size 24 color "#e6e6ea"');
-      emit(3, 'textbutton "Закрыть" action Hide("vne_info") xalign 1.0 text_size 24');
+      emit(5, 'text body size 24 color "#ffffff"');
+      emit(3, 'textbutton "Закрыть" action Hide("vne_info") xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"');
       out.push("");
+      themeLines(infoFrom);
     }
     out.push("transform vne_hover_light:");
     emit(1, "on idle:");
@@ -1881,55 +2574,68 @@ function generate(project) {
     emit(1, `VNE_ENDINGS = [${endings.map(s => `(${py(labelOf[s.id])}, ${py(s.ending.name || s.title || labelOf[s.id])}, ${py(KIND[s.ending.kind] || KIND.neutral)}, ${py(s.ending.desc || "")}, ${py(s.ending.hint || "")})`).join(", ")}]`);
     emit(1, `VNE_GALLERY = [${gallery.map(g => `(${py(String(g.image).trim())}, ${py(g.name || "")})`).join(", ")}]`);
     out.push("");
-    const head = (title, counter) => {
+    const galFrom = out.length;
+    // окно в общем стиле «Окна и настройки»; тело — с отступом 3 внутри vbox
+    const head = (kind, title, counter) => {
       emit(1, "tag menu");
       emit(1, menu.enabled && menu.bg ? `add Transform(${str(menu.bg)}, xysize=(${W}, ${H}))` : "add gui.main_menu_background");
-      emit(1, 'add Solid("#000000b0")');
-      emit(1, `text ${py(title)} xalign 0.5 ypos 30 size 46 color "#ffffff"`);
+      emit(1, `add ${winDim()}`);
+      emit(1, 'key "game_menu" action Return()');
       emit(1, `$ vne_open = ${counter}`);
-      emit(1, 'text "Открыто: [vne_open[0]] из [vne_open[1]]" xalign 0.5 ypos 90 size 20 color "#bbbbbb"');
-      emit(1, 'textbutton "Назад" action Return() xpos 40 yalign 0.96 text_size 26');
+      emit(1, `$ vne_fw, vne_fh = int(${W} * ${winW}), int(${H} * ${winH})`);
+      emit(1, "frame:");
+      emit(2, `align (0.5, 0.5) xysize (vne_fw, vne_fh) padding (${winPad}, ${Math.round(winPad * 0.8)})`);
+      emit(2, `background ${winBg(kind)}`);
+      emit(2, "vbox:");
+      emit(3, "spacing 16");
+      emit(3, "hbox:");
+      emit(4, "xfill True");
+      emit(4, `text ${str(winTitle(kind, title))} size 36 color "#ffd27a"`);
+      emit(4, 'text "Открыто: [vne_open[0]] из [vne_open[1]]" size 22 color "#9aa0b4" xalign 0.5 yalign 0.5');
+      emit(4, 'textbutton "Закрыть" action Return() xalign 1.0 yalign 0.5 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"');
     };
     if (endings.length) {
       out.push("screen vne_endings():");
-      head("Концовки", "(len([e for e in VNE_ENDINGS if e[0] in persistent.vne_endings]), len(VNE_ENDINGS))");
-      emit(1, "viewport:");
-      emit(2, "xalign 0.5 ypos 140 xsize 900 ysize 470 mousewheel True draggable True");
-      emit(2, "vbox:");
-      emit(3, "spacing 10 xfill True");
-      emit(3, "for key, name, color, desc, hint in VNE_ENDINGS:");
-      emit(4, "frame:");
-      emit(5, "xfill True padding (20, 12)");
-      emit(5, "if key in persistent.vne_endings:");
-      emit(6, 'background Solid(color + "d0")');
-      emit(6, "vbox:");
-      emit(7, 'text "{font=DejaVuSans.ttf}★{/font} [name!q]" size 26 color "#ffffff"');
-      emit(7, 'if desc:');
-      emit(8, 'text "[desc!q]" size 18 color "#dddddd"');
-      emit(5, "else:");
-      emit(6, 'background Solid("#222222d0")');
-      emit(6, "vbox:");
-      emit(7, 'text "???" size 26 color "#777777"');
-      emit(7, "if hint:");
-      emit(8, 'text "Подсказка: [hint!q]" size 18 color "#999999"');
+      head("endings", "Концовки", "(len([e for e in VNE_ENDINGS if e[0] in persistent.vne_endings]), len(VNE_ENDINGS))");
+      emit(3, "viewport:");
+      emit(4, 'mousewheel True draggable True scrollbars "vertical" vscrollbar_unscrollable "hide" vscrollbar_xsize 8 vscrollbar_base_bar Solid("#ffffff14") vscrollbar_thumb Solid("#ffd27a99")');
+      emit(4, "vbox:");
+      emit(5, "spacing 10 xfill True");
+      emit(5, "for key, name, color, desc, hint in VNE_ENDINGS:");
+      emit(6, "frame:");
+      emit(7, "xfill True padding (20, 12)");
+      emit(7, "if key in persistent.vne_endings:");
+      emit(8, 'background Solid(color + "d0")');
+      emit(8, "vbox:");
+      emit(9, 'text "{font=DejaVuSans.ttf}★{/font} [name!q]" size 28 color "#ffffff"');
+      emit(9, 'if desc:');
+      emit(10, 'text "[desc!q]" size 20 color "#dddddd"');
+      emit(7, "else:");
+      emit(8, 'background Solid("#ffffff10")');
+      emit(8, "vbox:");
+      emit(9, 'text "???" size 28 color "#8a8fa0"');
+      emit(9, "if hint:");
+      emit(10, 'text "Подсказка: [hint!q]" size 20 color "#8a8fa0"');
       out.push("");
     }
     if (gallery.length) {
       out.push("screen vne_gallery():");
-      head("Галерея", "(len([g for g in VNE_GALLERY if renpy.seen_image(g[0])]), len(VNE_GALLERY))");
-      emit(1, "vpgrid:");
-      emit(2, "cols 4 spacing 18 xalign 0.5 ypos 140 ysize 470 mousewheel True draggable True");
-      emit(2, "for img, name in VNE_GALLERY:");
-      emit(3, "vbox:");
-      emit(4, "spacing 4");
-      emit(4, "if renpy.seen_image(img):");
-      emit(5, 'button action Show("vne_gallery_view", img=img) padding (0, 0):');
-      emit(6, 'add Transform(img, xysize=(260, 146), fit="cover")');
-      emit(5, 'text "[name!q]" size 16 color "#dddddd" xalign 0.5');
-      emit(4, "else:");
-      emit(5, 'frame xysize (260, 146) background Solid("#222222d0"):');
-      emit(6, 'text "?" xalign 0.5 yalign 0.5 size 48 color "#555555"');
-      emit(5, 'text "???" size 16 color "#777777" xalign 0.5');
+      head("gallery", "Галерея", "(len([g for g in VNE_GALLERY if renpy.seen_image(g[0])]), len(VNE_GALLERY))");
+      emit(3, `$ vne_tw = (vne_fw - ${winPad * 2} - 3 * 18 - 30) // 4`);
+      emit(3, "$ vne_th = vne_tw * 9 // 16");
+      emit(3, "vpgrid:");
+      emit(4, 'cols 4 spacing 18 mousewheel True draggable True scrollbars "vertical" vscrollbar_unscrollable "hide" vscrollbar_xsize 8 vscrollbar_base_bar Solid("#ffffff14") vscrollbar_thumb Solid("#ffd27a99")');
+      emit(4, "for img, name in VNE_GALLERY:");
+      emit(5, "vbox:");
+      emit(6, "spacing 4");
+      emit(6, "if renpy.seen_image(img):");
+      emit(7, 'button action Show("vne_gallery_view", img=img) padding (0, 0):');
+      emit(8, 'add Transform(img, xysize=(vne_tw, vne_th), fit="cover")');
+      emit(7, 'text "[name!q]" size 20 color "#ffffff" xalign 0.5');
+      emit(6, "else:");
+      emit(7, 'frame xysize (vne_tw, vne_th) background Solid("#ffffff10"):');
+      emit(8, 'text "?" xalign 0.5 yalign 0.5 size 60 color "#8a8fa0"');
+      emit(7, 'text "???" size 20 color "#8a8fa0" xalign 0.5');
       out.push("");
       out.push("screen vne_gallery_view(img):");
       emit(1, "modal True");
@@ -1940,6 +2646,7 @@ function generate(project) {
       emit(1, 'key "game_menu" action Hide("vne_gallery_view")');
       out.push("");
     }
+    themeLines(galFrom);
   }
 
   // --- start ---
@@ -2181,6 +2888,43 @@ function generate(project) {
           } else if (tl) { emit(1, "if not vne_won:"); emit(2, `jump ${tl}`); }
           break;
         }
+        case "battle": {
+          const BTe = (project.battle || {}).enemies || [];
+          const foes = (ln.foes || []).map(id => BTe.find(e => e.id === id)).filter(Boolean).slice(0, 4);
+          if (!foes.length) {
+            warnings.push(`${where}: в «Бое» не выбраны враги — бой пропущен.`);
+            emit(1, `$ renpy.notify(${py("Бой пропущен: не выбраны враги")})`);
+            break;
+          }
+          emit(1, `$ vne_bt_begin(${ln.music ? py(ln.music) : ""})`);
+          emit(1, `$ vne_bt_start([${foes.map(e => py(ident(e.var || e.id, "enemy"))).join(", ")}], ${py(ln.kind === "qte" ? "qte" : "turn")}, flee=${ln.flee === false ? "False" : "True"}, diff=${Math.max(0, Math.min(2, Math.floor(num(ln.diff, 1))))})`);
+          emit(1, `call screen vne_battle(bg=${ln.bg ? py(ln.bg) : "None"})`);
+          emit(1, "$ vne_bres = vne_bt_end()");
+          emit(1, '$ vne_won = vne_bres == "win"');
+          emit(1, "$ renpy.block_rollback()");
+          const reward = [];
+          if (ln.winStat && statVar[ln.winStat] && num(ln.winVal)) reward.push(`$ ${statVar[ln.winStat]} += ${num(ln.winVal)}`);
+          const wi = ln.winItem && items.find(x => x.id === ln.winItem);
+          if (wi) reward.push(`$ vne_give(${py(itemKey(wi))}, ${Math.max(1, Math.floor(num(ln.winN, 1)))})`);
+          const tw = ln.win ? target(ln.win, where) : null, tl = ln.lose ? target(ln.lose, where) : null;
+          const tf = ln.fleeTo ? target(ln.fleeTo, where) : tl;
+          const br = [['vne_bres == "win"', [...reward, ...(tw ? [`jump ${tw}`] : [])]], ['vne_bres == "flee"', tf ? [`jump ${tf}`] : []], ['vne_bres == "lose"', tl ? [`jump ${tl}`] : []]];
+          let first = true;
+          for (const [cond, body] of br) {
+            if (!body.length) continue;
+            emit(1, `${first ? "if" : "elif"} ${cond}:`);
+            for (const x of body) emit(2, x);
+            first = false;
+          }
+          if (tw && tf && tl) terminated = true;
+          break;
+        }
+        case "skill": {
+          const sk = ((project.battle || {}).skills || []).find(x => x.id === ln.skill);
+          if (!sk) { warnings.push(`${where}: в команде «Способность» не выбрана способность.`); break; }
+          emit(1, `$ ${ln.op === "forget" ? "vne_forget" : "vne_learn"}(${py(ident(sk.var || sk.id, "skill"))})`);
+          break;
+        }
         case "jump": {
           const t = target(ln.target, where);
           if (!t) break;
@@ -2224,7 +2968,7 @@ function generate(project) {
     emit(1, "modal True");
     if (m.bg) emit(1, `add Transform(${str(m.bg)}, xysize=(${W}, ${H}))`);
     else emit(1, 'add Solid("#1b1d24")');
-    if (m.showTitle !== false) emit(1, `text ${label(m.name)} xalign 0.5 ypos 24 size 34 color "#ffffff" outlines [(2, "#000000", 0, 0)]`);
+    if (m.showTitle !== false) emit(1, `text ${label(m.name)} xalign 0.5 ypos 24 size ${num(WC.titleSize, 36)} color "${wc(WC.title, "#ffffff")}" outlines [(2, "#000000", 0, 0)]`);
     for (const loc of m.locations || []) {
       const conds = [];
       if (loc.periods && loc.periods.length) conds.push(`vne_period in (${loc.periods.join(", ")},)`);
@@ -2310,9 +3054,9 @@ function generate(project) {
   return { code: out.join("\n"), warnings, sceneLine, file: OUT_FILE, labels: labelOf };
 }
 
-const API = { generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
+const API = { BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, PIPE_SLOTS, PIPE_DEFAULTS };
+  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

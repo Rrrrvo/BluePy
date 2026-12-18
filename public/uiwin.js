@@ -23,17 +23,18 @@ function prefsEdit() {
   return p;
 }
 const winVal = (k) => { const w = winEdit(), v = w[k]; return v === "" || v == null ? VNGen.WIN_DEFAULTS[k] : v; };
-const WIN_TITLE_DEFS = { bag: "Сумка", journal: "Задания", notebook: "Блокнот", relations: "Отношения", craft: "Создать" };
+const WIN_TITLE_DEFS = { bag: "Сумка", journal: "Задания", notebook: "Блокнот", relations: "Отношения", craft: "Создать", gallery: "Галерея", endings: "Концовки" };
 
 // ---------- окна игры ----------
 function windowsSection(redraw) {
   const w = winEdit(), pf = prefsEdit(), D = VNGen.WIN_DEFAULTS;
   const num = (key, label, ph) => h("label", {}, label, inp(w, key, { type: "number", placeholder: String(ph ?? D[key]), after: redraw }));
   const col = (key, label) => h("label", {}, label, colorIn(w, key, D[key], redraw));
-  const kinds = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазины"], ["prefs", "Настройки"], ["saves", "Сохранения"]];
+  const kinds = [["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазины"], ["prefs", "Настройки"], ["saves", "Сохранения"],
+    ["history", "История"], ["confirm", "Подтверждение"], ["gallery", "Галерея"], ["endings", "Концовки"], ["info", "Окно информации"], ["battle", "Бой (панель)"]];
   return h("section", { class: "v-form" },
     h("h2", {}, "Окна игры"),
-    h("p", { class: "hint" }, "Общий вид окон, которые делает BluePy: сумка и крафт, задания, блокнот, отношения, магазины и экран «Настройки». Превью справа — выберите окно над ним."),
+    h("p", { class: "hint" }, "Общий вид окон, которые делает BluePy: сумка и крафт, задания, блокнот, отношения, магазины, галерея, концовки, окно информации, экраны «Настройки», «Сохранить», «История» и окно подтверждения. Превью справа — выберите окно над ним."),
     h("h3", {}, "Фон и размер"),
     h("div", { class: "grid3" }, col("bg", "Цвет фона"), num("alpha", "Непрозрачность, %"), num("dim", "Затемнение игры, %")),
     h("label", {}, "Картинка фона окна (рамка) — необязательно", h("div", { class: "row" }, ...imageField(w, "image", "пусто — заливка цветом", () => "ui window"))),
@@ -52,13 +53,101 @@ function windowsSection(redraw) {
       h("b", { class: "fixed", style: "width:90px" }, t),
       k === "shop" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "заголовок — имя магазина")
         : k === "prefs" ? inp(pf, "title", { placeholder: "Настройки", class: "fixed", style: "width:150px", after: redraw })
-        : k === "saves" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "заголовки — ниже")
+        : k === "saves" || k === "history" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "заголовки — ниже")
+        : k === "confirm" || k === "battle" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "без заголовка")
+        : k === "info" ? h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, "заголовок — в кнопке")
         : inp(w.titles, k, { placeholder: WIN_TITLE_DEFS[k], class: "fixed", style: "width:150px", after: redraw }),
       ...imageField(w.images, k, "свой фон (необязательно)", () => "ui window " + k))),
     h("div", { class: "row win-kind" }, h("b", { class: "fixed", style: "width:90px" }, "Крафт"),
       inp(w.titles, "craft", { placeholder: "Создать", class: "fixed", style: "width:150px", after: redraw }),
       h("span", { class: "muted" }, "заголовок раздела в сумке")),
-    prefsSection(redraw), savesSection(redraw));
+    prefsSection(redraw), savesSection(redraw), historySection(redraw), confirmSection(redraw), notifySection(redraw));
+}
+
+const cfgOf = (key, extra) => { P.ui[key] ||= {}; if (extra) extra(P.ui[key]); return P.ui[key]; };
+const chkRow = (obj, key, def, label, redraw, structural) => h("label", { class: "chk" },
+  h("input", { type: "checkbox", checked: obj[key] ?? def, onchange: e => { obj[key] = e.target.checked; changed(!!structural); if (!structural) redraw(); } }), h("span", {}, " " + label));
+
+function historySection(redraw) {
+  const hs = cfgOf("history"), D = VNGen.HISTORY_DEFAULTS;
+  return h("div", {},
+    h("h3", {}, "Экран «История»"),
+    chkRow(hs, "enabled", false, "Свой экран истории реплик (иначе — стандартный из шаблона Ren'Py)", redraw, true),
+    hs.enabled ? h("div", { class: "v-form", style: "padding:0" },
+      h("div", { class: "grid3" },
+        h("label", {}, "Заголовок", inp(hs, "title", { placeholder: D.title, after: redraw })),
+        h("label", {}, "Размер имени", inp(hs, "nameSize", { type: "number", placeholder: String(D.nameSize), after: redraw })),
+        h("label", {}, "Размер текста", inp(hs, "size", { type: "number", placeholder: String(D.size), after: redraw }))),
+      h("label", {}, "Если реплик ещё нет", inp(hs, "empty", { placeholder: D.empty, after: redraw })),
+      h("label", {}, "Фон экрана", h("div", { class: "row" }, ...imageField(hs, "bg", "пусто — фон меню из шаблона", () => "ui history bg"))),
+      h("p", { class: "hint" }, "Имя показывается цветом персонажа. У своих экранов «Сохранить», «Загрузить», «Настройки» и «История» вверху есть переходы между ними.")) : null);
+}
+
+function confirmSection(redraw) {
+  const cf = cfgOf("confirm", o => { o.texts ||= {}; }), D = VNGen.CONFIRM_DEFAULTS;
+  return h("div", {},
+    h("h3", {}, "Окно подтверждения"),
+    chkRow(cf, "ru", true, "Русские тексты вопросов («Перезаписать сохранение?», «Выйти из игры?»…)", redraw),
+    chkRow(cf, "enabled", false, "Своё оформление окна (в стиле окон выше; иначе — из шаблона Ren'Py)", redraw, true),
+    cf.enabled ? h("div", { class: "grid3" },
+      h("label", {}, "Кнопка «да»", inp(cf, "yes", { placeholder: D.yes, after: redraw })),
+      h("label", {}, "Кнопка «нет»", inp(cf, "no", { placeholder: D.no, after: redraw }))) : null,
+    h("details", {}, h("summary", { class: "muted" }, "Свои тексты вопросов"),
+      ...VNGen.CONFIRM_TEXTS.map(([k, d]) => h("label", {}, d.split("\n")[0].slice(0, 60), inp(cf.texts, k, { placeholder: d.replace(/\n/g, " "), after: redraw }))),
+      h("p", { class: "hint" }, "Пустое поле — текст по умолчанию. Перенос строки — \\n.")));
+}
+
+function notifySection(redraw) {
+  const nf = cfgOf("notify"), D = VNGen.NOTIFY_DEFAULTS;
+  const num = (key, label) => h("label", {}, label, inp(nf, key, { type: "number", placeholder: String(D[key]), after: redraw }));
+  return h("div", {},
+    h("h3", {}, "Всплывающие уведомления"),
+    chkRow(nf, "enabled", false, "Своё оформление уведомлений («Получено: …», «В блокноте: …», отношения)", redraw, true),
+    nf.enabled ? h("div", { class: "v-form", style: "padding:0" },
+      h("div", { class: "grid3" },
+        h("label", {}, "Где", h("select", { onchange: e => { nf.pos = e.target.value; changed(false); redraw(); } },
+          ...[["tl", "слева вверху"], ["tc", "сверху по центру"], ["tr", "справа вверху"], ["bl", "слева внизу"], ["bc", "снизу по центру"], ["br", "справа внизу"]]
+            .map(([v, t]) => h("option", { value: v, selected: (nf.pos || "tl") === v }, t)))),
+        num("offX", "Отступ от края ↔"), num("offY", "Отступ от края ↕")),
+      h("div", { class: "grid3" },
+        h("label", {}, "Фон", colorIn(nf, "bg", winVal("bg"), redraw)), num("alpha", "Непрозрачность, %"), h("label", {}, "Текст", colorIn(nf, "text", winVal("text"), redraw))),
+      h("div", { class: "grid3" }, num("size", "Размер текста"), num("time", "Сколько секунд видно"), num("border", "Края рамки, px")),
+      h("label", {}, "Картинка-рамка (необязательно)", h("div", { class: "row" }, ...imageField(nf, "image", "пусто — заливка цветом", () => "ui notify"))),
+      h("p", { class: "hint" }, "Превью — в списке окон справа: «Уведомление».")) : null);
+}
+
+// нижнее меню: настройки во вкладке «Экран игры (HUD)»
+function qmSection(redraw) {
+  const qm = cfgOf("qm", o => { o.hidden ||= { hide: true, menu: true }; o.labels ||= {}; }), D = VNGen.QM_DEFAULTS;
+  return h("section", { class: "v-form" },
+    h("h2", {}, "Нижнее меню"),
+    chkRow(qm, "enabled", false, "Своё нижнее меню (иначе — стандартное из шаблона Ren'Py)", redraw, true),
+    qm.enabled ? h("div", { class: "v-form", style: "padding:0" },
+      h("div", { class: "grid3" },
+        h("label", {}, "Где", h("select", { onchange: e => { qm.pos = e.target.value; changed(false); redraw(); } },
+          ...[["bottom", "внизу по центру"], ["bottomright", "внизу справа"], ["top", "вверху по центру"], ["right", "справа столбиком"], ["left", "слева столбиком"]]
+            .map(([v, t]) => h("option", { value: v, selected: (qm.pos || "bottom") === v }, t)))),
+        h("label", {}, "Размер текста", inp(qm, "size", { type: "number", placeholder: "как в шаблоне", after: redraw })),
+        h("label", {}, "Между кнопками", inp(qm, "spacing", { type: "number", placeholder: String(D.spacing), after: redraw }))),
+      h("div", { class: "grid3" },
+        h("label", {}, "Текст", colorIn(qm, "color", D.color, redraw)), h("label", {}, "Под мышью", colorIn(qm, "hover", D.hover, redraw)),
+        h("label", {}, "Полоса под кнопками", h("div", { class: "row" }, colorIn(qm, "bg", D.bg, redraw), inp(qm, "alpha", { type: "number", min: "0", max: "100", placeholder: "0 — нет", class: "stat-val", after: redraw })))),
+      ...VNGen.QM_ITEMS.map(([k, d]) => h("div", { class: "row menu-btn" },
+        h("input", { type: "checkbox", class: "fixed", checked: !qm.hidden[k], title: "Показывать", onchange: e => { qm.hidden[k] = !e.target.checked; changed(false); redraw(); } }),
+        inp(qm.labels, k, { placeholder: d, after: redraw }),
+        h("span", { class: "muted fixed", style: "width:150px;font-size:11px" }, { back: "откат назад", history: "история реплик", skip: "пропуск", auto: "авточтение", save: "сохранить", qsave: "быстрое сохранение", qload: "быстрая загрузка", prefs: "настройки", hide: "скрыть интерфейс", menu: "меню игры" }[k]))),
+      h("p", { class: "hint" }, "Галочка — показывать кнопку, текст можно переименовать. Во время мини-игр нижнее меню прячется само.")) : null);
+}
+function qmPreviewBar() {
+  const qm = P.ui.qm || {};
+  if (!qm.enabled) return h("div", { class: "btn-qm" }, "Назад  История  Пропуск  Авто  Сохранить  Б.Сохр  Б.Загр  Опции");
+  const its = VNGen.QM_ITEMS.filter(([k]) => !(qm.hidden || { hide: true, menu: true })[k]).map(([k, d]) => String((qm.labels || {})[k] || "").trim() || d);
+  const pos = qm.pos || "bottom", vert = pos === "right" || pos === "left";
+  const aH = a => Math.round(Math.max(0, Math.min(100, Number(a) || 0)) * 2.55).toString(16).padStart(2, "0");
+  const place = { bottom: "left:50%;bottom:0;transform:translateX(-50%)", bottomright: "right:0;bottom:0", top: "left:50%;top:0;transform:translateX(-50%)", right: "right:0;top:50%;transform:translateY(-50%)", left: "left:0;top:50%;transform:translateY(-50%)" }[pos];
+  const sz = Number(qm.size) || Math.round(22 * GH() / 720) * 0.7;
+  return h("div", { style: `position:absolute;${place};display:flex;flex-direction:${vert ? "column" : "row"};gap:${gpx(Number(qm.spacing) || 24)};padding:${gpx(6)} ${gpx(20)};white-space:nowrap;pointer-events:none;` +
+    `background:${Number(qm.alpha) > 0 ? (qm.bg || "#000000") + aH(qm.alpha) : "transparent"};font-size:${gpx(sz)};color:${qm.color || "#888888"}` }, ...its.map(t => h("span", {}, t)));
 }
 
 function savesSection(redraw) {
@@ -153,6 +242,47 @@ function windowsPreview() {
         T("‹", 24, c("btn")), g("auto") ? T(String(g("autoText")), 24, c("btn")) : null, g("quick") ? T(String(g("quickText")), 24, c("btn")) : null,
         ...Array.from({ length: Math.min(9, Number(g("pages")) || 9) }, (_, i) => T(String(i + 1), 24, i ? c("btn") : c("accent"))), T("›", 24, c("btn"))));
   }
+  const navRow = cur => h("div", { class: "row", style: `gap:${px(36)};margin-bottom:${px(12)}` },
+    ...[["save", savesEdit().saveTitle || "Сохранить"], ["load", savesEdit().loadTitle || "Загрузить"], ["preferences", pf.title || "Настройки"], ["history", (P.ui.history || {}).title || "История"]]
+      .map(([k, t]) => T(t, 24, k === cur ? c("accent") : c("btn"))));
+  if (kind === "history") {
+    const hs = P.ui.history || {};
+    frame.firstChild.replaceWith(head(String(hs.title || "").trim() || "История"));
+    frame.append(navRow("history"), ...[["Миноро", "#7fd3ff", "Ты опять опоздал."], ["", "", "Я сделал вид, что не слышу."], ["Юна", "#ff9fc8", "Пойдём, пока не стемнело."]].map(([n, col, t]) =>
+      h("div", { style: "margin-bottom:" + px(18) }, n ? T(n, Number(hs.nameSize) || 26, col) : null, T(t, Number(hs.size) || 24, c("text")))));
+  }
+  if (kind === "gallery" || kind === "endings") {
+    frame.firstChild.replaceWith(h("div", { class: "row", style: "justify-content:space-between;margin-bottom:" + px(14) },
+      T(String(w.titles[kind] || "").trim() || WIN_TITLE_DEFS[kind], Number(winVal("titleSize")) || 36, c("title")), T("Открыто: 2 из 6", 22, c("muted")), T(String(w.close || "").trim() || "Закрыть", 24, c("btn"))));
+    if (kind === "gallery") frame.append(h("div", { style: `display:grid;grid-template-columns:repeat(4,1fr);gap:${px(18)}` },
+      ...Array.from({ length: 8 }, (_, i) => h("div", {}, h("div", { style: `aspect-ratio:16/9;background:${i < 2 ? "linear-gradient(135deg,#4a5a70,#8a6a7a)" : "#ffffff10"};display:flex;align-items:center;justify-content:center;color:${c("muted")};font-size:${px(60)}` }, i < 2 ? "" : "?"),
+        T(i < 2 ? "Встреча" : "???", 20, i < 2 ? c("text") : c("muted"), "text-align:center")))));
+    else frame.append(...[["★ Счастливый финал", "#3a6b4ad0", "Вы спасли город."], ["???", "#ffffff10", "Подсказка: поговорите с Юной"], ["???", "#ffffff10", ""]].map(([t, bg, d], i) =>
+      h("div", { style: `background:${bg};padding:${px(12)} ${px(20)};margin-bottom:${px(10)}` }, T(t, 28, i ? c("muted") : "#ffffff"), d ? T(d, 20, i ? c("muted") : "#dddddd") : null)));
+  }
+  if (kind === "info") {
+    frame.style.height = "auto"; frame.style.width = "66%";
+    frame.firstChild.replaceWith(T("Старое письмо", Number(winVal("titleSize")) || 36, c("title"), "margin-bottom:" + px(18)));
+    frame.append(h("div", { class: "row", style: `gap:${px(28)};align-items:flex-start` }, h("div", { style: `width:${px(GH() * 0.3)};height:${px(GH() * 0.3)};background:#ffffff14;flex:none` }),
+      T("Бумага пожелтела, чернила расплылись. Подпись — «Ю.»", 24, c("text"))),
+      h("div", { style: "text-align:right;margin-top:" + px(18) }, T(String(w.close || "").trim() || "Закрыть", 24, c("btn"))));
+  }
+  if (kind === "confirm") {
+    const cf = P.ui.confirm || {};
+    frame.style.height = "auto"; frame.style.width = "auto"; frame.style.maxWidth = "60%";
+    frame.innerHTML = "";
+    frame.append(T(((cf.texts || {}).OVERWRITE_SAVE || "").trim() || (cf.ru === false ? "Are you sure you want to overwrite your save?" : "Перезаписать сохранение?"), 30, c("text"), "text-align:center;margin-bottom:" + px(36)),
+      h("div", { class: "row", style: `justify-content:center;gap:${px(120)}` }, T(String(cf.yes || "").trim() || "Да", 30, c("btn")), T(String(cf.no || "").trim() || "Нет", 30, c("accent"))));
+  }
+  if (kind === "notify") {
+    const nf = P.ui.notify || {};
+    const NP = { tl: "left:0;top:0", tc: "left:50%;top:0;transform:translateX(-50%)", tr: "right:0;top:0", bl: "left:0;bottom:0", bc: "left:50%;bottom:0;transform:translateX(-50%)", br: "right:0;bottom:0" }[nf.pos || "tl"];
+    const im = imgUrlOf(nf.image), B = Number(nf.border) || 16;
+    const note = h("div", { style: `position:absolute;${NP};margin:${px(Number(nf.offY ?? 30) || 0)} ${px(Number(nf.offX ?? 30) || 0)};padding:${px(12)} ${px(26)};font-size:${px(Number(nf.size) || 26)};color:${nf.text || c("text")};white-space:nowrap;` +
+      (im ? `border-style:solid;border-width:${px(B)};border-image:url("${im}") ${B} fill / ${px(B)} stretch;` : `background:${nf.bg || c("bg")}${alphaHex(nf.alpha ?? 90)}`) }, "Получено: Ключ от подвала");
+    const st = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;display:block` }, note);
+    return h("div", {}, kindSeg(), st, !nf.enabled ? h("p", { class: "hint" }, "Своё оформление уведомлений выключено — в игре будет стандартное из шаблона.") : null);
+  }
   if (kind === "prefs") {
     const lab = (x, d) => String(pf.labels[x] || "").trim() || d;
     const on = x => !pf.hidden[x];
@@ -167,11 +297,15 @@ function windowsPreview() {
   const stage = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;${bgUrl ? `background:url("${bgUrl}") center/cover` : ""}` },
     kind === "prefs" || kind === "saves" ? null : h("div", { class: "winpv-dim", style: `background:#000000${alphaHex(winVal("dim"))}` }), frame);
   return h("div", {},
-    h("div", { class: "seg wrap", style: "margin-bottom:8px" }, ...[["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"], ["prefs", "Настройки"], ["saves", "Сохранения"]].map(([v, t]) =>
-      h("button", { class: kind === v ? "on" : "", onclick: () => { uiState.winKind = v; renderUI(); } }, t))),
+    kindSeg(),
     stage,
     kind === "prefs" && !pf.enabled ? h("p", { class: "hint" }, "Свой экран настроек выключен — в игре будет стандартный из шаблона.") : null,
+    kind === "history" && !(P.ui.history || {}).enabled ? h("p", { class: "hint" }, "Свой экран истории выключен — в игре будет стандартный из шаблона.") : null,
+    kind === "confirm" && !(P.ui.confirm || {}).enabled ? h("p", { class: "hint" }, "Своё оформление окна подтверждения выключено — в игре будет стандартное из шаблона (тексты — как выбрано).") : null,
     kind === "saves" && !savesEdit().enabled ? h("p", { class: "hint" }, "Свои экраны сохранения выключены — в игре будут стандартные из шаблона.") : null);
+  function kindSeg() { return h("div", { class: "seg wrap", style: "margin-bottom:8px" }, ...[["bag", "Сумка"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["shop", "Магазин"], ["prefs", "Настройки"], ["saves", "Сохранения"],
+      ["history", "История"], ["confirm", "Подтверждение"], ["notify", "Уведомление"], ["gallery", "Галерея"], ["endings", "Концовки"], ["info", "Инфо"]].map(([v, t]) =>
+      h("button", { class: kind === v ? "on" : "", onclick: () => { uiState.winKind = v; renderUI(); } }, t))); }
 }
 
 // ---------- спрайты мини-игры «Трубы и провода» ----------
