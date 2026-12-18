@@ -866,7 +866,7 @@ const CMD_GROUPS = [
   { name: "Сцена и персонажи", items: ["hide", "fx", "pause", "input", "credits"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
   { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
-  { name: "Мини-игры и расследование", items: ["game:present", "game:board", "game:code", "game:find", "game:puzzle"] },
+  { name: "Мини-игры", items: ["game"] },
   { name: "Симулятор", module: "sim", items: ["stat", "time", "hud"] },
   { name: "Карты", module: "maps", items: ["map"] },
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
@@ -880,6 +880,7 @@ const CMD_HINT = {
   set: "изменить переменную", end: "закончить ветку (выход в меню)", stat: "прибавить или отнять стат",
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
+  game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание",
@@ -1596,7 +1597,7 @@ function renderAll() {
 function normalizeProject() {
   P.characters ||= []; P.variables ||= []; P.scenes ||= [];
   P.stats ||= []; P.maps ||= [];
-  P.items ||= []; P.shops ||= []; P.quests ||= []; P.gallery ||= [];
+  P.items ||= []; P.shops ||= []; P.recipes ||= []; P.quests ||= []; P.gallery ||= [];
   // старые проекты: включаем модули, которые уже используются
   P.modules ||= {
     maps: P.maps.length > 0 || P.scenes.some(s => s.lines.some(l => l.type === "map")),

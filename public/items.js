@@ -35,15 +35,16 @@ function itemUsage(id) {
     if (l.type === "if" && (l.conds || []).some(c => c.what === "i:" + id)) n++;
   }
   for (const sh of P.shops) if (sh.items.some(r => r.item === id)) n++;
+  for (const r of P.recipes) if (r.result === id || r.needs.some(x => x.item === id)) n++;
   return n;
 }
 
 function renderItems() {
   const root = $("#view-items");
   root.innerHTML = "";
-  const tabs = h("div", { class: "subtabs" }, ...[["items", `Предметы (${P.items.length})`], ["shops", `Магазины (${P.shops.length})`]].map(([k, t]) =>
+  const tabs = h("div", { class: "subtabs" }, ...[["items", `Предметы (${P.items.length})`], ["shops", `Магазины (${P.shops.length})`], ["craft", `Крафт (${P.recipes.length})`]].map(([k, t]) =>
     h("button", { class: itemsState.tab === k ? "on" : "", onclick: () => { itemsState.tab = k; renderItems(); } }, t)));
-  root.append(h("div", { class: "items-wrap" }, tabs, itemsState.tab === "shops" ? shopsSection() : itemsSection()));
+  root.append(h("div", { class: "items-wrap" }, tabs, itemsState.tab === "shops" ? shopsSection() : itemsState.tab === "craft" ? craftSection() : itemsSection()));
 }
 
 function itemsSection() {
@@ -59,6 +60,8 @@ function itemsSection() {
       if (u && !confirm(`Предмет «${it.name}» используется в ${u} местах. Удалить?`)) return;
       P.items = P.items.filter(x => x !== it);
       for (const sh of P.shops) sh.items = sh.items.filter(r => r.item !== it.id);
+      P.recipes = P.recipes.filter(r => r.result !== it.id);
+      for (const r of P.recipes) r.needs = r.needs.filter(x => x.item !== it.id);
       changed(true);
     } }, "✕"))));
   return h("section", { class: "v-form" },
@@ -116,6 +119,34 @@ function shopsSection() {
       changed(true);
     } }, "Удалить магазин")));
   return h("div", { class: "shops" }, list, form);
+}
+
+// ---- крафт: рецепты «из этих предметов → получить этот» ----
+function craftSection() {
+  if (P.items.length < 2) return h("section", { class: "v-form" }, h("h2", {}, "Крафт"),
+    h("p", { class: "muted" }, "Сначала создайте хотя бы два предмета: из чего делают и что получается."),
+    h("button", { onclick: () => { itemsState.tab = "items"; renderItems(); } }, "К предметам →"));
+  const itemSel = (obj, key, extra) => h("select", { class: obj[key] ? "" : "bad", onchange: e => { obj[key] = e.target.value; changed(true); } },
+    h("option", { value: "" }, "— предмет —"), ...P.items.map(x => h("option", { value: x.id, selected: x.id === obj[key] }, x.name)), ...(extra || []));
+  const card = (r, i) => h("div", { class: "recipe" },
+    h("div", { class: "row" }, h("b", { class: "fixed" }, "Получить"), itemSel(r, "result"),
+      h("span", { class: "fixed muted" }, "×"), inp(r, "n", { type: "number", min: "1", class: "stat-val", placeholder: "1" }),
+      h("button", { class: "mini fixed danger", title: "Удалить рецепт", onclick: () => { P.recipes.splice(i, 1); changed(true); } }, "✕")),
+    h("div", { class: "muted", style: "font-size:12px" }, "Из чего:"),
+    ...r.needs.map((x, k) => h("div", { class: "row recipe-need" }, h("span", { class: "fixed" }, "•"), itemSel(x, "item"),
+      h("span", { class: "fixed muted" }, "×"), inp(x, "n", { type: "number", min: "1", class: "stat-val", placeholder: "1" }),
+      h("button", { class: "mini fixed", title: "Убрать", onclick: () => { r.needs.splice(k, 1); changed(true); } }, "✕"))),
+    h("button", { class: "mini", onclick: () => { r.needs.push({ item: "", n: 1 }); changed(true); } }, "+ ингредиент"),
+    r.needs.some(x => x.item === r.result && r.result) ? h("div", { class: "mg-warn" }, "Предмет нельзя сделать из самого себя.") : null);
+  return h("section", { class: "v-form" },
+    h("h2", {}, "Крафт", h("button", { class: "mini", style: "margin-left:10px", onclick: () => {
+      P.recipes.push({ id: uid("rc"), result: "", n: 1, needs: [{ item: "", n: 1 }, { item: "", n: 1 }] }); changed(true); } }, "+ рецепт")),
+    P.recipes.length ? h("div", { class: "recipes" }, ...P.recipes.map(card))
+      : h("p", { class: "muted" }, "Пока нет рецептов. Например: «Ткань + Палка → Факел», «Мука ×2 + Яйцо → Пирог»."),
+    h("div", { class: "help" }, h("b", {}, "Как это работает в игре"), h("ul", {},
+      h("li", {}, "В сумке игрока появляется раздел «Создать». Рецепт виден, когда у игрока есть хотя бы один из его ингредиентов."),
+      h("li", {}, "Кнопка «Создать» активна, когда есть всё нужное: ингредиенты забираются, готовый предмет попадает в сумку."),
+      h("li", {}, "Проверить результат в сюжете — команда «Условие» → «Предмет: … ≥ 1»."))));
 }
 
 VIEWS.items = { render: renderItems };

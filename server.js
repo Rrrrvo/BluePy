@@ -10,7 +10,7 @@ const { generate, OUT_FILE } = require("./gen");
 const PORT = Number(process.env.PORT) || 4317;
 // Версия программы. Новую версию выкладывают в GitHub Releases с тегом vX.Y.Z и файлом BluePy.exe —
 // при запуске редактор сам её найдёт и предложит обновиться.
-const APP_VERSION = "1.2.1";
+const APP_VERSION = "1.3.0";
 const UPDATE_API = process.env.VNE_UPDATE_API || "https://api.github.com/repos/Rrrrvo/BluePy/releases/latest";
 // Запуск из собранного BluePy.exe: интерфейс лежит внутри exe, настройки и данные — рядом с ним
 let SEA = null;
@@ -138,7 +138,7 @@ function defaultProject() {
 function blankProject(name) {
   return {
     name: name || "Новая новелла", startScene: "s1",
-    characters: [], variables: [], stats: [], maps: [], items: [], shops: [], quests: [],
+    characters: [], variables: [], stats: [], maps: [], items: [], shops: [], recipes: [], quests: [],
     modules: { maps: false, sim: false, items: false, quests: false },
     calendar: { enabled: false, periods: ["Утро", "День", "Вечер", "Ночь"], weekdays: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
       startWeekday: 0, startDay: 1, startPeriod: 0, showDate: true },

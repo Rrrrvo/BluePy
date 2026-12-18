@@ -337,6 +337,10 @@ select.if-val { flex: 0 0 110px; }
 .mg-linkadd button { white-space: nowrap; flex: 1 0 auto; }
 .mg-linkadd select { flex: 1 1 110px; min-width: 110px; }
 .mg-warn { color: var(--warn, #ffb35a); background: #ffb35a14; border: 1px solid #ffb35a55; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+.recipes { display: grid; gap: 10px; }
+.recipe { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 6px; max-width: 560px; }
+.recipe select { flex: 1; min-width: 0; }
+.recipe-need { padding-left: 10px; }
 .mg-links { display: grid; gap: 2px; font-size: 12px; }
 .mg-links .row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mg-sep { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }

@@ -414,6 +414,25 @@ function generate(project) {
   emit(2, "else:");
   emit(3, "store.vne_inv[i] = c - n");
   emit(2, "return c >= n");
+  // крафт: VNE_RECIPES = [(что получить, сколько, [(ингредиент, сколько), …])]
+  const recipes = (project.recipes || []).map(r => {
+    const res = items.find(x => x.id === r.result);
+    const needs = (r.needs || []).map(x => [items.find(y => y.id === x.item), Math.max(1, Math.floor(num(x.n, 1)))]).filter(x => x[0] && x[0] !== res);
+    return res && needs.length ? `(${py(itemKey(res))}, ${Math.max(1, Math.floor(num(r.n, 1)))}, [${needs.map(([it, n]) => `(${py(itemKey(it))}, ${n})`).join(", ")}])` : null;
+  }).filter(Boolean);
+  if (mods.items && (project.recipes || []).length > recipes.length) warnings.push("Крафт: рецепты без готового предмета или ингредиентов пропущены.");
+  emit(1, `VNE_RECIPES = [${mods.items ? recipes.join(", ") : ""}]`);
+  emit(1, "def vne_can_craft(r):");
+  emit(2, "return all(vne_count(i) >= n for i, n in r[2])");
+  emit(1, "def vne_craft(r):");
+  emit(2, "if not vne_can_craft(r):");
+  emit(3, "return");
+  emit(2, "for i, n in r[2]:");
+  emit(3, "vne_take(i, n)");
+  emit(2, "vne_give(r[0], r[1], False)");
+  emit(2, `renpy.notify("Создано: " + VNE_ITEMS[r[0]][0] + ("" if r[1] == 1 else " ×%d" % r[1]))`);
+  emit(1, "def vne_craft_known(r):");
+  emit(2, "return any(vne_count(i) > 0 for i, n in r[2])");
   emit(1, "def vne_buy(i, price, cur):");
   emit(2, "if getattr(store, cur) < price:");
   emit(3, `renpy.notify("Не хватает денег")`);
@@ -473,6 +492,21 @@ function generate(project) {
     emit(ind + 6, 'text (VNE_ITEMS[_i][0] + ("" if _n == 1 else "  ×%d" % _n)) size 24 color "#ffffff"');
     emit(ind + 6, "if VNE_ITEMS[_i][2]:");
     emit(ind + 7, 'text VNE_ITEMS[_i][2] size 17 color "#b8bfd0"');
+    // крафт: рецепты, для которых у игрока есть хоть один ингредиент
+    emit(ind + 2, "$ _known = [r for r in VNE_RECIPES if vne_craft_known(r)]");
+    emit(ind + 2, "if _known:");
+    emit(ind + 3, "null height 6");
+    emit(ind + 3, 'text "Создать" size 26 color "#ffd27a"');
+    emit(ind + 3, "for _r in _known:");
+    emit(ind + 4, "hbox:");
+    emit(ind + 5, "spacing 14");
+    emit(ind + 5, "if VNE_ITEMS[_r[0]][1]:");
+    emit(ind + 6, 'add Transform(VNE_ITEMS[_r[0]][1], xysize=(48, 48), fit="contain") yalign 0.5');
+    emit(ind + 5, "vbox:");
+    emit(ind + 6, "xsize 420 yalign 0.5");
+    emit(ind + 6, 'text (VNE_ITEMS[_r[0]][0] + ("" if _r[1] == 1 else "  ×%d" % _r[1])) size 22 color "#ffffff"');
+    emit(ind + 6, 'text ", ".join(("{color=#7affb0}" if vne_count(_i) >= _n else "{color=#ff8a8a}") + VNE_ITEMS[_i][0] + ("" if _n == 1 else " ×%d" % _n) + " (%d)" % vne_count(_i) + "{/color}" for _i, _n in _r[2]) size 17');
+    emit(ind + 5, 'textbutton "Создать" action Function(vne_craft, _r) sensitive vne_can_craft(_r) yalign 0.5');
   });
   if (mods.quests && quests.length) panel("vne_journal", "Задания", ind => {
     emit(ind, "viewport:");
@@ -592,6 +626,8 @@ function generate(project) {
       "            o[s], o[i] = o[i], o[s]",
       "            st['sel'] = -1",
       "    renpy.restart_interaction()",
+      "def vne_search_take(k):",
+      "    if k: vne_give(k, 1)",
       "def vne_bd_click(st, i, links):",
       "    s = st['sel']",
       "    if s < 0: st['sel'] = i",
@@ -707,6 +743,35 @@ function generate(project) {
       '    timer 1.0 repeat True action If(t > 1, SetScreenVariable("t", t - 1), Return(False))',
       "if done:", "    timer 0.8 action Return(True)",
       "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign (0.88 if showlist else 0.96)',
+    ]) emit(1, l);
+    out.push("");
+    // обыск: objs = [(имя, x, y, w, h, картинка, текст, предмет)]
+    out.push('screen vne_mg_search(bg, objs, title="", cancel=True, glow=True):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default found = []", 'default msg = ""',
+      `$ sw, sh = ${W}, ${H}`,
+      "$ done = len(found) >= len(objs)",
+      "add Transform(bg, xysize=(sw, sh))",
+      "for i, o in enumerate(objs):",
+      "    $ ox, oy, ow, oh = int(o[1] * sw), int(o[2] * sh), max(10, int(o[3] * sw)), max(10, int(o[4] * sh))",
+      "    button:",
+      "        pos (ox, oy) xysize (ow, oh)",
+      "        background None",
+      '        hover_foreground (Solid("#ffffff22") if glow and i not in found else None)',
+      '        action [SetScreenVariable("msg", o[6] or o[0]), If(i in found, NullAction(), [SetScreenVariable("found", found + [i]), Function(vne_search_take, o[7])])]',
+      "        if o[5] and not (i in found and o[7]):",
+      '            add Transform(o[5], fit="contain", xysize=(ow, oh)) align (0.5, 0.5)',
+      "        else:",
+      "            null",
+      'use vne_mg_top(title, None, "Осмотрено: %d / %d" % (len(found), len(objs)))',
+      "if msg:",
+      "    frame:",
+      "        xalign 0.42 yalign 0.96 padding (26, 14) xmaximum int(sw * 0.62)",
+      '        background Solid("#000000c8")',
+      '        text msg size 28 color "#ffffff"',
+      "if done or cancel:",
+      '    textbutton "Закончить обыск" style "vne_mg_btn" action Return(done) xalign 0.98 yalign 0.96',
     ]) emit(1, l);
     out.push("");
     // предъявить улику: выбрать предмет из сумки
@@ -1398,7 +1463,7 @@ function generate(project) {
           break;
         }
         case "game": {
-          const k = ["code", "find", "puzzle", "present", "board"].includes(ln.kind) ? ln.kind : "code";
+          const k = ["code", "find", "puzzle", "present", "board", "search"].includes(ln.kind) ? ln.kind : "code";
           const common = `title=${py(ln.title || "")}, cancel=${ln.cancel === false ? "False" : "True"}`;
           let call = null;
           // мини-игра не настроена: предупреждение в редакторе и подсказка в самой игре, чтобы не проходила молча
@@ -1423,6 +1488,16 @@ function generate(project) {
             const code = String(ln.code || "").trim();
             if (!/^\d{1,8}$/.test(code)) { skipGame(`у кодового замка код должен быть из цифр (до 8)`); break; }
             call = `call screen vne_mg_code(code=${py(code)}, hint=${py(ln.hint || "")}, tries=${Math.max(0, Math.floor(num(ln.tries)))}, ${common}, bg=${ln.bg ? py(ln.bg) : "None"})`;
+          } else if (k === "search") {
+            const objs = (ln.objs || []).filter(o => num(o.w) > 0 && num(o.h) > 0);
+            if (!ln.bg || !objs.length) { skipGame(`в «Обыске» нет картинки локации или мест`); break; }
+            const f = v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4);
+            const esc = t => py(String(t).replace(/\[/g, "[[").replace(/\{/g, "{{"));
+            const list = objs.map((o, i) => {
+              const it = o.item && items.find(x => x.id === o.item);
+              return `(${esc(o.name || "место " + (i + 1))}, ${f(o.x)}, ${f(o.y)}, ${f(o.w)}, ${f(o.h)}, ${o.img ? py(o.img) : "None"}, ${esc(o.say || "")}, ${it ? py(itemKey(it)) : "None"})`;
+            });
+            call = `call screen vne_mg_search(bg=${py(ln.bg)}, objs=[${list.join(", ")}], ${common}, glow=${ln.glow === false ? "False" : "True"})`;
           } else if (k === "find") {
             const objs = (ln.objs || []).filter(o => num(o.w) > 0 && num(o.h) > 0);
             if (!ln.bg || !objs.length) { skipGame(`в «Поиске предметов» нет картинки или предметов`); break; }
