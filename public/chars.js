@@ -3,7 +3,7 @@
 // Спрайты хранятся как обычные файлы Ren'Py: game/images/<тег>/<тег> <эмоция>.png
 // Ren'Py сам объявит из них картинки «<тег> <эмоция>», а реплика e happy "…" покажет нужную эмоцию.
 
-const charsState = { sel: null, preview: null };
+const charsState = { sel: null, preview: null, outfit: "" };
 const NAME_RE = /^[a-z0-9_]+$/;
 
 function charImages(c) {
@@ -68,13 +68,14 @@ async function addSprites(c, files, forcedEmo) {
 }
 
 async function renameTag(c, oldTag, newTag) {
-  const imgs = assets.images.filter(i => i.name === oldTag || i.name.startsWith(oldTag + " "));
+  const ofPfx = (c.outfits || []).filter(o => o.code).map(o => `${oldTag}_${o.code}`);
+  const imgs = assets.images.filter(i => i.name === oldTag || i.name.startsWith(oldTag + " ") || ofPfx.some(p => i.name === p || i.name.startsWith(p + " ")));
   if (!imgs.length) return;
   if (!confirm(`Переименовать ${imgs.length} файлов спрайтов с «${oldTag}» на «${newTag}»?`)) return;
   for (const i of imgs) {
-    const emo = i.name === oldTag ? "" : i.name.slice(oldTag.length + 1);
+    const rest = i.name.slice(oldTag.length); // « emo», «_код emo» или пусто
     const ext = i.rel.match(/\.[^.]+$/)[0];
-    const r = await api("/api/rename-asset", { from: i.rel, to: `images/${newTag}/${newTag}${emo ? " " + emo : ""}${ext}` });
+    const r = await api("/api/rename-asset", { from: i.rel, to: `images/${newTag}/${newTag}${rest}${ext}` });
     if (!r.ok) toast(r.data.error, true);
   }
   // обновим команды «показать/скрыть», где упоминался старый тег
@@ -110,8 +111,11 @@ function renderChars() {
   const live = c.live?.on ? c.live : null;
   // кадры «глаза закрыты» / «рот открыт» живут в ячейках у своей эмоции, а не отдельными карточками
   const imgs = live ? allImgs.filter(i => !liveFrameOf(i.emo) || !allImgs.some(b => b.emo === liveFrameOf(i.emo).base)) : allImgs;
-  const prevImg = imgs.find(i => i.emo === charsState.preview) || imgs[0];
-  const frameImg = (emo, kind) => allImgs.find(i => i.emo === liveFrameName(emo, kind));
+  const outfit = (c.outfits || []).find(o => o.id === charsState.outfit && o.code);
+  const ofImg = (emo, o = outfit) => o && assets.images.find(i => i.name === outfitImgName(c, o, emo));
+  const prevBase = imgs.find(i => i.emo === charsState.preview) || imgs[0];
+  const prevImg = prevBase && outfit ? (ofImg(prevBase.emo) || prevBase) : prevBase;
+  const frameImg = (emo, kind) => (outfit && ofImg(liveFrameName(emo, kind))) || (outfit ? null : allImgs.find(i => i.emo === liveFrameName(emo, kind)));
 
   // --- превью ---
   const preview = h("section", { class: "char-preview" },
@@ -123,7 +127,8 @@ function renderChars() {
         : h("div", { class: "muted", style: "margin:auto" }, "Загрузите спрайты →"),
       h("div", { class: "say-box" },
         h("div", { class: "say-name", style: `color:${c.color || "#fff"}` }, c.name || "Имя"),
-        h("div", {}, prevImg ? `${c.var} ${prevImg.emo ? prevImg.emo + " " : ""}"Так выглядит реплика."` : "Так выглядит реплика."))),
+        h("div", {}, prevBase ? `${c.var} ${prevBase.emo ? prevBase.emo + " " : ""}"Так выглядит реплика."` : "Так выглядит реплика."))),
+    outfit ? h("p", { class: "hint" }, `Наряд «${outfit.name || outfit.code}»` + (prevBase && !ofImg(prevBase.emo) ? " — для этой эмоции картинки наряда нет, в игре покажется основная одежда." : "")) : null,
     h("p", { class: "hint" }, "Превью приблизительное: в игре размер и положение спрайта задаёт Ren'Py (позиции left / center / right)."));
 
   // --- форма ---
@@ -155,8 +160,12 @@ function renderChars() {
       " даёт эмоцию ", h("code", {}, "happy"), ". Файл без эмоции (", h("code", {}, `${c.image || "tag"}.png`), ") — основной спрайт."),
 
     h("h3", {}, "Спрайты и эмоции",
-      h("span", {}, h("button", { class: "mini", onclick: async () => addSprites(c, await pickFiles(true)) }, "+ загрузить"))),
-    spriteGrid(c, imgs, live ? allImgs : null),
+      outfit ? null : h("span", {}, h("button", { class: "mini", onclick: async () => addSprites(c, await pickFiles(true)) }, "+ загрузить"))),
+    (c.outfits || []).length ? h("div", {}, h("div", { class: "seg wrap" },
+      ...[{ id: "", name: "Основная одежда" }, ...c.outfits].map(o => h("button", { class: (charsState.outfit || "") === o.id || (!outfit && !o.id) ? "on" : "",
+        onclick: () => { charsState.outfit = o.id; renderChars(); } }, o.id ? "👕 " + (o.name || o.code || "наряд") : o.name)))) : null,
+    outfit ? outfitGrid(c, outfit, imgs.filter(i => !liveFrameOf(i.emo)), live) : spriteGrid(c, imgs, live ? allImgs : null),
+    outfitsBlock(c),
     liveBlock(c),
 
     h("h3", {}, "Отношения"),
@@ -172,6 +181,100 @@ function renderChars() {
 
 // кадры живого спрайта: «happy» → «happy_blink» / «happy_talk», основной спрайт → «blink» / «talk»
 const liveFrameName = (emo, kind) => emo ? `${emo}_${kind}` : kind;
+// наряд: картинки «tag_код эмоция» (tag_код — для основного спрайта) в той же папке персонажа
+const outfitImgName = (c, o, emo) => `${String(c.image || "").trim().toLowerCase()}_${o.code}${emo ? " " + emo : ""}`;
+function outfitsBlock(c) {
+  c.outfits ||= [];
+  const tag = String(c.image || "").trim().toLowerCase();
+  const filesOf = o => assets.images.filter(i => i.name === `${tag}_${o.code}` || i.name.startsWith(`${tag}_${o.code} `));
+  return h("div", { class: "ending-box" + (c.outfits.length ? " on" : "") },
+    h("b", {}, "👕 Одежда"),
+    h("div", { class: "muted", style: "font-size:12px" }, "Наряды персонажа. Для наряда загрузите картинки тех же эмоций — команда сцены «Одежда» переодевает персонажа, и дальше все его реплики и эмоции показываются в этом наряде. Нет картинки эмоции в наряде — покажется основная одежда."),
+    ...c.outfits.map((o, i) => {
+      const n = filesOf(o).length;
+      const codeIn = h("input", { value: o.code || "", class: "mono", placeholder: "код: casual", title: "Латиница, цифры и _. Из него имена файлов: " + `${tag || "tag"}_код эмоция.png`, onchange: async e => {
+        const nc = e.target.value.trim().toLowerCase();
+        if (!NAME_RE.test(nc)) { toast("Код наряда: латиница, цифры и _", true); e.target.value = o.code || ""; return; }
+        if (c.outfits.some(x => x !== o && x.code === nc)) { toast("Такой код уже есть", true); e.target.value = o.code || ""; return; }
+        if (o.code && o.code !== nc) for (const f of filesOf(o)) {
+          const ext = f.rel.match(/\.[^.]+$/)[0], rest = f.name.slice(`${tag}_${o.code}`.length);
+          const r = await api("/api/rename-asset", { from: f.rel, to: `images/${tag}/${tag}_${nc}${rest}${ext}` });
+          if (!r.ok) { toast(r.data.error, true); e.target.value = o.code; return; }
+        }
+        o.code = nc; await loadAssets(); changed(true); renderChars();
+      } });
+      return h("div", { class: "row" },
+        h("span", { class: "fixed" }, "👕"),
+        inp(o, "name", { placeholder: "Название, напр. «Повседневная»", after: () => {} }),
+        codeIn,
+        h("span", { class: "muted fixed", style: "font-size:11px" }, `картинок: ${n}`),
+        h("button", { class: "mini fixed", onclick: () => { charsState.outfit = o.id; renderChars(); } }, "картинки →"),
+        h("button", { class: "mini fixed danger", title: "Удалить наряд (картинки останутся в проекте)", onclick: () => {
+          const used = P.scenes.reduce((k, s) => k + s.lines.filter(l => l.type === "outfit" && l.outfit === o.id).length, 0);
+          if (!confirm(`Удалить наряд «${o.name || o.code}»?` + (used ? ` Он используется в командах «Одежда»: ${used}.` : "") + " Картинки останутся в проекте.")) return;
+          c.outfits.splice(i, 1); if (charsState.outfit === o.id) charsState.outfit = ""; changed(true); renderChars();
+        } }, "✕"));
+    }),
+    h("button", { class: "mini", onclick: () => {
+      if (!NAME_RE.test(tag)) return toast("Сначала задайте тег картинок персонажа", true);
+      let k = c.outfits.length + 1, code = "outfit" + k;
+      while (c.outfits.some(o => o.code === code)) code = "outfit" + (++k);
+      const o = { id: uid("of"), name: "Наряд " + k, code };
+      c.outfits.push(o); charsState.outfit = o.id; changed(true); renderChars();
+    } }, "+ наряд"));
+}
+// картинки наряда: по одной ячейке на каждую эмоцию основной одежды
+function outfitGrid(c, o, baseImgs, live) {
+  const tag = String(c.image || "").trim().toLowerCase();
+  const grid = h("div", { class: "sprite-grid" });
+  const find = emo => assets.images.find(i => i.name === outfitImgName(c, o, emo));
+  const upload = async (emo, cur) => {
+    if (!status.projectOk) return toast("Сначала укажите проект Ren'Py в настройках", true);
+    const [file] = await pickFiles(false); if (!file) return;
+    const rel = `images/${tag}/${outfitImgName(c, o, emo)}${extOf(file)}`;
+    try {
+      if (cur && cur.rel !== rel) await api("/api/trash-asset", { rel: cur.rel });
+      await uploadFile(file, rel, true); await loadAssets(); renderChars();
+    } catch (err) { toast(err.message, true); }
+  };
+  const slot = (emo, kind, icon, title) => {
+    const f = find(liveFrameName(emo, kind));
+    return h("div", { class: "live-slot" + (f ? " has" : ""), title: title + (f ? " — нажмите, чтобы заменить" : " — нажмите, чтобы загрузить"), onclick: () => upload(liveFrameName(emo, kind), f) },
+      f ? h("img", { src: assetUrl(f.rel) }) : h("span", {}, icon), f ? h("small", {}, icon) : null);
+  };
+  for (const b of baseImgs) {
+    const f = find(b.emo);
+    grid.append(h("div", { class: "sprite" + (charsState.preview === b.emo ? " sel" : "") + (f ? "" : " of-missing"),
+      onclick: e => { if (e.target.closest("button") || e.target.closest(".live-slot")) return; charsState.preview = b.emo; renderChars(); } },
+      f ? h("img", { src: assetUrl(f.rel) }) : h("div", { class: "of-ghost" }, h("img", { src: assetUrl(b.rel) }), h("span", {}, "нет в наряде")),
+      h("div", { class: "mono", style: "text-align:center;font-size:12px" }, b.emo || "основной"),
+      live && f ? h("div", { class: "row live-slots" }, slot(b.emo, "blink", "👁", "Глаза закрыты"), slot(b.emo, "talk", "👄", "Рот открыт")) : null,
+      f ? h("button", { class: "mini", onclick: () => openImageEditor(f, c) }, "✎ Править") : null,
+      h("div", { class: "row" },
+        h("button", { class: "mini", onclick: () => upload(b.emo, f) }, f ? "Заменить" : "Загрузить"),
+        f ? h("button", { class: "mini danger", title: "Убрать в корзину проекта", onclick: async () => {
+          if (!confirm(`Убрать картинку «${f.name}» в корзину проекта?`)) return;
+          const r = await api("/api/trash-asset", { rel: f.rel }); if (!r.ok) return toast(r.data.error, true);
+          await loadAssets(); renderChars();
+        } }, "✕") : null)));
+  }
+  if (!baseImgs.length) grid.append(h("p", { class: "hint", style: "grid-column: 1 / -1" }, "Сначала загрузите спрайты основной одежды — наряд повторяет их эмоции."));
+  // перетаскивание: имя файла = эмоция (можно с префиксом тега наряда)
+  grid.addEventListener("dragover", e => e.preventDefault());
+  grid.addEventListener("drop", async e => {
+    e.preventDefault();
+    let ok = 0;
+    for (const file of [...e.dataTransfer.files]) {
+      if (!file.type.startsWith("image/")) continue;
+      let emo = emoFromFile(file.name, `${tag}_${o.code}`);
+      if (emo === `${tag}_${o.code}`) emo = "";
+      if (!baseImgs.some(b => b.emo === emo) && !liveFrameOf(emo)) { toast(`«${file.name}»: нет такой эмоции у основной одежды`, true); continue; }
+      try { await uploadFile(file, `images/${tag}/${outfitImgName(c, o, emo)}${extOf(file)}`, true); ok++; } catch (err) { toast(err.message, true); }
+    }
+    await loadAssets(); if (ok) toast(`Загружено картинок наряда: ${ok}`); renderChars();
+  });
+  return h("div", {}, h("p", { class: "hint" }, `Файлы наряда: ${tag}_${o.code} эмоция.png. Можно перетащить сюда сразу несколько — имя файла = эмоция.`), grid);
+}
 function liveFrameOf(emo) {
   for (const kind of ["blink", "talk"]) {
     if (emo === kind) return { base: "", kind };

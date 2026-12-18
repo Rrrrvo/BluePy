@@ -52,7 +52,7 @@ const TYPES = {
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
   item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
-  battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон",
+  battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон", outfit: "Одежда",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
   "game:present": "Предъявить улику", "game:board": "Доска улик",
 };
@@ -661,6 +661,22 @@ function lineBody(l, idx, s) {
       return phoneLineEditor(l);
     case "skill":
       return skillLineEditor(l);
+    case "outfit": {
+      const ch = P.characters.find(x => x.id === l.char);
+      const outs = ch?.outfits || [];
+      const o = outs.find(x => x.id === l.outfit);
+      return [
+        h("div", { class: "row" },
+          h("select", { onchange: e => { l.char = e.target.value; l.outfit = ""; changed(true); } },
+            h("option", { value: "" }, "— персонаж —"), ...P.characters.map(c => h("option", { value: c.id, selected: c.id === l.char }, c.name || c.var))),
+          h("select", { onchange: e => { l.outfit = e.target.value; changed(true); } },
+            h("option", { value: "" }, "основная одежда"), ...outs.map(x => h("option", { value: x.id, selected: x.id === l.outfit }, "👕 " + (x.name || x.code))))),
+        h("div", { class: "seg" }, ...[["dissolve", "плавно"], ["fade", "через затемнение"], ["none", "сразу"]].map(([v, t]) =>
+          h("button", { class: (l.trans || "dissolve") === v ? "on" : "", onclick: () => { l.trans = v; changed(true); } }, t))),
+        ch && !outs.length ? h("div", { class: "muted", style: "font-size:11px" }, h("span", {}, "У персонажа ещё нет нарядов. "),
+          h("button", { class: "mini", onclick: () => { charsState.sel = ch.id; setView("chars"); } }, "Добавить в «Персонажах» →")) :
+        h("div", { class: "stat-sum" }, ch ? `${ch.name}: дальше все эмоции показываются ${o ? `в наряде «${o.name || o.code}»` : "в основной одежде"}` : "Выберите персонажа")];
+    }
     case "ach": {
       if (!P.achievements.length) return [h("div", { class: "muted" }, "В проекте ещё нет достижений."), h("button", { onclick: () => setView("game") }, "Создать во вкладке «Игра» →")];
       const a = P.achievements.find(x => x.id === l.ach);
@@ -839,7 +855,7 @@ function newLine(type) {
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
-    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" }, phone: { contact: P.phone?.contacts?.[0]?.id || "", mode: "open", msgs: [{ from: "them", text: "", image: "" }], replies: [] },
+    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" }, outfit: { char: (P.characters.find(c => (c.outfits || []).length) || P.characters[0])?.id || "", outfit: "", trans: "dissolve" }, phone: { contact: P.phone?.contacts?.[0]?.id || "", mode: "open", msgs: [{ from: "them", text: "", image: "" }], replies: [] },
     game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "torn",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
@@ -910,7 +926,7 @@ function setupLineDrag(linesEl, s) {
 // ---- меню добавления команд: частые — на виду, остальные — в «ещё» по разделам ----
 const CMD_MAIN = ["say", "bg", "show", "choice"];
 const CMD_GROUPS = [
-  { name: "Сцена и персонажи", items: ["hide", "fx", "pause", "input", "credits"] },
+  { name: "Сцена и персонажи", items: ["hide", "outfit", "fx", "pause", "input", "credits"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
   { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
   { name: "Мини-игры", items: ["game"] },
@@ -931,7 +947,7 @@ const CMD_HINT = {
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
   game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
-  battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
+  battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", outfit: "переодеть персонажа: дальше все его эмоции — в этом наряде", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",

@@ -3,7 +3,7 @@
 // Приблизительный проигрыватель: фон, спрайты, реплики, выбор, эффекты и звук.
 // Логику (статы, предметы, время) не считает — показывает заметкой и идёт дальше.
 
-const PV = { root: null, sceneId: null, idx: 0, vars: {}, sprites: new Map(), music: null, ambient: null, voice: null, waiting: null, history: [] };
+const PV = { root: null, sceneId: null, idx: 0, vars: {}, outfit: {}, sprites: new Map(), music: null, ambient: null, voice: null, waiting: null, history: [] };
 
 const pvImg = name => {
   const a = assets.images.find(i => i.name === String(name || "").trim().toLowerCase().replace(/\s+/g, " "));
@@ -65,7 +65,7 @@ function pvStart(sceneId, keepState) {
   if (!s) return;
   PV.sceneId = sceneId; PV.idx = 0;
   if (!keepState) {
-    PV.sprites.clear(); PV.history = [];
+    PV.sprites.clear(); PV.history = []; PV.outfit = {};
     $pv(".pv-bg").style.cssText = "background:#000";
     $pv(".pv-sprites").innerHTML = "";
   }
@@ -137,11 +137,13 @@ function pvShowSprite(image, at, trans) {
   const tag = name.split(" ")[0];
   const box = $pv(".pv-sprites");
   let sp = PV.sprites.get(tag);
-  const url = pvImg(name);
+  const o = PV.outfit[tag], rest = name.slice(tag.length);
+  const url = (o && pvImg(tag + "_" + o + rest)) || pvImg(name);
   if (!sp) {
     sp = { el: h("div", { class: "pv-sprite" }, h("img")), pos: 50 };
     PV.sprites.set(tag, sp); box.append(sp.el);
   }
+  sp.name = name;
   if (at && at in PV_POS) sp.pos = PV_POS[at];
   sp.el.style.left = sp.pos + "%";
   const img = sp.el.firstChild;
@@ -439,6 +441,17 @@ function pvStep() {
         h("div", { class: "row", style: "justify-content:center;flex-wrap:wrap;gap:6px;margin-top:6px" },
           ...(reps.length ? reps.map(r => h("button", { onclick: () => go(r) }, "📱 " + pvFill(r.text))) : [h("button", { onclick: () => go(null) }, "Закрыть телефон")]))));
       return "wait";
+    }
+    case "outfit": {
+      const ch = P.characters.find(x => x.id === l.char), tag = String(ch?.image || "").trim().toLowerCase();
+      const o = (ch?.outfits || []).find(x => x.id === l.outfit);
+      if (tag) {
+        if (o && o.code) PV.outfit[tag] = o.code; else delete PV.outfit[tag];
+        const sp = PV.sprites.get(tag);
+        if (sp && sp.name) pvShowSprite(sp.name, null, PV.fast || l.trans === "none" ? "" : "dissolve");
+      }
+      if (!PV.fast) pvNote(`👕 ${ch?.name || "?"}: ${o ? o.name || o.code : "основная одежда"}`, "stat");
+      return next();
     }
     case "ach": { const a = P.achievements.find(x => x.id === l.ach); if (a) pvNote(`🏆 достижение «${a.name}»`, "stat"); return next(); }
     default: return next();

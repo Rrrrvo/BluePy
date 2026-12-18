@@ -411,6 +411,47 @@ function generate(project) {
     out.push("");
   }
 
+  // --- одежда: наряд = свой набор картинок «tag_наряд эмоция»; базовые картинки показывают текущий наряд ---
+  const ofTag = c => String(c.image || "").trim().toLowerCase();
+  const outfitChars = chars.filter(c => /^[a-z0-9_]+$/.test(ofTag(c)) && (c.outfits || []).some(o => /^[a-z0-9_]+$/.test(String(o.code || ""))));
+  const outfitUsed = (project.scenes || []).some(s => (s.lines || []).some(l => l.type === "outfit"));
+  if (outfitChars.length || outfitUsed) {
+    out.push("default vne_outfit = {}");
+    out.push("");
+    out.push("init python:");
+    emit(1, "def vne_of_pick(st, at, tag, rest, base):");
+    emit(2, "o = store.vne_outfit.get(tag)");
+    emit(2, "if o:");
+    emit(3, "n = tag + \"_\" + o + ((\" \" + rest) if rest else \"\")");
+    emit(3, "d = renpy.get_registered_image(n)");
+    emit(3, "if d is not None:");
+    emit(4, "return d, None");
+    // нет такого кадра «глаза закрыты» / «рот открыт» в наряде — показываем саму эмоцию наряда
+    emit(3, "for k in (\"_blink\", \"_talk\"):");
+    emit(4, "if rest == k[1:] or rest.endswith(k):");
+    emit(5, "r = rest[:-len(k)] if rest != k[1:] else \"\"");
+    emit(5, "d = renpy.get_registered_image(tag + \"_\" + o + ((\" \" + r) if r else \"\"))");
+    emit(5, "if d is not None:");
+    emit(6, "return d, None");
+    emit(2, "return base, None");
+    emit(1, "def vne_set_outfit(tag, o):");
+    emit(2, "if o:");
+    emit(3, "store.vne_outfit[tag] = o");
+    emit(2, "else:");
+    emit(3, "store.vne_outfit.pop(tag, None)");
+    emit(1, `VNE_OUTFIT_TAGS = [${outfitChars.map(c => py(ofTag(c))).join(", ")}]`);
+    out.push("");
+  }
+  if (outfitChars.length) {
+    // до «живых спрайтов» (тот же init 1, раньше по файлу) — живые подхватят картинки уже с нарядом
+    out.push("init 1 python:");
+    emit(1, "for vne_on in list(renpy.list_images()):");
+    emit(2, "vne_op = vne_on.split()");
+    emit(2, "if vne_op[0] in VNE_OUTFIT_TAGS:");
+    emit(3, "renpy.image(vne_on, DynamicDisplayable(vne_of_pick, tag=vne_op[0], rest=\" \".join(vne_op[1:]), base=renpy.get_registered_image(vne_on)))");
+    out.push("");
+  }
+
   // --- живые спрайты: дыхание, моргание, рот, подсветка говорящего, реакция на смену эмоции ---
   const liveChars = chars.filter(c => c.live && c.live.on && /^[a-z0-9_]+$/.test(String(c.image || "").trim().toLowerCase()));
   if (liveChars.length) {
@@ -3369,6 +3410,15 @@ function generate(project) {
             });
             terminated = allJump;
           }
+          break;
+        }
+        case "outfit": {
+          const c = chars.find(x => x.id === ln.char);
+          if (!c || !ofTag(c)) { warnings.push(`${where}: в команде «Одежда» не выбран персонаж.`); break; }
+          const o = (c.outfits || []).find(x => x.id === ln.outfit);
+          if (ln.outfit && !o) { warnings.push(`${where}: в команде «Одежда» выбран удалённый наряд.`); break; }
+          emit(1, `$ vne_set_outfit(${py(ofTag(c))}, ${o ? py(String(o.code)) : "None"})`);
+          if (ln.trans !== "none") emit(1, `with ${ln.trans === "fade" ? "fade" : "dissolve"}`);
           break;
         }
         case "ach": {

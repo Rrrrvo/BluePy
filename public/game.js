@@ -259,6 +259,8 @@ function storyCheck() {
         const en = P.battle?.enemies || [];
         if (!(l.foes || []).some(id => en.some(e => e.id === id))) add("error", `${n}: в «Бое» не выбраны враги.`, s.id);
       }
+      if (l.type === "outfit" && !P.characters.some(x => x.id === l.char)) add("error", `${n}: в команде «Одежда» не выбран персонаж.`, s.id);
+      if (l.type === "outfit" && l.outfit && !(P.characters.find(x => x.id === l.char)?.outfits || []).some(o => o.id === l.outfit)) add("error", `${n}: в команде «Одежда» выбран удалённый наряд.`, s.id);
       if (l.type === "phone" && !(P.phone?.contacts || []).some(x => x.id === l.contact)) add("error", `${n}: в команде «Телефон» не выбран контакт.`, s.id);
       if (l.type === "ach" && !P.achievements.some(x => x.id === l.ach)) add("error", `${n}: в команде «Достижение» не выбрано достижение.`, s.id);
       if (l.type === "skill" && !(P.battle?.skills || []).some(x => x.id === l.skill)) add("error", `${n}: в команде «Способность» не выбрана способность.`, s.id);

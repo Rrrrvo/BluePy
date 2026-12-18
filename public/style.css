@@ -757,3 +757,9 @@ details.newproj label.chk { margin-top: 10px; }
 .flow-pv { position: relative; height: 150px; background: #2b1f14; border-radius: 8px; margin: 8px 0; overflow: hidden; }
 .flow-pv svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .flow-node { position: absolute; width: 20%; height: 20%; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+
+/* наряды */
+.sprite.of-missing { opacity: .75; }
+.of-ghost { position: relative; }
+.of-ghost img { filter: grayscale(1) brightness(.45); }
+.of-ghost span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; text-shadow: 0 0 4px #000; }
