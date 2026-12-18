@@ -362,6 +362,7 @@ function generate(project) {
   out.push(`default vne_period = ${Math.min(num(cal.startPeriod), Math.max(0, cal.periods.length - 1))}`);
   out.push("default vne_seen = set()");
   out.push("default vne_hud_visible = True");
+  out.push("default vne_in_mg = False");
   const items = project.items || [], quests = project.quests || [], shops = project.shops || [], notes = project.notes || [];
   const mods = project.modules || {};
   const startInv = items.filter(it => num(it.start) > 0).map(it => `${py(itemKey(it))}: ${num(it.start)}`);
@@ -958,6 +959,13 @@ function generate(project) {
     out.push("");
     out.push("init python:");
     for (const l of [
+      "def vne_mg_begin():",
+      "    renpy.store.vne_in_mg = True",
+      "    renpy.store._vne_qm = getattr(renpy.store, 'quick_menu', True)",
+      "    renpy.store.quick_menu = False",
+      "def vne_mg_end():",
+      "    renpy.store.vne_in_mg = False",
+      "    renpy.store.quick_menu = getattr(renpy.store, '_vne_qm', True)",
       "def vne_pz_state(cols, rows, mode):",
       "    n = cols * rows",
       "    st = {'order': list(range(n)), 'sel': -1, 'mode': mode, 'cols': cols}",
@@ -1677,7 +1685,7 @@ function generate(project) {
       const offX = num(p.offX, 12), offY = num(p.offY, 12);
       out.push(`screen ${panelKey(p)}():`);
       emit(1, "zorder 50");
-      emit(1, `if vne_hud_visible and ${py(p.id)} not in vne_hidden_panels${String(p.cond || "").trim() ? ` and (${p.cond})` : ""}:`);
+      emit(1, `if vne_hud_visible and not vne_in_mg and ${py(p.id)} not in vne_hidden_panels${String(p.cond || "").trim() ? ` and (${p.cond})` : ""}:`);
       emit(2, "frame:");
       // у края — отступ внутрь экрана, по центру — сдвиг со знаком
       emit(3, `xalign ${ax.toFixed(1)} yalign ${ay.toFixed(1)} xoffset ${ax === 1 ? -offX : offX} yoffset ${ay === 1 ? -offY : offY}`);
@@ -2155,7 +2163,10 @@ function generate(project) {
               call = `call screen vne_mg_torn(pieces=[${pieces.join(", ")}], aspect=${num(ln.aspect, 1.5) > 0 ? num(ln.aspect, 1.5) : 1.5}, limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common})`;
             } else call = `call screen vne_mg_puzzle(img=${py(ln.image)}, cols=${cl(ln.cols)}, rows=${cl(ln.rows)}, mode=${py(mode)}, aspect=${num(ln.aspect, 1.5) > 0 ? num(ln.aspect, 1.5) : 1.5}, limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common})`;
           }
+          // на время мини-игры прячем панели HUD и нижнее меню, чтобы не налезали на игру
+          emit(1, "$ vne_mg_begin()");
           emit(1, call);
+          emit(1, "$ vne_mg_end()");
           emit(1, "$ vne_won = bool(_return)");
           const reward = [];
           if (ln.winStat && statVar[ln.winStat] && num(ln.winVal)) reward.push(`$ ${statVar[ln.winStat]} += ${num(ln.winVal)}`);
@@ -2182,6 +2193,7 @@ function generate(project) {
           break;
         case "credits":
           if (!credits.enabled) { warnings.push(`${where}: титры выключены (Интерфейс → Заставка и титры).`); break; }
+          if (!creditLines(credits.text).some(c => c.kind !== "gap")) warnings.push(`${where}: текст титров пустой (Интерфейс → Заставка и титры) — будет пустой экран.`);
           emit(1, "call vne_credits");
           break;
         case "end":

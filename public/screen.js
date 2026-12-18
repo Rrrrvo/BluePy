@@ -236,7 +236,7 @@ function screenStage(interactive) {
   const fill = t => String(t || "").replace(/\[(\w+)\]/g, (m, n) => n in vals ? vals[n] : m);
   const img = name => { const n = fill(name).toLowerCase(); return name ? assets.images.find(i => i.name === n) : null; };
   if (!panels.some(p => p.items.length)) stage.append(h("div", { class: "mm-note" }, "Панелей нет — на экране игры ничего не будет"));
-  stage.append(h("div", { class: "btn-qm" }, "Back  History  Skip  Auto  Save  Q.Save  Q.Load  Prefs"));
+  stage.append(h("div", { class: "btn-qm" }, "Назад  История  Пропуск  Авто  Сохранить  Б.Сохр  Б.Загр  Опции"));
   for (const p of panels) {
     const [ax, ay] = VNGen.PANEL_POS[p.pos] || [1, 0];
     const offX = Number(p.offX) || 0, offY = Number(p.offY) || 0;

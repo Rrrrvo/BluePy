@@ -9,6 +9,8 @@ const FONT_SLOTS = [
 const MENU_BTN_NAMES = { gallery: "Галерея (вкладка «Игра»)", endings: "Концовки (вкладка «Игра»)", credits: "Титры (вкладка «Заставка и титры»)", start: "Начать игру", continue: "Продолжить (последнее сохранение)", load: "Загрузить", prefs: "Настройки", about: "Об игре", help: "Помощь", quit: "Выход" };
 
 // @font-face для всех шрифтов проекта, чтобы превью показывало их вживую
+// размер шрифта шаблона Ren'Py по умолчанию: шаблон считает от 720 строк, для 1080 — в 1,5 раза больше
+const fontDef = d => Math.round(d * GH() / 720);
 function fontFamily(rel) { return rel ? "vnef_" + rel.replace(/[^A-Za-z0-9]/g, "_") : ""; }
 function updateFontFaces() {
   $("#fontFaces").textContent = (assets.fonts || []).map(f =>
@@ -51,7 +53,7 @@ function renderUI() {
     else if (tab === "fonts") preview.append(dialoguePreview(), menuPreview());
     else if (tab === "windows") preview.append(windowsPreview());
     else if (tab === "minigames") preview.append(mgPreview());
-    else preview.append(menuPreview(), dialoguePreview());
+    else preview.append(menuPreview());
   };
 
   // ---------- главное меню ----------
@@ -101,7 +103,7 @@ function renderUI() {
         h("div", { class: "seg" }, ...[["left", "слева"], ["center", "по центру"], ["right", "справа"], ["bottom", "внизу в ряд"]].map(([v, t]) =>
           h("button", { class: (menu.layout || "left") === v ? "on" : "", onclick: () => { menu.layout = v; changed(true); } }, t)))),
       h("div", { class: "grid3" },
-        h("label", {}, "Размер текста", inp(menu, "btnSize", { type: "number", placeholder: "22", after: redraw })),
+        h("label", {}, "Размер текста", inp(menu, "btnSize", { type: "number", placeholder: String(fontDef(22)), after: redraw })),
         h("label", {}, "Цвет", h("input", { type: "color", value: menu.btnColor || "#888888", oninput: e => { menu.btnColor = e.target.value; changed(false); redraw(); } })),
         h("label", {}, "При наведении", h("input", { type: "color", value: menu.btnHover || "#66c1e0", oninput: e => { menu.btnHover = e.target.value; changed(false); redraw(); } }))),
       ...btnRows,
@@ -118,9 +120,9 @@ function renderUI() {
         h("div", { class: "row" },
           h("b", { style: "flex:1" }, sl.name),
           h("span", { class: "fixed muted" }, "размер"),
-          inp(f, "size", { type: "number", min: "8", placeholder: String(sl.def), style: "flex:0 0 70px", after: redraw })),
+          inp(f, "size", { type: "number", min: "8", placeholder: String(fontDef(sl.def)), style: "flex:0 0 70px", after: redraw })),
         fontSelect(f, "file", () => { redraw(); renderUI(); }),
-        h("div", { class: "font-sample", style: `font-family:${cssFont(f.file) || "inherit"};font-size:${Math.min(36, Number(f.size) || sl.def)}px` }, sl.sample));
+        h("div", { class: "font-sample", style: `font-family:${cssFont(f.file) || "inherit"};font-size:${Math.min(36, Math.round((Number(f.size) || fontDef(sl.def)) * 720 / GH()))}px` }, sl.sample));
     }),
     h("p", { class: "hint" }, `Размеры — в пикселях игры ${GW()}×${GH()}. Пустое поле — стандартный размер шаблона.`));
 
@@ -141,33 +143,32 @@ const uiState = { tab: { hud: "screen", buttons: "screen" }[localStorage.getItem
 
 function menuPreview() {
   const menu = P.ui.menu, fonts = P.ui.fonts;
-  const box = h("div", { class: "mm-prev" });
+  const box = h("div", { class: "mm-prev cq-stage" });
   const bg = menu.enabled && menu.bg ? assets.images.find(i => i.name === String(menu.bg).toLowerCase()) : null;
   box.style.backgroundImage = bg ? `url("${assetUrl(bg.rel)}")` : status.projectOk ? `url("${assetUrl("gui/main_menu.png")}")` : "";
   if (!menu.enabled) { box.append(h("div", { class: "mm-note" }, "Стандартное меню шаблона")); return box; }
-  const k = 0.35; // масштаб превью относительно 1280×720
   if (menu.frame) box.append(h("div", { class: "mm-frame" }));
   const layout = menu.layout || "left";
-  const btns = h("div", { class: "mm-btns " + layout, style: `gap:${(Number(menu.spacing) || (layout === "bottom" ? 40 : 6)) * k}px` });
+  const btns = h("div", { class: "mm-btns " + layout, style: `gap:${gpx((Number(menu.spacing) || (layout === "bottom" ? 40 : 6)) * GH() / 720)}` });
   for (const b of menu.buttons.filter(b => b.show !== false)) {
-    const el = h("span", { class: "mm-btn", style: `font-size:${(Number(menu.btnSize) || Number(fonts.ui?.size) || 22) * k}px;color:${menu.btnColor || "#888"};font-family:${cssFont(fonts.ui?.file) || "inherit"}` }, b.text || b.id);
+    const el = h("span", { class: "mm-btn", style: `font-size:${gpx(Number(menu.btnSize) || Number(fonts.ui?.size) || fontDef(22))};color:${menu.btnColor || "#888"};font-family:${cssFont(fonts.ui?.file) || "inherit"}` }, b.text || b.id);
     el.onmouseenter = () => el.style.color = menu.btnHover || "#66c1e0";
     el.onmouseleave = () => el.style.color = menu.btnColor || "#888";
     btns.append(el);
   }
   box.append(btns);
   if (menu.title && menu.titlePos !== "hidden")
-    box.append(h("div", { class: "mm-title " + (menu.titlePos || "top"), style: `font-size:${(Number(menu.titleSize) || 60) * k}px;color:${menu.titleColor || "#fff"};font-family:${cssFont(menu.titleFont) || "inherit"}` }, menu.title));
+    box.append(h("div", { class: "mm-title " + (menu.titlePos || "top"), style: `font-size:${gpx(Number(menu.titleSize) || 60)};color:${menu.titleColor || "#fff"};font-family:${cssFont(menu.titleFont) || "inherit"}` }, menu.title));
   return box;
 }
 
 function dialoguePreview() {
-  const f = P.ui.fonts, k = 0.35;
+  const f = P.ui.fonts;
   const c = P.characters[0];
-  return h("div", { class: "dlg-prev" },
+  return h("div", { class: "dlg-prev cq-stage" },
     h("div", { class: "dlg-box" },
-      h("div", { style: `font-family:${cssFont(f.name?.file) || "inherit"};font-size:${(Number(f.name?.size) || 30) * k}px;color:${c?.color || "#fff"}` }, c?.name || "Имя"),
-      h("div", { style: `font-family:${cssFont(f.text?.file) || "inherit"};font-size:${(Number(f.text?.size) || 22) * k}px` }, "Так будет выглядеть реплика персонажа в игре.")));
+      h("div", { style: `font-family:${cssFont(f.name?.file) || "inherit"};font-size:${gpx(Number(f.name?.size) || fontDef(30))};color:${c?.color || "#fff"}` }, c?.name || "Имя"),
+      h("div", { style: `font-family:${cssFont(f.text?.file) || "inherit"};font-size:${gpx(Number(f.text?.size) || fontDef(22))}` }, "Так будет выглядеть реплика персонажа в игре.")));
 }
 
 VIEWS.ui = { render: renderUI };
@@ -353,6 +354,7 @@ function creditsStage() {
   const cr = VNGen.uiConf(P, "credits", VNGen.CREDITS_DEFAULTS);
   const stage = h("div", { class: "mm-prev cq-stage", style: `background:${cr.bg || "#000"}` });
   if (!cr.enabled) { stage.append(h("div", { class: "mm-note" }, "Титры выключены")); return stage; }
+  if (!VNGen.creditLines(cr.text).some(c => c.kind !== "gap")) { stage.append(h("div", { class: "mm-note" }, "Текст титров пустой — впишите его слева (серый текст в поле — только пример)")); return stage; }
   const t = Math.max(3, Number(cr.time) || 20);
   stage.append(h("div", { class: "credits-mock", style: `animation-duration:${t}s;font-family:${cssFont(P.ui.fonts?.text?.file) || "inherit"}` },
     ...VNGen.creditLines(cr.text).map(c => c.kind === "gap" ? h("div", { style: `height:${gpx(40)}` })
