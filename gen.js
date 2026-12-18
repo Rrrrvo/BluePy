@@ -33,6 +33,8 @@ const num = (v, d = 0) => (v === "" || v == null || isNaN(Number(v))) ? d : Numb
 // ключи предметов/заданий/магазинов в игре
 const itemKey = it => ident(it.var || it.id, "item");
 const questKey = q => ident(q.var || q.id, "quest");
+const noteKey = n => ident(n.var || n.id, "note");
+const VNE_NOTE_CAT_LIST = [["people", "Люди"], ["clues", "Улики"], ["places", "Места"], ["thoughts", "Мысли"]];
 const shopScreen = sh => "vne_shop_" + ident(sh.label || sh.id, "shop");
 const QUEST_STATES = { none: "не взято", active: "взято", done: "выполнено", failed: "провалено" };
 
@@ -84,7 +86,7 @@ const PANEL_ITEM_DEFAULTS = {
   space: { size: 10 },
 };
 const PANEL_POS = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mr: [1, 0.5], bl: [0, 1], bc: [0.5, 1], br: [1, 1] };
-const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
+const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", notebook: "Открыть блокнот", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
   prefs: "Настройки", history: "История реплик", menu: "Меню игры", skip: "Пропуск", auto: "Авточтение",
   var: "Изменить переменную или стат", scene: "Перейти в сцену", time: "Сдвинуть время",
   sound: "Проиграть звук", notify: "Показать уведомление", window: "Окно с информацией", code: "Своё действие (код)" };
@@ -155,6 +157,13 @@ function ifCond(ln, project) {
       const q = (project.quests || []).find(x => x.id === w.slice(2));
       if (!q) { problems.push("задание удалено"); continue; }
       parts.push(`vne_qstate(${py(questKey(q))}) ${op === "!=" ? "!=" : "=="} ${py(QUEST_STATES[v] ? v : "active")}`);
+      continue;
+    }
+    if (w.startsWith("n:")) {
+      const x = (project.notes || []).find(y => y.id === w.slice(2));
+      if (!x) { problems.push("запись блокнота удалена"); continue; }
+      const yes = (v !== "no") !== (op === "!=");
+      parts.push(`${py(noteKey(x))} ${yes ? "in" : "not in"} vne_notes`);
       continue;
     }
     if (w.startsWith("i:")) {
@@ -289,11 +298,13 @@ function generate(project) {
   out.push(`default vne_period = ${Math.min(num(cal.startPeriod), Math.max(0, cal.periods.length - 1))}`);
   out.push("default vne_seen = set()");
   out.push("default vne_hud_visible = True");
-  const items = project.items || [], quests = project.quests || [], shops = project.shops || [];
+  const items = project.items || [], quests = project.quests || [], shops = project.shops || [], notes = project.notes || [];
   const mods = project.modules || {};
   const startInv = items.filter(it => num(it.start) > 0).map(it => `${py(itemKey(it))}: ${num(it.start)}`);
   out.push(`default vne_inv = {${startInv.join(", ")}}`);
   out.push("default vne_quests = {}");
+  out.push("default vne_notes = []");
+  out.push("default vne_notes_new = set()");
   // переменные из команды «Ввод имени»
   const inputVars = new Map();
   for (const sc of scenes) for (const ln of sc.lines || [])
@@ -398,6 +409,8 @@ function generate(project) {
   // предметы и задания
   emit(1, "");
   emit(1, `VNE_ITEMS = {${items.map(it => `${py(itemKey(it))}: (${py(it.name || itemKey(it))}, ${it.icon ? py(it.icon) : "None"}, ${py(it.desc || "")})`).join(", ")}}`);
+  emit(1, `VNE_NOTES = {${notes.map(x => `${py(noteKey(x))}: (${py(x.title || noteKey(x))}, ${py(x.text || "")}, ${x.image ? py(x.image) : "None"}, ${py(VNE_NOTE_CAT_LIST.some(c => c[0] === x.cat) ? x.cat : "clues")})`).join(", ")}}`);
+  emit(1, `VNE_NOTE_CATS = [${VNE_NOTE_CAT_LIST.map(([k, t]) => `(${py(k)}, ${py(t)})`).join(", ")}]`);
   emit(1, `VNE_QUESTS = {${quests.map(q => `${py(questKey(q))}: (${py(q.name || questKey(q))}, ${py(q.desc || "")})`).join(", ")}}`);
   emit(1, "def vne_count(i):");
   emit(2, "return store.vne_inv.get(i, 0)");
@@ -454,7 +467,20 @@ function generate(project) {
   emit(2, "store.vne_quests[q] = state");
   emit(2, "name = VNE_QUESTS.get(q, (q, ''))[0]");
   emit(2, `renpy.notify({"active": "Новое задание: ", "done": "Задание выполнено: ", "failed": "Задание провалено: "}.get(state, "") + name)`);
-  const hasBag = !!(mods.items && items.length), hasJournal = !!(mods.quests && quests.length);
+  // блокнот: записать / вычеркнуть, новые записи помечены, пока игрок их не открыл
+  emit(1, "def vne_note(k, add=True):");
+  emit(2, "if add and k not in store.vne_notes:");
+  emit(3, "store.vne_notes.append(k)");
+  emit(3, "store.vne_notes_new.add(k)");
+  emit(3, `renpy.notify("В блокноте: " + VNE_NOTES.get(k, (k,))[0])`);
+  emit(2, "elif not add and k in store.vne_notes:");
+  emit(3, "store.vne_notes.remove(k)");
+  emit(3, "store.vne_notes_new.discard(k)");
+  emit(1, "def vne_note_read(k):");
+  emit(2, "if k in store.vne_notes_new:");
+  emit(3, "store.vne_notes_new.discard(k)");
+  emit(3, "renpy.restart_interaction()");
+  const hasBag = !!(mods.items && items.length), hasJournal = !!(mods.quests && quests.length), hasNotes = !!(mods.quests && notes.length);
   out.push("");
 
   // --- кнопки «Сумка» и «Задания», экраны сумки и журнала ---
@@ -523,6 +549,62 @@ function generate(project) {
     emit(ind + 6, 'if VNE_QUESTS[_q][1] and _st == "active":');
     emit(ind + 7, 'text VNE_QUESTS[_q][1] size 17 color "#b8bfd0"');
   });
+
+  // --- блокнот героя ---
+  if (hasNotes) {
+    out.push("screen vne_notebook():");
+    for (const l of [
+      "modal True", "zorder 150",
+      "default cat = None", "default sel = None",
+      "python:",
+      "    _have = [k for k in vne_notes if k in VNE_NOTES]",
+      "    _cats = [c for c in VNE_NOTE_CATS if any(VNE_NOTES[k][3] == c[0] for k in _have)]",
+      "    _cur = cat if cat in [c[0] for c in _cats] else (_cats[0][0] if _cats else None)",
+      "    _list = [k for k in reversed(_have) if VNE_NOTES[k][3] == _cur]",
+      "    _sel = sel if sel in _list else (_list[0] if _list else None)",
+      `    _fw, _fh = int(${W} * 0.8), int(${H} * 0.8)`,
+      "    _lw = int(_fw * 0.3)",
+      "    _rw, _bh = _fw - _lw - 110, _fh - 190",
+      'key "game_menu" action Hide("vne_notebook")',
+      'add Solid("#000000a0")',
+      "frame:",
+      "    align (0.5, 0.5) xysize (_fw, _fh) padding (34, 26)",
+      '    background Solid("#1d2030")',
+      "    vbox:",
+      "        spacing 16",
+      "        hbox:",
+      "            xfill True",
+      '            text "Блокнот" size 36 color "#ffd27a"',
+      '            textbutton "Закрыть" action Hide("vne_notebook") xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"',
+      "        if not _have:",
+      '            text "Пока ничего не записано." size 24 color "#8a8fa0"',
+      "        else:",
+      "            hbox:",
+      "                spacing 26",
+      "                for c, t in _cats:",
+      '                    textbutton (t + (" •" if any(VNE_NOTES[k][3] == c for k in vne_notes_new) else "")) action SetScreenVariable("cat", c) selected (c == _cur) text_size 26 text_idle_color "#8a8fa0" text_hover_color "#ffffff" text_selected_color "#ffd27a"',
+      "            hbox:",
+      "                spacing 40",
+      "                viewport:",
+      '                    xsize _lw ysize _bh mousewheel True draggable True',
+      "                    vbox:",
+      "                        spacing 8",
+      "                        for k in _list:",
+      '                            textbutton (("• " if k in vne_notes_new else "") + VNE_NOTES[k][0]) action [SetScreenVariable("sel", k), Function(vne_note_read, k)] selected (k == _sel) text_size 22 text_idle_color "#c8ccd8" text_hover_color "#ffffff" text_selected_color "#ffd27a" xfill True',
+      "                if _sel:",
+      "                    viewport:",
+      "                        xsize _rw ysize _bh mousewheel True draggable True",
+      "                        vbox:",
+      "                            spacing 14",
+      "                            if VNE_NOTES[_sel][2]:",
+      '                                add Transform(VNE_NOTES[_sel][2], xysize=(_rw, int(_bh * 0.45)), fit="contain") xalign 0.0',
+      '                            text VNE_NOTES[_sel][0] size 32 color "#ffffff"',
+      '                            text VNE_NOTES[_sel][1] size 23 color "#d8dbe6"',
+      "if _sel and _sel in vne_notes_new:",
+      "    timer 0.6 action Function(vne_note_read, _sel)",
+    ]) emit(1, l);
+    out.push("");
+  }
 
   // --- магазины ---
   for (const sh of mods.items ? shops : []) {
@@ -1006,7 +1088,7 @@ function generate(project) {
     emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.18)");
     out.push("");
     const imgExpr = name => String(name).includes("[") ? `DynamicImage(${py(name)})` : str(name);
-    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
+    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
       prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")' };
     const item = (it, ind, pname) => {
       const where = `Панель «${pname}»`;
@@ -1041,6 +1123,7 @@ function generate(project) {
             let act = ACT[x.action];
             if (x.action === "bag" && !hasBag) return null;        // нет предметов — кнопка не нужна
             if (x.action === "journal" && !hasJournal) return null;
+            if (x.action === "notebook" && !hasNotes) return null;
             if (x.action === "panel") {
               const tp = panels.find(q => q.id === x.panel);
               if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
@@ -1488,6 +1571,12 @@ function generate(project) {
           const q = quests.find(x => x.id === ln.quest);
           if (!q) { warnings.push(`${where}: в команде «Задание» не выбрано задание.`); break; }
           emit(1, `$ vne_quest(${py(questKey(q))}, ${py(["active", "done", "failed"].includes(ln.state) ? ln.state : "active")})`);
+          break;
+        }
+        case "note": {
+          const x = notes.find(y => y.id === ln.note);
+          if (!x) { warnings.push(`${where}: в команде «Блокнот» не выбрана запись.`); break; }
+          emit(1, `$ vne_note(${py(noteKey(x))}${ln.op === "remove" ? ", False" : ""})`);
           break;
         }
         case "hud": {

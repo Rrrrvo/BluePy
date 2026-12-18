@@ -50,7 +50,7 @@ const TYPES = {
   say: "Реплика", bg: "Фон", show: "Показать", hide: "Скрыть", music: "Музыка", sound: "Звук",
   choice: "Выбор", if: "Условие", jump: "Переход", stat: "Стат", time: "Время", map: "Карта", set: "Переменная",
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
-  item: "Предмет", shop: "Магазин", quest: "Задание",
+  item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
   "game:present": "Предъявить улику", "game:board": "Доска улик",
@@ -673,6 +673,19 @@ function lineBody(l, idx, s) {
             h("button", { class: (l.state || "active") === v ? "on" : "", onclick: () => { l.state = v; changed(true); } }, t)))),
         h("select", { style: "width:100%", onchange: e => { l.quest = e.target.value; changed(true); } },
           h("option", { value: "" }, "— задание —"), ...P.quests.map(x => h("option", { value: x.id, selected: x.id === l.quest }, x.name)))];
+    case "note": {
+      if (!P.notes.length) return [h("div", { class: "muted" }, "В блокноте ещё нет записей."), h("button", { onclick: () => { questsState.tab = "notes"; setView("quests"); } }, "Создать запись →")];
+      const nt = P.notes.find(x => x.id === l.note);
+      return [h("div", { class: "row" },
+          h("div", { class: "seg fixed" }, ...[["add", "✎ записать"], ["remove", "вычеркнуть"]].map(([v, t]) =>
+            h("button", { class: (l.op || "add") === v ? "on" : "", onclick: () => { l.op = v; changed(true); } }, t))),
+          h("select", { class: l.note && nt ? "" : "bad", onchange: e => { l.note = e.target.value; changed(true); } },
+            h("option", { value: "" }, "— запись —"), ...NOTE_CATS.map(([k, t]) => {
+              const xs = P.notes.filter(x => (x.cat || "clues") === k);
+              return xs.length ? h("optgroup", { label: t }, ...xs.map(x => h("option", { value: x.id, selected: x.id === l.note }, x.title))) : null;
+            }))),
+        nt ? h("div", { class: "stat-sum" }, (l.op === "remove" ? "Запись пропадёт из блокнота: " : "Игрок увидит «В блокноте: " + nt.title + "». ") + (l.op === "remove" ? nt.title : (nt.text || "").slice(0, 120))) : null];
+    }
     case "jump":
       return [h("div", { class: "row" }, sceneSelect(l, "target")),
         inp(l, "cond", { placeholder: "условие (необязательно), напр. affection >= 2", style: "font-family:var(--mono)" })];
@@ -790,6 +803,7 @@ function newLine(type) {
     map: { map: P.maps[0]?.id || "" }, hud: { visible: true },
     item: { item: P.items[0]?.id || "", op: "give", n: "1" }, shop: { shop: P.shops[0]?.id || "" },
     quest: { quest: P.quests[0]?.id || "", state: "active" },
+    note: { note: "", op: "add" },
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
@@ -870,7 +884,7 @@ const CMD_GROUPS = [
   { name: "Симулятор", module: "sim", items: ["stat", "time", "hud"] },
   { name: "Карты", module: "maps", items: ["map"] },
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
-  { name: "Задания", module: "quests", items: ["quest"] },
+  { name: "Задания и блокнот", module: "quests", items: ["quest", "note"] },
   { name: "Для опытных", items: ["raw"] },
 ];
 const CMD_HINT = {
@@ -883,7 +897,7 @@ const CMD_HINT = {
   game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
-  raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание",
+  raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",
 };
 function addBar(s) {
   const add = t => { closeCmdMenu(); s.lines.push(newLine(t)); changed(true); focusLine(s.lines.length - 1); };
@@ -913,7 +927,7 @@ const MODULES = [
   { id: "maps", name: "Карты и локации", desc: "Карта города, по которой ходит игрок; локации, события в локациях." },
   { id: "sim", name: "Статы, время и HUD", desc: "Симпатия, деньги, энергия; дни и части дня; плашка с датой и статами." },
   { id: "items", name: "Предметы и магазины", desc: "Сумка игрока, подарки и ключи, магазины с ценами. Условия «есть ли предмет»." },
-  { id: "quests", name: "Журнал заданий", desc: "Задания: взято / выполнено / провалено, кнопка «Задания» в игре." },
+  { id: "quests", name: "Задания и блокнот", desc: "Задания (взято / выполнено / провалено) и блокнот героя с записями; кнопки «Задания» и «Блокнот» в игре." },
 ];
 const moduleOn = id => !!(P.modules && P.modules[id]);
 
@@ -1040,6 +1054,7 @@ function ifSubject(w) {
   if (w.startsWith("v:")) return w.slice(2);
   if (w.startsWith("i:")) { const it = P.items.find(x => x.id === w.slice(2)); return it ? "предмет «" + it.name + "»" : "⚠ удалённый предмет"; }
   if (w.startsWith("q:")) { const q = P.quests.find(x => x.id === w.slice(2)); return q ? "задание «" + q.name + "»" : "⚠ удалённое задание"; }
+  if (w.startsWith("n:")) { const x = P.notes.find(y => y.id === w.slice(2)); return x ? "запись «" + x.title + "»" : "⚠ удалённая запись"; }
   return { day: "день", period: "часть дня", weekday: "день недели", code: "код", chance: "шанс" }[w] || "?";
 }
 function ifValText(c) {
@@ -1047,6 +1062,7 @@ function ifValText(c) {
   if (c.what === "period") return cal.periods[c.val] ?? c.val;
   if (c.what === "weekday") return cal.weekdays[c.val] ?? c.val;
   if (String(c.what).startsWith("q:")) return VNGen.QUEST_STATES[c.val] || "взято";
+  if (String(c.what).startsWith("n:")) return c.val === "no" ? "не записано" : "записано";
   return c.val === "" || c.val == null ? "?" : c.val;
 }
 // короткая подпись для стрелки в графе
@@ -1079,6 +1095,8 @@ function ifEditor(l) {
       : c.what === "chance" ? h("span", { class: "row fixed" }, inp(c, "val", { type: "number", min: "1", max: "100", class: "if-val stat-val", placeholder: "50", after: updateSum }), h("span", { class: "muted" }, "% — случайно"))
       : String(c.what).startsWith("q:") ? h("select", { class: "if-val", onchange: e => { c.val = e.target.value; changed(false); updateSum(); } },
         ...Object.entries(VNGen.QUEST_STATES).map(([k, t]) => h("option", { value: k, selected: (c.val || "active") === k }, t)))
+      : String(c.what).startsWith("n:") ? h("select", { class: "if-val", onchange: e => { c.val = e.target.value; changed(false); updateSum(); } },
+        h("option", { value: "yes", selected: c.val !== "no" }, "записано"), h("option", { value: "no", selected: c.val === "no" }, "не записано"))
       : inp(c, "val", { class: "if-val stat-val", placeholder: "10", after: updateSum });
     if ((c.what === "period" || c.what === "weekday") && (c.val === "" || c.val == null)) c.val = "0";
     return h("div", { class: "if-cond" }, h("div", { class: "if-row" },
@@ -1087,6 +1105,7 @@ function ifEditor(l) {
         c.what = e.target.value;
         if (c.what === "period" || c.what === "weekday") { c.val = "0"; c.op = "=="; }
         if (c.what.startsWith("q:")) { c.val = "active"; c.op = "=="; }
+        if (c.what.startsWith("n:")) { c.val = "yes"; c.op = "=="; }
         if (c.what.startsWith("i:")) { c.val = "1"; c.op = ">="; }
         if (c.what === "chance") c.val = "50";
         changed(true);
@@ -1105,11 +1124,13 @@ function ifEditor(l) {
           h("option", { value: "i:" + it.id, selected: c.what === "i:" + it.id }, it.name))) : null,
         moduleOn("quests") && P.quests.length ? h("optgroup", { label: "Задания" }, ...P.quests.map(q =>
           h("option", { value: "q:" + q.id, selected: c.what === "q:" + q.id }, q.name))) : null,
+        moduleOn("quests") && P.notes.length ? h("optgroup", { label: "Блокнот" }, ...P.notes.map(x =>
+          h("option", { value: "n:" + x.id, selected: c.what === "n:" + x.id }, x.title))) : null,
         h("option", { value: "chance", selected: c.what === "chance" }, "🎲 случайный шанс"),
         h("option", { value: "code", selected: c.what === "code" }, "свой код Ren'Py…"),
         c.what && ifSubject(c.what).startsWith("⚠") ? h("option", { value: c.what, selected: true }, "⚠ удалённый стат") : null)),
       h("div", { class: "if-row if-cmp" },
-      c.what === "code" || c.what === "chance" ? null : h("select", { class: "if-op", onchange: e => { c.op = e.target.value; changed(false); updateSum(); } },
+      c.what === "code" || c.what === "chance" || String(c.what).startsWith("n:") ? null : h("select", { class: "if-op", onchange: e => { c.op = e.target.value; changed(false); updateSum(); } },
         ...VNGen.IF_OPS.map(op => h("option", { value: op, selected: (c.op || ">") === op }, `${op.replace(">=", "≥").replace("<=", "≤").replace("!=", "≠").replace("==", "=")}  ${IF_OP_NAMES[op]}`))),
       valField,
       h("button", { class: "mini fixed", title: "Убрать пункт", disabled: l.conds.length < 2, onclick: () => { l.conds.splice(ci, 1); changed(true); } }, "✕")));
@@ -1597,7 +1618,7 @@ function renderAll() {
 function normalizeProject() {
   P.characters ||= []; P.variables ||= []; P.scenes ||= [];
   P.stats ||= []; P.maps ||= [];
-  P.items ||= []; P.shops ||= []; P.recipes ||= []; P.quests ||= []; P.gallery ||= [];
+  P.items ||= []; P.shops ||= []; P.recipes ||= []; P.quests ||= []; P.notes ||= []; P.gallery ||= [];
   // старые проекты: включаем модули, которые уже используются
   P.modules ||= {
     maps: P.maps.length > 0 || P.scenes.some(s => s.lines.some(l => l.type === "map")),
@@ -1605,7 +1626,7 @@ function normalizeProject() {
   };
   P.calendar = Object.assign({}, VNGen.DEFAULT_CALENDAR, P.calendar || {});
   P.modules.items ??= P.items.length > 0;
-  P.modules.quests ??= P.quests.length > 0;
+  P.modules.quests ??= P.quests.length > 0 || P.notes.length > 0;
   P.ui ||= {};
   P.ui.fonts ||= {};
   P.ui.menu = Object.assign({ enabled: false, bg: "", frame: true, layout: "left", title: P.name || "", titlePos: "top", titleSize: 60,

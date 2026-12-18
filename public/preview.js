@@ -381,6 +381,11 @@ function pvStep() {
       if (q) pvNote(`${{ active: "Новое задание", done: "Задание выполнено", failed: "Задание провалено" }[l.state || "active"]}: ${q.name}`, "stat");
       return next();
     }
+    case "note": {
+      const x = P.notes.find(y => y.id === l.note);
+      if (x) pvNote(`${l.op === "remove" ? "Вычеркнуто из блокнота" : "📓 В блокноте"}: ${x.title}`, "stat");
+      return next();
+    }
     case "time": pvNote("🕐 время идёт"); return next();
     case "shop": { const sh = P.shops.find(x => x.id === l.shop); pvNote(`🛒 открывается магазин «${sh?.name || "?"}»`); return next(); }
     case "hud": pvNote(l.visible === false ? "HUD скрыт" : "HUD показан"); return next();

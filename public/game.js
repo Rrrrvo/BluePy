@@ -162,6 +162,7 @@ function storyCheck() {
       if (l.type === "item" && !P.items.some(x => x.id === l.item)) add("error", `${n}: не выбран предмет.`, s.id);
       if (l.type === "shop" && !P.shops.some(x => x.id === l.shop)) add("error", `${n}: не выбран магазин.`, s.id);
       if (l.type === "quest" && !P.quests.some(x => x.id === l.quest)) add("error", `${n}: не выбрано задание.`, s.id);
+      if (l.type === "note" && !P.notes.some(x => x.id === l.note)) add("error", `${n}: в команде «Блокнот» не выбрана запись.`, s.id);
       if (l.type === "stat" && !P.stats.some(x => x.id === l.stat)) add("error", `${n}: не выбран стат.`, s.id);
     });
     if (s.lines.length && !ended && !s.ending?.on)

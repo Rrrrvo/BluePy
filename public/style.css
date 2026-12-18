@@ -337,6 +337,9 @@ select.if-val { flex: 0 0 110px; }
 .mg-linkadd button { white-space: nowrap; flex: 1 0 auto; }
 .mg-linkadd select { flex: 1 1 110px; min-width: 110px; }
 .mg-warn { color: var(--warn, #ffb35a); background: #ffb35a14; border: 1px solid #ffb35a55; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+.note-card .note-img input { flex: 1; min-width: 0; }
+.note-card .note-img img.thumb { width: 48px; height: 48px; object-fit: contain; flex: none; }
+.note-card textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .recipes { display: grid; gap: 10px; }
 .recipe { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 6px; max-width: 560px; }
 .recipe select { flex: 1; min-width: 0; }

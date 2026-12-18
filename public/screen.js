@@ -183,6 +183,7 @@ function itemCard(p, it, i, upd, redraw) {
       title = (it.text || it.icon || "Кнопка") + " → " + (VNGen.BUTTON_ACTIONS[it.action] || "?").toLowerCase();
       if (it.action === "bag" && !(moduleOn("items") && P.items.length)) warn = "Нет предметов или модуль выключен — кнопки не будет.";
       if (it.action === "journal" && !(moduleOn("quests") && P.quests.length)) warn = "Нет заданий или модуль выключен — кнопки не будет.";
+      if (it.action === "notebook" && !(moduleOn("quests") && P.notes.length)) warn = "В блокноте нет записей или модуль выключен — кнопки не будет.";
       const others = panelsEdit().filter(x => x !== p);
       body = [
         inp(it, "text", { placeholder: "Текст кнопки", after: redraw }),
@@ -277,6 +278,7 @@ function screenStage(interactive) {
         case "button": {
           if (it.action === "bag" && !(moduleOn("items") && P.items.length)) return null;
           if (it.action === "journal" && !(moduleOn("quests") && P.quests.length)) return null;
+          if (it.action === "notebook" && !(moduleOn("quests") && P.notes.length)) return null;
           const icon = it.icon && uiImgUrl(it.icon);
           const showText = !(it.hideText && icon) && it.text;
           const bg = it.box ? hexAlpha(it.bg, it.alpha) : "transparent";
@@ -344,7 +346,7 @@ function panelButtonNote(action, label) {
   const has = (Array.isArray(P.ui.panels) ? P.ui.panels : VNGen.legacyPanels(P)).some(p => (p.items || []).some(it => it.type === "button" && it.action === action));
   const go = () => { uiState.tab = "screen"; localStorage.setItem("vne_uitab", "screen"); setView("ui"); };
   return h("div", { class: "row" },
-    h("span", { class: "muted" }, has ? `Кнопка «${label}» есть на экране игры.` : `Кнопки «${label}» на экране игры нет — игрок не сможет открыть ${action === "bag" ? "сумку" : "журнал"}.`),
+    h("span", { class: "muted" }, has ? `Кнопка «${label}» есть на экране игры.` : `Кнопки «${label}» на экране игры нет — игрок не сможет открыть ${action === "bag" ? "сумку" : action === "notebook" ? "блокнот" : "журнал"}.`),
     has ? h("button", { class: "link-btn fixed", onclick: go }, "Вид и положение →")
       : h("button", { class: "fixed", onclick: () => {
         const list = panelsEdit();
@@ -360,7 +362,7 @@ function panelButtonNote(action, label) {
 const MENU_ACTS = ["save", "load", "prefs", "history", "menu"];
 const MENU_ACT_NAMES = { save: "Сохранить", load: "Загрузить", prefs: "Настройки", history: "История реплик", menu: "Меню игры (пауза)" };
 const ACTION_GROUPS = [
-  ["Открыть", [["bag", "Сумку"], ["journal", "Задания"], ["map", "Карту"], ["panel", "Показать/скрыть панель"], ["gamemenu", "Пункт меню игры…"]]],
+  ["Открыть", [["bag", "Сумку"], ["journal", "Задания"], ["notebook", "Блокнот"], ["map", "Карту"], ["panel", "Показать/скрыть панель"], ["gamemenu", "Пункт меню игры…"]]],
   ["Сюжет и игра", [["var", "Изменить переменную или стат"], ["scene", "Перейти в сцену"], ["time", "Сдвинуть время"], ["skip", "Пропуск"], ["auto", "Авточтение"]]],
   ["Звук и сообщения", [["sound", "Проиграть звук"], ["notify", "Показать уведомление"], ["window", "Окно с информацией"]]],
   ["Другое", [["code", "Своё действие (код)"]]],
