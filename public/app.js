@@ -255,6 +255,7 @@ function edgesOf(s) {
       if (l.lose) res.push({ to: l.lose, label: "✘ проигрыш", cond: true });
     }
     if (l.type === "choice") for (const o of l.options || []) if (o.target) res.push({ to: o.target, label: o.text, cond: !!o.cond });
+    if (l.type === "choice" && Number(l.timer) > 0 && (l.timeout === "" || l.timeout == null) && l.timeoutTo) res.push({ to: l.timeoutTo, label: "⏱ промолчал", cond: true });
   }
   return res;
 }
@@ -791,6 +792,15 @@ function lineBody(l, idx, s) {
             inp(o, "cond", { placeholder: "показывать если…", style: "font-family:var(--mono)" }),
             inp(o, "code", { placeholder: "при выборе: $ …", style: "font-family:var(--mono)" })))),
         h("button", { onclick: () => { l.options.push({ text: "", target: "", cond: "", code: "" }); changed(true); } }, "+ вариант"),
+        h("div", { class: "row" },
+          h("span", { class: "fixed muted" }, "⏱ На время"),
+          inp(l, "timer", { type: "number", min: "0", step: "0.5", class: "stat-val fixed", placeholder: "нет", title: "Секунд на выбор; пусто или 0 — без таймера", after: () => {} }, true),
+          h("span", { class: "fixed muted" }, "сек.")),
+        Number(l.timer) > 0 ? h("div", { class: "row" }, h("select", { title: "Что будет, если игрок не успел", onchange: e => { l.timeout = e.target.value; changed(true); } },
+            h("option", { value: "" }, "не успел — промолчать"),
+            ...l.options.map((o, oi) => h("option", { value: String(oi), selected: String(l.timeout) === String(oi) }, "не успел — как «" + (o.text || "Вариант " + (oi + 1)) + "»")))) : null,
+        Number(l.timer) > 0 && (l.timeout === "" || l.timeout == null) ? h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Промолчал →"), sceneSelect(l, "timeoutTo", "— продолжить сцену —")) : null,
+        Number(l.timer) > 0 ? h("div", { class: "muted", style: "font-size:11px" }, "Над вариантами бежит полоса времени (вид — «Интерфейс» → «Диалог и выбор»). Если игрок не выбрал вовремя — сработает выбранное выше.") : null,
       ];
   }
   return [];
@@ -1036,6 +1046,7 @@ function deleteScene(id) {
     if (l.type === "jump" && l.target === id) l.target = "";
     if (l.type === "if") { if (l.then === id) l.then = ""; if (l.else === id) l.else = ""; }
     if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; }
+    if (l.type === "choice" && l.timeoutTo === id) l.timeoutTo = "";
     if (l.type === "battle") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.fleeTo === id) l.fleeTo = ""; }
   }
   for (const c of P.characters) for (const e of c.schedule || []) if (e.target === id) e.target = "";

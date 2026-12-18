@@ -64,6 +64,8 @@ const SAY_DEFAULTS = { enabled: false, look: "color", bg: "#000000", alpha: 75, 
   textX: 268, textY: 50, textW: 744, textSize: 22, textColor: "#ffffff", nameX: 240, nameY: 0, nameSize: 30, nameBg: "", nameAlpha: 80 };
 const CHOICE_DEFAULTS = { enabled: false, look: "color", width: 790, textSize: 22, color: "#cccccc", hoverColor: "#ffffff",
   bg: "#000000", alpha: 60, hover: "#2a4f6a", hoverAlpha: 90, image: "", hoverImage: "", y: 270, spacing: 15, align: "center", padY: 8 };
+// выбор на время: полоса над вариантами
+const CTIMER_DEFAULTS = { color: "#ffd27a", bg: "#000000", alpha: 50, width: 40, height: 10, y: 22 };
 const SPLASH_DEFAULTS = { enabled: false, bg: "#000000", fade: 0.7, skippable: true, music: "", slides: [] };
 const CREDITS_DEFAULTS = { enabled: false, text: "", bg: "#000000", color: "#ffffff", headColor: "#ffd27a", size: 30, time: 20, music: "" };
 // строки титров: «# Заголовок», пустая строка — отступ
@@ -1096,6 +1098,23 @@ function generate(project) {
     out.push("");
   }
 
+
+  // --- выбор на время: обычный экран выбора + полоса времени; по истечении — скрытый вариант «__vne_to» ---
+  if (scenes.some(s => (s.lines || []).some(l => l.type === "choice" && num(l.timer) > 0))) {
+    const CT = uiConf(project, "ctimer", CTIMER_DEFAULTS);
+    const cc = (k) => /^#[0-9a-f]{6}$/i.test(CT[k] || "") ? CT[k] : CTIMER_DEFAULTS[k];
+    out.push("screen vne_tchoice(items, t=5.0):");
+    emit(1, '$ vne_vis = [i for i in items if i.caption != "__vne_to"]');
+    emit(1, '$ vne_to = [i for i in items if i.caption == "__vne_to"]');
+    emit(1, "use choice(vne_vis)");
+    emit(1, "if vne_to:");
+    emit(2, "timer t action vne_to[0].action");
+    emit(1, "bar:");
+    emit(2, "value AnimatedValue(0, t, t, t)");
+    emit(2, `xalign 0.5 ypos int(${H} * ${(Math.max(0, Math.min(95, num(CT.y, 22))) / 100).toFixed(3)}) xsize int(${W} * ${(Math.max(5, Math.min(100, num(CT.width, 40))) / 100).toFixed(3)}) ysize ${Math.max(2, Math.floor(num(CT.height, 10)))}`);
+    emit(2, `left_bar Solid("${cc("color")}") right_bar Solid("${hexA(cc("bg"), CT.alpha === "" ? 50 : CT.alpha)}") thumb None`);
+    out.push("");
+  }
 
   // --- мини-игры: экраны подключаются, только если в сюжете есть команда «Мини-игра» ---
   if (scenes.some(s => (s.lines || []).some(l => l.type === "game"))) {
@@ -2784,17 +2803,28 @@ function generate(project) {
           break;
         }
         case "choice": {
-          emit(1, "menu:");
-          if (ln.prompt) emit(2, str(ln.prompt));
           const opts = ln.options || [];
+          const secs = Math.max(0, num(ln.timer));
+          // выбор на время: свой экран вокруг обычного choice + скрытый вариант «не успел»
+          emit(1, secs > 0 && opts.length ? `menu (screen="vne_tchoice", t=${secs}):` : "menu:");
+          if (ln.prompt) emit(2, str(ln.prompt));
           if (!opts.length) { warnings.push(`${where}: выбор без вариантов.`); emit(2, `"…":`); emit(3, "pass"); }
           let allJump = opts.length > 0;
-          for (const o of opts) {
-            emit(2, `${str(o.text || "…")}${o.cond ? " if " + o.cond : ""}:`);
+          const body = o => {
             if (o.code) emit(3, `$ ${o.code}`);
             const t = o.target ? target(o.target, where) : null;
             if (t) emit(3, `jump ${t}`);
             else { if (!o.code) emit(3, "pass"); allJump = false; }
+          };
+          for (const o of opts) {
+            emit(2, `${str(o.text || "…")}${o.cond ? " if " + o.cond : ""}:`);
+            body(o);
+          }
+          if (secs > 0 && opts.length) {
+            emit(2, '"__vne_to":');
+            const ti = ln.timeout === "" || ln.timeout == null ? -1 : Math.floor(num(ln.timeout, -1));
+            if (opts[ti]) body(opts[ti]);
+            else body({ target: ln.timeoutTo, code: "" });
           }
           terminated = allJump;
           break;
@@ -3056,7 +3086,7 @@ function generate(project) {
 
 const API = { BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  SAY_DEFAULTS, CHOICE_DEFAULTS, CTIMER_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

@@ -285,7 +285,14 @@ function pvStep() {
           if (o.cond) pvNote("условие варианта в превью не проверяется: " + o.cond);
           if (o.target) pvGo(o.target, "→ " + (scene(o.target)?.title || ""));
           else { PV.idx++; pvRun(); }
-        } }, pvFill(o.text) || "(пустой вариант)", o.cond ? h("small", {}, " ⚑") : null))));
+        } }, pvFill(o.text) || "(пустой вариант)", o.cond ? h("small", {}, " ⚑") : null)),
+          Number(l.timer) > 0 ? h("button", { class: "pv-timeout", onclick: () => {
+            PV.waiting = null;
+            const o = (l.options || [])[Number(l.timeout)];
+            const t = l.timeout === "" || l.timeout == null || !o ? l.timeoutTo : o.target;
+            pvNote(`⏱ не успел за ${l.timer} с` + (o ? ` — как «${o.text}»` : " — промолчал"));
+            if (t) pvGo(t, "→ " + (scene(t)?.title || "")); else { PV.idx++; pvRun(); }
+          } }, `⏱ ${l.timer} с — не успеть`) : null));
       return "wait";
     }
     case "if": {

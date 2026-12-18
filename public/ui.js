@@ -243,7 +243,16 @@ function saySection(redraw) {
       h("div", { class: "grid3" }, b.num("textSize", "Размер текста", 22), b.color("color", "Текст"), b.color("hoverColor", "Текст при наведении")),
       h("div", { class: "grid3" }, b.num("width", "Ширина кнопки", 790), b.num("padY", "Поле сверху/снизу", 8), b.num("spacing", "Между кнопками", 15)),
       h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Где"), b.seg("align", [["left", "слева"], ["center", "по центру"], ["right", "справа"]]),
-        h("span", { class: "fixed muted" }, "высота центра"), inp(ch, "y", { type: "number", class: "stat-val", placeholder: "270", after: redraw }))) : null);
+        h("span", { class: "fixed muted" }, "высота центра"), inp(ch, "y", { type: "number", class: "stat-val", placeholder: "270", after: redraw }))) : null,
+    ctimerSection(redraw));
+}
+function ctimerSection(redraw) {
+  const ct = cfgEdit("ctimer", VNGen.CTIMER_DEFAULTS), c = cfgFields(ct, redraw);
+  return h("div", {},
+    h("h2", {}, "Выбор на время"),
+    h("p", { class: "hint" }, "У команды «Выбор» можно задать секунды на ответ (строка «⏱ На время»). Над вариантами побежит полоса; не успел — промолчал или сработал выбранный вариант."),
+    h("div", { class: "grid3" }, c.color("color", "Цвет полосы"), c.bgAlpha("bg", "alpha", "Подложка"), h("span")),
+    h("div", { class: "grid3" }, c.num("width", "Ширина, % экрана", 40, { min: "5", max: "100" }), c.num("height", "Толщина", 10), c.num("y", "Сверху, % экрана", 22, { min: "0", max: "95" })));
 }
 function sayStage(kind) {
   const say = VNGen.uiConf(P, "say", VNGen.SAY_DEFAULTS), ch = VNGen.uiConf(P, "choice", VNGen.CHOICE_DEFAULTS);
@@ -275,6 +284,12 @@ function sayStage(kind) {
         `background:${bgOf(i === 0)};color:${i === 0 ? (ch.enabled ? ch.hoverColor : "#fff") : (ch.enabled ? ch.color : "#ccc")};font-family:${cssFont(f.text?.file) || "inherit"}` },
         t, i === 0 ? h("small", { style: "opacity:.6" }, "  ← наведена") : null)));
     stage.append(vb);
+    if (P.scenes.some(s => s.lines.some(l => l.type === "choice" && Number(l.timer) > 0))) {
+      const CT = VNGen.uiConf(P, "ctimer", VNGen.CTIMER_DEFAULTS);
+      const w = Math.max(5, Math.min(100, Number(CT.width) || 40));
+      stage.append(h("div", { style: `position:absolute;left:${(100 - w) / 2}%;width:${w}%;top:${Math.max(0, Math.min(95, Number(CT.y) || 22))}%;height:${gpx(Number(CT.height) || 10)};background:${hexAlpha(CT.bg || "#000000", CT.alpha === "" ? 50 : CT.alpha)}` },
+        h("div", { style: `height:100%;width:60%;background:${CT.color || "#ffd27a"}` })));
+    }
   }
   return stage;
 }
