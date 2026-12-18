@@ -159,7 +159,7 @@ function itemCard(p, it, i, upd, redraw) {
     }
     case "text":
       title = it.text ? `«${String(it.text).slice(0, 30)}»` : "Текст";
-      body = [h("div", { class: "row" }, inp(it, "text", { placeholder: "напр. Деньги: [money] $", after: redraw }),
+      body = [h("div", { class: "row text-ins" }, inp(it, "text", { placeholder: "напр. Деньги: [money] $", after: redraw }),
           h("select", { class: "fixed", title: "Вставить в текст значение переменной или стата", onchange: e => {
               if (!e.target.value) return;
               it.text = (it.text || "") + (it.text && !/\s$/.test(it.text) ? " " : "") + e.target.value; upd(true);

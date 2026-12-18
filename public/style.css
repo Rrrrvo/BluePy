@@ -53,6 +53,10 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .item .row { display: flex; gap: 4px; align-items: center; }
 .item .row > * { flex: 1; }
 .item .row > .fixed { flex: 0 0 auto; }
+/* поле текста + «+ значение…»: поле занимает всё место, список — узкий справа */
+.row.text-ins { display: flex; gap: 6px; align-items: center; }
+.row.text-ins > input { flex: 1 1 auto; min-width: 0; }
+.row.text-ins > select, .row.text-ins > select.fixed { flex: 0 0 140px; width: 140px; min-width: 0; }
 input[type=color] { padding: 0; width: 28px; height: 26px; flex: 0 0 28px !important; }
 
 .asset { display: flex; align-items: center; gap: 6px; padding: 3px 2px; font-size: 12px; cursor: copy; border-radius: 4px; }
