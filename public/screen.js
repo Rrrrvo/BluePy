@@ -186,8 +186,8 @@ function itemCard(p, it, i, upd, redraw) {
       if (it.action === "notebook" && !(moduleOn("quests") && P.notes.length)) warn = "В блокноте нет записей или модуль выключен — кнопки не будет.";
       if (it.action === "relations" && !P.stats.some(s => s.owner && P.characters.some(c => c.id === s.owner))) warn = "Ни у одного персонажа нет отношений — кнопки не будет.";
       if (it.action === "phone" && !(moduleOn("phone") && (P.phone?.contacts || []).length)) warn = "Нет контактов или модуль «Телефон» выключен — кнопки не будет.";
-      if (it.action === "flow" && !P.flow?.on) warn = "Схема прохождения выключена (вкладка «Игра») — кнопки не будет.";
-      if (it.action === "codex" && !(P.codex?.on && P.codex.entries?.some(e => e.name))) warn = "Энциклопедия выключена или пуста (вкладка «Игра») — кнопки не будет.";
+      if (it.action === "flow" && !P.flow?.on) warn = "Схема прохождения выключена (модуль во вкладке «Игра») — кнопки не будет.";
+      if (it.action === "codex" && !(P.codex?.on && P.codex.entries?.some(e => e.name))) warn = "Энциклопедия выключена (модуль во вкладке «Игра») или пуста — кнопки не будет.";
       if (it.action === "profiles" && !P.characters.some(c => c.profile?.on)) warn = "Ни у одного персонажа не включён профиль — кнопки не будет.";
       const others = panelsEdit().filter(x => x !== p);
       body = [

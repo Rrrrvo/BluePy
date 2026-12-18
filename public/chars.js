@@ -3,7 +3,7 @@
 // Спрайты хранятся как обычные файлы Ren'Py: game/images/<тег>/<тег> <эмоция>.png
 // Ren'Py сам объявит из них картинки «<тег> <эмоция>», а реплика e happy "…" покажет нужную эмоцию.
 
-const charsState = { sel: null, preview: null, outfit: "" };
+const charsState = { sel: null, preview: null, outfit: "", tab: localStorage.getItem("vne_chartab") || "sprites" };
 const NAME_RE = /^[a-z0-9_]+$/;
 
 function charImages(c) {
@@ -111,7 +111,13 @@ function renderChars() {
   const live = c.live?.on ? c.live : null;
   // кадры «глаза закрыты» / «рот открыт» живут в ячейках у своей эмоции, а не отдельными карточками
   const imgs = live ? allImgs.filter(i => !liveFrameOf(i.emo) || !allImgs.some(b => b.emo === liveFrameOf(i.emo).base)) : allImgs;
-  const outfit = (c.outfits || []).find(o => o.id === charsState.outfit && o.code);
+  // разделы персонажа: показываем один за раз
+  const TABS = [["sprites", "🖼 Спрайты", charImages(c).filter(i => !liveFrameOf(i.emo)).length || ""], ["outfits", "👕 Одежда", (c.outfits || []).length || ""],
+    ["live", "✨ Живой спрайт", c.live?.on ? "вкл" : ""], ["profile", "👤 Профиль", c.profile?.on ? "вкл" : ""],
+    ["rel", "💞 Отношения", P.stats.filter(s => s.owner === c.id).length || ""], ...(moduleOn("maps") ? [["sched", "🗺 Где бывает", (c.schedule || []).length || ""]] : [])];
+  if (!TABS.some(t => t[0] === charsState.tab)) charsState.tab = "sprites";
+  const tab = charsState.tab;
+  const outfit = tab === "outfits" ? (c.outfits || []).find(o => o.id === charsState.outfit && o.code) : null;
   const ofImg = (emo, o = outfit) => o && assets.images.find(i => i.name === outfitImgName(c, o, emo));
   const prevBase = imgs.find(i => i.emo === charsState.preview) || imgs[0];
   const prevImg = prevBase && outfit ? (ofImg(prevBase.emo) || prevBase) : prevBase;
@@ -159,19 +165,21 @@ function renderChars() {
     h("p", { class: "hint" }, "Тег связывает персонажа с картинками: файл ", h("code", {}, `${c.image || "tag"} happy.png`),
       " даёт эмоцию ", h("code", {}, "happy"), ". Файл без эмоции (", h("code", {}, `${c.image || "tag"}.png`), ") — основной спрайт."),
 
-    h("h3", {}, "Спрайты и эмоции",
-      outfit ? null : h("span", {}, h("button", { class: "mini", onclick: async () => addSprites(c, await pickFiles(true)) }, "+ загрузить"))),
-    (c.outfits || []).length ? h("div", {}, h("div", { class: "seg wrap" },
-      ...[{ id: "", name: "Основная одежда" }, ...c.outfits].map(o => h("button", { class: (charsState.outfit || "") === o.id || (!outfit && !o.id) ? "on" : "",
-        onclick: () => { charsState.outfit = o.id; renderChars(); } }, o.id ? "👕 " + (o.name || o.code || "наряд") : o.name)))) : null,
-    outfit ? outfitGrid(c, outfit, imgs.filter(i => !liveFrameOf(i.emo)), live) : spriteGrid(c, imgs, live ? allImgs : null),
-    outfitsBlock(c),
-    liveBlock(c),
-    profileBlock(c),
-
-    h("h3", {}, "Отношения"),
-    relationsBlock(c),
-    moduleOn("maps") ? scheduleBlock(c) : null);
+    h("div", { class: "char-tabs" }, ...TABS.map(([id, t, n]) => h("button", { class: tab === id ? "on" : "",
+      onclick: () => { charsState.tab = id; localStorage.setItem("vne_chartab", id); renderChars(); } }, t, n !== "" ? h("span", { class: "n" }, String(n)) : null))),
+    ...(tab === "sprites" ? [
+      h("h3", {}, "Спрайты и эмоции", h("span", {}, h("button", { class: "mini", onclick: async () => addSprites(c, await pickFiles(true)) }, "+ загрузить"))),
+      spriteGrid(c, imgs, live ? allImgs : null)]
+    : tab === "outfits" ? [
+      outfitsBlock(c),
+      (c.outfits || []).length ? h("div", {}, h("div", { class: "seg wrap" },
+        ...[{ id: "", name: "Основная одежда" }, ...c.outfits].map(o => h("button", { class: (charsState.outfit || "") === o.id || (!outfit && !o.id) ? "on" : "",
+          onclick: () => { charsState.outfit = o.id; renderChars(); } }, o.id ? "👕 " + (o.name || o.code || "наряд") : o.name)))) : null,
+      outfit ? outfitGrid(c, outfit, imgs.filter(i => !liveFrameOf(i.emo)), live) : (c.outfits || []).length ? h("p", { class: "hint" }, "Выберите наряд выше, чтобы загрузить его картинки.") : null]
+    : tab === "live" ? [liveBlock(c)]
+    : tab === "profile" ? [profileBlock(c)]
+    : tab === "rel" ? [h("h3", {}, "Отношения"), relationsBlock(c)]
+    : [scheduleBlock(c)]));
 
   root.append(form, preview);
 

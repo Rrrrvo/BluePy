@@ -117,6 +117,33 @@ async function saveNow() {
   if (!r.ok) log("Ошибка сохранения: " + (r.data.error || r.status));
 }
 
+// перерисовка вкладки без прыжка прокрутки: запоминаем, где были прокручены блоки, и возвращаем
+function keepScroll(root, fn) {
+  if (!root) return fn();
+  const all = () => [root, ...root.querySelectorAll("*")];
+  const saved = [];
+  all().forEach((e, i) => { if (e.scrollTop || e.scrollLeft) saved.push([i, e.scrollTop, e.scrollLeft, e.className]); });
+  const r = fn();
+  if (saved.length) {
+    const now = all();
+    for (const [i, t, l, cls] of saved) {
+      let e = now[i];
+      if (!e || e.className !== cls) e = now.find(x => x.className === cls && x.scrollHeight > x.clientHeight);
+      if (e) { e.scrollTop = t; e.scrollLeft = l; }
+    }
+  }
+  return r;
+}
+function wrapViewsKeepScroll() {
+  for (const [k, v] of Object.entries(VIEWS)) {
+    const orig = v.render;
+    if (!orig || orig.__kept) continue;
+    const wrapped = (...a) => keepScroll($("#view-" + k), () => orig(...a));
+    wrapped.__kept = true;
+    v.render = wrapped;
+    if (orig.name && window[orig.name] === orig) window[orig.name] = wrapped;
+  }
+}
 function changed(structural = false) {
   scheduleSave();
   renderGraph();
@@ -127,9 +154,9 @@ function changed(structural = false) {
   }
 }
 
-const VIEW_MODULE = { maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle", phone: "phone" };
+const VIEW_MODULE = { maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle", phone: "phone", codex: "codex", chapters: "chapters", flow: "flow", extras: "extras" };
 // вкладки «Мир»: карты, предметы, задания, статы — во второй строке
-const WORLD_VIEWS = ["maps", "items", "quests", "sim", "battle", "phone"];
+const WORLD_VIEWS = ["maps", "items", "quests", "sim", "battle", "phone", "codex", "chapters", "flow", "extras"];
 function worldViews() { return WORLD_VIEWS.filter(v => moduleOn(VIEW_MODULE[v])); }
 function applyModules() {
   document.querySelectorAll("#viewTabs [data-view], #subnav [data-view]").forEach(b => {
@@ -152,7 +179,7 @@ function setView(v) {
   $("#subnav").classList.toggle("hidden", !inWorld);
   document.body.classList.toggle("has-sub", inWorld);
   $("#layout").classList.toggle("hidden", v !== "story");
-  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle", "phone"]) $("#view-" + k).classList.toggle("hidden", v !== k);
+  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle", "phone", "codex", "chapters", "flow", "extras"]) $("#view-" + k).classList.toggle("hidden", v !== k);
   $("#btnRunScene").classList.toggle("hidden", v !== "story");
   if (v === "story") { renderSidebar(); renderGraph(); renderInspector(); }
   else VIEWS[v].render();
@@ -681,7 +708,7 @@ function lineBody(l, idx, s) {
     }
     case "codex": {
       const C = P.codex || {}, es = (C.entries || []).filter(e => e.name);
-      if (!C.on || !es.length) return [h("div", { class: "muted" }, C.on ? "В энциклопедии ещё нет записей." : "Энциклопедия выключена."), h("button", { onclick: () => setView("game") }, "Настроить во вкладке «Игра» →")];
+      if (!C.on || !es.length) return [h("div", { class: "muted" }, C.on ? "В энциклопедии ещё нет записей." : "Модуль «Энциклопедия» выключен."), C.on ? h("button", { onclick: () => setView("codex") }, "Добавить записи: Мир → Энциклопедия →") : h("button", { onclick: () => setView("game") }, "Включить модуль во вкладке «Игра» →")];
       const e = es.find(x => x.id === l.entry);
       return [h("select", { style: "width:100%", onchange: e => { l.entry = e.target.value; changed(true); } },
           h("option", { value: "" }, "— запись —"), ...es.map(x => h("option", { value: x.id, selected: x.id === l.entry }, "📖 " + (x.cat ? x.cat + " · " : "") + x.name))),
@@ -720,7 +747,7 @@ function lineBody(l, idx, s) {
         h("div", { class: "stat-sum" }, k === "none" ? "Погода исчезнет" : k === "keep" ? "Погода не меняется" : "Погода останется и при смене фона — до команды «Погода → убрать»")];
     }
     case "ach": {
-      if (!P.achievements.length) return [h("div", { class: "muted" }, "В проекте ещё нет достижений."), h("button", { onclick: () => setView("game") }, "Создать во вкладке «Игра» →")];
+      if (!P.achievements.length) return [h("div", { class: "muted" }, "В проекте ещё нет достижений."), h("button", { onclick: () => setView("extras") }, "Создать: Мир → Дополнения →")];
       const a = P.achievements.find(x => x.id === l.ach);
       return [h("select", { style: "width:100%", onchange: e => { l.ach = e.target.value; changed(true); } },
           h("option", { value: "" }, "— достижение —"), ...P.achievements.map(x => h("option", { value: x.id, selected: x.id === l.ach }, "🏆 " + (x.name || "(без названия)")))),
@@ -1000,7 +1027,8 @@ function setupLineDrag(linesEl, s) {
 // ---- меню добавления команд: частые — на виду, остальные — в «ещё» по разделам ----
 const CMD_MAIN = ["say", "bg", "show", "choice"];
 const CMD_GROUPS = [
-  { name: "Сцена и персонажи", items: ["hide", "outfit", "chapter", "weather", "fx", "pause", "input", "credits"] },
+  { name: "Сцена и персонажи", items: ["hide", "outfit", "profile", "weather", "fx", "pause", "input", "credits"] },
+  { name: "Главы", module: "chapters", items: ["chapter"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
   { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
   { name: "Мини-игры", items: ["game"] },
@@ -1009,7 +1037,8 @@ const CMD_GROUPS = [
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
   { name: "Задания и блокнот", module: "quests", items: ["quest", "note"] },
   { name: "Бои", module: "battle", items: ["battle", "skill"] },
-  { name: "Достижения и знания", items: ["ach", "codex", "profile"] },
+  { name: "Достижения", module: "extras", items: ["ach"] },
+  { name: "Энциклопедия", module: "codex", items: ["codex"] },
   { name: "Телефон", module: "phone", items: ["phone"] },
   { name: "Для опытных", items: ["raw"] },
 ];
@@ -1056,6 +1085,10 @@ const MODULES = [
   { id: "items", name: "Предметы и магазины", desc: "Сумка игрока, подарки и ключи, магазины с ценами. Условия «есть ли предмет»." },
   { id: "quests", name: "Задания и блокнот", desc: "Задания (взято / выполнено / провалено) и блокнот героя с записями; кнопки «Задания» и «Блокнот» в игре." },
   { id: "battle", name: "Бои и способности", desc: "Враги, способности героя, бои пошаговые или на реакцию; зелья из сумки и награда за победу." },
+  { id: "codex", name: "Энциклопедия", desc: "Словарь мира: места, термины, события. Слова в репликах становятся ссылками; записи открываются по ходу игры." },
+  { id: "chapters", name: "Главы", desc: "Команда «Глава» с заставкой «Глава 2. Название»; в главном меню — начать с любой открытой главы." },
+  { id: "flow", name: "Схема прохождения", desc: "Дерево сцен для игрока: пройденное подписано, следующие шаги — «???»; пересмотр сцен из меню." },
+  { id: "extras", name: "Галерея, музыка и достижения", desc: "Открываемые картинки (CG), музыкальная комната и достижения — экраны в главном меню." },
   { id: "phone", name: "Телефон и сообщения", desc: "Переписка с персонажами: сообщения с «печатает…», фото, ответы игрока с развилками; телефон на экране игры." },
 ];
 const moduleOn = id => !!(P.modules && P.modules[id]);
@@ -1792,6 +1825,13 @@ function normalizeProject() {
   P.modules.quests ??= P.quests.length > 0 || P.notes.length > 0;
   P.modules.phone ??= !!(P.phone && (P.phone.contacts || []).length);
   P.modules.battle ??= !!(P.battle && ((P.battle.enemies || []).length || (P.battle.skills || []).length));
+  // энциклопедия и схема включаются модулем; флаги данных идут за ним
+  P.codex ||= { entries: [] }; P.flow ||= {};
+  P.modules.codex ??= !!P.codex.on;
+  P.modules.flow ??= !!P.flow.on;
+  P.codex.on = !!P.modules.codex; P.flow.on = !!P.modules.flow;
+  P.modules.chapters ??= P.scenes.some(s => s.lines.some(l => l.type === "chapter"));
+  P.modules.extras ??= (P.gallery || []).length > 0 || (P.achievements || []).length > 0 || (P.music || []).length > 0;
   P.ui ||= {};
   P.ui.fonts ||= {};
   P.ui.menu = Object.assign({ enabled: false, bg: "", frame: true, layout: "left", title: P.name || "", titlePos: "top", titleSize: 60,
@@ -1813,6 +1853,12 @@ window.addEventListener("DOMContentLoaded", async function init() {
   const pr = await api("/api/project");
   P = pr.data.project; projectFile = pr.data.file;
   normalizeProject();
+  wrapViewsKeepScroll();
+  {
+    const orig = renderInspector;
+    let lastSel = null;
+    window.renderInspector = (...a) => { const same = lastSel === sel; lastSel = sel; return same ? keepScroll($("#inspector"), () => orig(...a)) : orig(...a); };
+  }
   histInit();
   await loadAssets();
   sel = P.startScene || P.scenes[0]?.id || null;

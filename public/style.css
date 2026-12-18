@@ -791,3 +791,17 @@ details.newproj label.chk { margin-top: 10px; }
 @keyframes pvrise { 0% { opacity: .2; } 50% { opacity: 1; } 100% { bottom: 105%; transform: translateX(var(--dx)); opacity: .2; } }
 .pv-chcard { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; animation: pvchin .5s; }
 @keyframes pvchin { from { opacity: 0; } }
+
+/* вкладки «Мира» из разделов: энциклопедия, главы, схема, дополнения */
+.world-view { overflow: auto; display: block; }
+.world-page.one { max-width: 980px; margin: 0 auto; }
+
+/* разделы персонажа */
+.char-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-top: 6px; position: sticky; top: -14px; background: var(--bg, #15161b); z-index: 2; padding-top: 6px; }
+.char-tabs button { font-size: 12px; padding: 4px 10px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: var(--muted); }
+.char-tabs button.on { background: var(--accent-bg, #2a3150); border-color: var(--line); color: var(--text); }
+.char-tabs .n { margin-left: 5px; font-size: 10px; padding: 0 5px; border-radius: 8px; background: #ffffff1a; }
+/* вторая строка «Мира»: в одну строку, при нехватке места — прокрутка */
+#subnav { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+#subnav button { white-space: nowrap; flex: none; padding: 4px 9px; }
+@media (max-width: 1500px) { #subnav { padding-left: 12px; } }

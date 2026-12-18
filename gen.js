@@ -3801,7 +3801,7 @@ function generate(project) {
         }
         case "codex": {
           const e = cxEntries.find(x => x.id === ln.entry);
-          if (!cxOn) { warnings.push(`${where}: команда «Энциклопедия», но энциклопедия выключена (вкладка «Игра»).`); break; }
+          if (!cxOn) { warnings.push(`${where}: команда «Энциклопедия», но модуль «Энциклопедия» выключен (вкладка «Игра»).`); break; }
           if (!e) { warnings.push(`${where}: в команде «Энциклопедия» не выбрана запись.`); break; }
           emit(1, `$ vne_cx_open(${py(cxKey(e))}, ${ln.notify === false ? "False" : "True"})`);
           break;

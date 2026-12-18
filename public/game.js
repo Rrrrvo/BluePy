@@ -12,7 +12,10 @@ function renderGame() {
     h("p", { class: "hint" }, "Включайте только то, что нужно вашей игре — выключенные модули не показываются в меню и командах. Данные при выключении не удаляются."),
     h("div", { class: "mod-grid" }, ...MODULES.map(m => h("label", { class: "mod-card" + (moduleOn(m.id) ? " on" : "") },
       h("input", { type: "checkbox", checked: moduleOn(m.id), onchange: e => {
-        P.modules[m.id] = e.target.checked; applyModules(); changed(false); renderGame();
+        P.modules[m.id] = e.target.checked;
+        if (m.id === "codex") { P.codex ||= { entries: [] }; P.codex.on = e.target.checked; }
+        if (m.id === "flow") { P.flow ||= {}; P.flow.on = e.target.checked; }
+        applyModules(); changed(false); renderGame();
       } }),
       h("div", {}, h("b", {}, m.name), h("div", { class: "muted" }, m.desc))))),
     h("p", { class: "hint" }, "Расписание персонажей включается вместе с картами (раздел «Где бывает» у персонажа)."));
@@ -42,7 +45,7 @@ function renderGame() {
     h("p", { class: "hint" }, "Пустое поле — остаётся как в options.rpy проекта. Название и версия попадают и в имя архива при сборке, например ",
       h("code", {}, `${(g.buildName || "MyNovel")}-${g.version || "1.0"}-pc.zip`), ". Разрешение экрана меняется в ⚙ Настройках."));
 
-  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), gallerySection(), achievementsSection(), codexSection(), chaptersSection(), profilesSection(), replaySection(), musicSection(), flowSection())));
+  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), profilesSection(), replaySection())));
 }
 
 VIEWS.game = { render: renderGame };
@@ -143,9 +146,8 @@ function achievementsSection() {
 function codexSection() {
   const C = P.codex;
   C.entries ||= [];
-  const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!C.on, onchange: e => { C.on = e.target.checked; changed(true); } }), " Включить энциклопедию");
-  const about = h("p", { class: "hint" }, "Словарь мира: места, термины, события, персонажи. Записи открываются навсегда, между прохождениями. Слово из записи в тексте реплики само становится ссылкой — игрок нажимает на него и читает статью, а запись открывается, как только слово встретилось.");
-  if (!C.on) return h("section", { class: "v-form" }, h("h2", {}, "📖 Энциклопедия"), about, toggle);
+  const toggle = null;
+  const about = h("p", { class: "hint" }, "Словарь мира: места, термины, события, персонажи. Записи открываются навсегда, между прохождениями. Слово из записи в тексте реплики само становится ссылкой — игрок нажимает на него и читает статью, а запись открывается, как только слово встретилось. Выключается модулем во вкладке «Игра».");
   const cats = [...new Set(C.entries.map(e => String(e.cat || "").trim()).filter(Boolean))];
   const uses = id => P.scenes.reduce((n, s) => n + s.lines.filter(l => l.type === "codex" && l.entry === id).length, 0);
   const card = (e, i) => h("div", { class: "event" },
@@ -176,6 +178,19 @@ function codexSection() {
     h("p", { class: "hint" }, "Открыть энциклопедию: кнопка главного меню «Энциклопедия» и/или кнопка на экране игры «Открыть → Энциклопедию». Команда сцены «Энциклопедия» открывает запись без слова в тексте."),
     menuBtnNote(["codex"]));
 }
+
+// ---------- вкладки «Мира»: энциклопедия, главы, схема, дополнения ----------
+function renderWorldPage(id, ...sections) {
+  const root = $("#view-" + id);
+  const st = root.scrollTop;
+  root.innerHTML = "";
+  root.append(h("div", { class: sections.length > 1 ? "game-cols world-page" : "world-page one" }, ...sections));
+  root.scrollTop = st;
+}
+VIEWS.codex = { render: () => renderWorldPage("codex", codexSection()) };
+VIEWS.chapters = { render: () => renderWorldPage("chapters", chaptersSection()) };
+VIEWS.flow = { render: () => renderWorldPage("flow", flowSection()) };
+VIEWS.extras = { render: () => renderWorldPage("extras", gallerySection(), h("div", {}, achievementsSection(), musicSection())) };
 
 // ---------- главы ----------
 function chaptersSection() {
@@ -248,9 +263,7 @@ function flowSection() {
   const F = P.flow;
   F.look ||= {};
   const on = !!F.on;
-  const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: on, onchange: e => { F.on = e.target.checked; changed(true); } }), " Включить схему прохождения");
-  if (!on) return h("section", { class: "v-form" }, h("h2", {}, "🧭 Схема прохождения"),
-    h("p", { class: "hint" }, "Дерево сцен для игрока: пройденные сцены подписаны, следующие за ними — «???». Открытое запоминается навсегда, между прохождениями. Сцены стоят так же, как на холсте «Сюжета»."), toggle);
+  const toggle = h("p", { class: "hint" }, "Дерево сцен для игрока: пройденные сцены подписаны, следующие за ними — «???». Открытое запоминается навсегда, между прохождениями. Сцены стоят так же, как на холсте «Сюжета». Выключается модулем во вкладке «Игра».");
   const col = (k, t) => h("label", { class: "row" }, h("input", { type: "color", value: F.look[k] || FLOW_LOOK[k], oninput: e => { F.look[k] = e.target.value; changed(false); redraw(); } }), h("span", {}, " " + t));
   const pv = h("div", { class: "flow-pv" });
   const redraw = () => {
@@ -350,7 +363,7 @@ function storyCheck() {
       if (l.type === "outfit" && l.outfit && !(P.characters.find(x => x.id === l.char)?.outfits || []).some(o => o.id === l.outfit)) add("error", `${n}: в команде «Одежда» выбран удалённый наряд.`, s.id);
       if (l.type === "phone" && !(P.phone?.contacts || []).some(x => x.id === l.contact)) add("error", `${n}: в команде «Телефон» не выбран контакт.`, s.id);
       if (l.type === "codex" && !(P.codex?.entries || []).some(x => x.id === l.entry && x.name)) add("error", `${n}: в команде «Энциклопедия» не выбрана запись.`, s.id);
-      if (l.type === "codex" && !P.codex?.on) add("warn", `${n}: команда «Энциклопедия», но энциклопедия выключена (вкладка «Игра»).`, s.id);
+      if (l.type === "codex" && !P.codex?.on) add("warn", `${n}: команда «Энциклопедия», но модуль «Энциклопедия» выключен (вкладка «Игра»).`, s.id);
       if (l.type === "profile" && !P.characters.some(x => x.id === l.char && x.profile?.on)) add("error", `${n}: в команде «Профиль» не выбран персонаж с профилем.`, s.id);
       if (l.type === "chapter" && !String(l.num || l.title || "").trim()) add("error", `${n}: у главы нет ни номера, ни названия.`, s.id);
       if (l.type === "weather" && l.kind === "image" && !l.image) add("error", `${n}: в «Погоде» не выбрана картинка частицы.`, s.id);
