@@ -315,6 +315,22 @@ select.if-val { flex: 0 0 110px; }
 .if-branch.yes { color: var(--ok); }
 .if-branch.no { color: var(--warn); }
 .line[data-type=if] { border-left-color: #c58cff; }
+.line[data-type=game] { border-left-color: #ff8fb1; }
+/* мини-игры */
+.mg-sep { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+.mg-stage { position: relative; width: 100%; background: #0b0c10 center / 100% 100% no-repeat; border-radius: 6px; cursor: crosshair; user-select: none; overflow: hidden; border: 1px solid var(--line); }
+.mg-box { position: absolute; border: 2px solid #ffd27a; background: #ffd27a22 center / contain no-repeat; border-radius: 3px; cursor: move; box-sizing: border-box; }
+.mg-box.sel { border-color: #7affb0; }
+.mg-box span { position: absolute; left: -2px; top: -2px; background: #ffd27a; color: #000; font: 700 10px/14px var(--mono); padding: 0 4px; border-radius: 3px 0 3px 0; }
+.mg-objs { display: grid; gap: 4px; }
+.mg-obj { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.mg-obj > input { min-width: 0; width: 100%; box-sizing: border-box; }
+.mg-obj-img { grid-column: 2 / 4; display: flex; gap: 4px; align-items: center; min-width: 0; }
+.mg-obj-img > input { flex: 1; min-width: 0; }
+.mg-obj-img img, .mg-obj-img .thumb { max-height: 26px; }
+.mg-puz { height: 180px; max-width: 100%; margin: 0 auto; background: center / 100% 100% no-repeat; border-radius: 6px; border: 1px solid var(--line); position: relative; }
+.mg-puz::after { content: ""; position: absolute; inset: 0; border-radius: 6px;
+  background: linear-gradient(90deg, #0b0c10 2px, transparent 2px) 0 0 / calc(100% / var(--c)) 100%, linear-gradient(#0b0c10 2px, transparent 2px) 0 0 / 100% calc(100% / var(--r)); }
 .if-cond { display: grid; gap: 4px; }
 .if-row.if-cmp { padding-left: 40px; flex-wrap: nowrap; }
 .if-cmp input:not(.stat-val) { flex: 1 1 auto; min-width: 0; }

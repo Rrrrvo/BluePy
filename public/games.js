@@ -1,0 +1,156 @@
+// ---- мини-игры: кодовый замок, поиск предметов, пазл ----
+// Одна команда сцены «Мини-игра»: тип игры + настройки + что будет при победе и проигрыше.
+const GAME_KINDS = {
+  code: { name: "Кодовый замок", icon: "🔒", hint: "Игрок набирает код на панели с цифрами. Подсказку к коду спрячьте в сюжете — в записке, на стене, в реплике." },
+  find: { name: "Поиск предметов", icon: "🔍", hint: "На картинке надо найти и кликнуть все отмеченные предметы. Обведите их мышкой на картинке ниже." },
+  puzzle: { name: "Пазл", icon: "🧩", hint: "Картинка режется на кусочки и перемешивается — собрать обратно. Для порванного письма загрузите картинку письма." },
+};
+const PUZZLE_MODES = [
+  ["swap", "поменять местами", "Клик по кусочку, потом по другому — они меняются местами."],
+  ["slide", "пятнашки", "Один кусочек убран, остальные сдвигаются в пустое место."],
+  ["rotate", "повернуть", "Кусочки на своих местах, но повёрнуты: клик поворачивает на 90°. Лучше всего с квадратными кусочками."],
+];
+const gameKindOf = l => GAME_KINDS[l.kind] ? l.kind : "code";
+function gameTitle(l) { const k = GAME_KINDS[gameKindOf(l)]; return `${k.icon} ${k.name}`; }
+
+function gameEditor(l) {
+  const kind = gameKindOf(l);
+  const out = [
+    h("div", { class: "seg wrap" }, ...Object.entries(GAME_KINDS).map(([k, g]) =>
+      h("button", { class: kind === k ? "on" : "", onclick: () => { l.kind = k; changed(true); } }, `${g.icon} ${g.name}`))),
+    h("div", { class: "muted", style: "font-size:11px" }, GAME_KINDS[kind].hint),
+    h("label", { class: "field-label" }, "Заголовок сверху (необязательно)", inp(l, "title", { placeholder: { code: "Сейф в кабинете", find: "Найдите улики", puzzle: "Соберите письмо" }[kind] })),
+  ];
+  if (kind === "code") out.push(...codeFields(l));
+  if (kind === "find") out.push(...findFields(l));
+  if (kind === "puzzle") out.push(...puzzleFields(l));
+  out.push(...resultFields(l));
+  return out;
+}
+
+function codeFields(l) {
+  const ok = /^\d{1,8}$/.test(String(l.code || ""));
+  return [
+    h("div", { class: "grid-fields", style: "grid-template-columns:minmax(0,1fr) 110px" },
+      h("label", {}, "Код (только цифры, до 8)", inp(l, "code", { class: "mono" + (ok ? "" : " bad"), inputmode: "numeric", placeholder: "1234",
+        after: e => e.target.classList.toggle("bad", !/^\d{1,8}$/.test(e.target.value)) })),
+      h("label", {}, "Попыток", inp(l, "tries", { type: "number", min: "0", placeholder: "без лимита" }))),
+    h("label", { class: "field-label" }, "Подсказка на замке (необязательно)", inp(l, "hint", { placeholder: "напр. Год основания города" })),
+    h("label", { class: "field-label" }, "Картинка за замком (необязательно — иначе видна текущая сцена)",
+      h("div", { class: "row" }, ...imageField(l, "bg", "напр. bg safe", stem => "bg " + imgWord(stem), "bg"))),
+    h("div", { class: "muted", style: "font-size:11px" }, "Код можно набирать и с клавиатуры. Неверный код стирается; когда попытки кончатся — проигрыш."),
+  ];
+}
+
+// картинка как ресурс проекта: url для превью или null
+const gameImgUrl = name => { const a = assets.images.find(i => i.name === String(name || "").trim().toLowerCase()); return a ? assetUrl(a.rel) : null; };
+
+function findFields(l) {
+  l.objs ||= [];
+  const scr = status.screen || { w: 1280, h: 720 };
+  const url = gameImgUrl(l.bg);
+  const list = h("div", { class: "mg-objs" });
+  const stage = h("div", { class: "mg-stage", style: `aspect-ratio:${scr.w} / ${scr.h};${url ? `background-image:url("${url}")` : ""}`,
+    title: "Обведите предмет мышкой: нажмите и тяните. Рамку можно перетащить." });
+  let selId = null;
+  const pct = v => Math.round(v * 10) / 10;
+  const drawBoxes = () => {
+    stage.querySelectorAll(".mg-box").forEach(b => b.remove());
+    l.objs.forEach((o, i) => {
+      const im = gameImgUrl(o.img);
+      stage.append(h("div", { class: "mg-box" + (o.id === selId ? " sel" : ""), "data-id": o.id,
+        style: `left:${o.x}%;top:${o.y}%;width:${o.w}%;height:${o.h}%;${im ? `background-image:url("${im}")` : ""}` },
+        h("span", {}, String(i + 1))));
+    });
+  };
+  const drawList = () => {
+    list.innerHTML = "";
+    if (!l.objs.length) list.append(h("div", { class: "muted", style: "font-size:11px" }, "Предметов пока нет — обведите их на картинке."));
+    l.objs.forEach((o, i) => list.append(h("div", { class: "mg-obj" + (o.id === selId ? " sel" : "") },
+      h("b", {}, String(i + 1)),
+      inp(o, "name", { placeholder: "что найти, напр. ключ" }),
+      h("button", { class: "mini", title: "Удалить", onclick: () => { l.objs.splice(i, 1); changed(true); } }, "✕"),
+      h("div", { class: "mg-obj-img" }, ...imageField(o, "img", "своя картинка — если её нет на фоне", stem => imgWord(stem))))));
+  };
+  // рисование и перетаскивание рамок
+  stage.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const px = ev => Math.max(0, Math.min(100, (ev.clientX - r.left) / r.width * 100));
+    const py = ev => Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100));
+    const sx = px(e), sy = py(e);
+    const hit = e.target.closest(".mg-box");
+    let o, mode;
+    if (hit) { o = l.objs.find(x => x.id === hit.dataset.id); mode = { ox: o.x, oy: o.y }; selId = o.id; }
+    else { o = { id: "o" + Date.now().toString(36), name: "", x: pct(sx), y: pct(sy), w: 0, h: 0, img: "" }; }
+    let moved = false;
+    const move = ev => {
+      moved = true;
+      if (mode) { o.x = pct(Math.max(0, Math.min(100 - o.w, mode.ox + px(ev) - sx))); o.y = pct(Math.max(0, Math.min(100 - o.h, mode.oy + py(ev) - sy))); }
+      else { o.x = pct(Math.min(sx, px(ev))); o.y = pct(Math.min(sy, py(ev))); o.w = pct(Math.abs(px(ev) - sx)); o.h = pct(Math.abs(py(ev) - sy)); if (!l.objs.includes(o) && o.w > 0.5) { l.objs.push(o); selId = o.id; } }
+      drawBoxes();
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up);
+      if (!mode && l.objs.includes(o) && (o.w < 1.5 || o.h < 1.5)) l.objs.splice(l.objs.indexOf(o), 1);
+      if (!mode && l.objs.includes(o) && !o.name) o.name = "предмет " + l.objs.length;
+      changed(true);
+    };
+    window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+  });
+  drawBoxes(); drawList();
+  return [
+    h("label", { class: "field-label" }, "Картинка, на которой ищут",
+      h("div", { class: "row" }, ...imageField(l, "bg", "напр. bg room", stem => "bg " + imgWord(stem), "bg"))),
+    url ? stage : h("div", { class: "muted", style: "font-size:11px" }, "Выберите картинку — она появится здесь, и на ней можно будет обвести предметы."),
+    list,
+    h("div", { class: "grid-fields", style: "grid-template-columns:110px" },
+      h("label", {}, "Время, с", inp(l, "limit", { type: "number", min: "0", placeholder: "без лимита" }))),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: l.showList !== false, onchange: e => { l.showList = e.target.checked; changed(false); } }),
+      " показывать игроку список, что искать"),
+    h("div", { class: "muted", style: "font-size:11px" }, "Если предмет уже нарисован на фоне — просто обведите его. Если нет — задайте ему «свою картинку», она появится в рамке."),
+  ];
+}
+
+function puzzleFields(l) {
+  const url = gameImgUrl(l.image);
+  // пропорции картинки нужны игре, чтобы кусочки не растягивались
+  if (url) { const im = new Image(); im.onload = () => { const a = Math.round(im.naturalWidth / im.naturalHeight * 1000) / 1000; if (a && a !== l.aspect) { l.aspect = a; scheduleSave(); } }; im.src = url; }
+  const mode = PUZZLE_MODES.find(m => m[0] === l.mode) || PUZZLE_MODES[0];
+  const cols = Math.max(2, Math.min(8, Number(l.cols) || 3)), rows = Math.max(2, Math.min(8, Number(l.rows) || 3));
+  return [
+    h("label", { class: "field-label" }, "Картинка (письмо, фото, рисунок)",
+      h("div", { class: "row" }, ...imageField(l, "image", "напр. letter", stem => imgWord(stem), "sprite"))),
+    url ? h("div", { class: "mg-puz", style: `aspect-ratio:${l.aspect || 1.5};background-image:url("${url}");--c:${cols};--r:${rows}` }) : null,
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr 110px" },
+      h("label", {}, "Столбцов", inp(l, "cols", { type: "number", min: "2", max: "8", placeholder: "3", after: () => changed(true) })),
+      h("label", {}, "Рядов", inp(l, "rows", { type: "number", min: "2", max: "8", placeholder: "3", after: () => changed(true) })),
+      h("label", {}, "Время, с", inp(l, "limit", { type: "number", min: "0", placeholder: "без лимита" }))),
+    h("div", { class: "seg wrap" }, ...PUZZLE_MODES.map(([v, t]) =>
+      h("button", { class: mode[0] === v ? "on" : "", onclick: () => { l.mode = v; changed(true); } }, t))),
+    h("div", { class: "muted", style: "font-size:11px" }, mode[2], ` Кусочков: ${cols * rows}.`),
+  ];
+}
+
+function resultFields(l) {
+  const rows = [
+    h("div", { class: "mg-sep" }, "Результат"),
+    h("div", { class: "grid-fields", style: "grid-template-columns:minmax(0,1fr) minmax(0,1fr)" },
+      h("label", {}, "✔ Победа →", sceneSelect(l, "win", "— продолжить сцену —")),
+      h("label", {}, "✘ Проигрыш →", sceneSelect(l, "lose", "— продолжить сцену —"))),
+  ];
+  // награда за победу: стат и/или предмет
+  const rew = [];
+  if (P.stats.length) rew.push(h("select", { onchange: e => { l.winStat = e.target.value; changed(true); } },
+      h("option", { value: "" }, "— без стата —"), ...P.stats.map(s => h("option", { value: s.id, selected: s.id === l.winStat }, s.name || s.var))),
+    l.winStat ? inp(l, "winVal", { type: "number", class: "stat-val", placeholder: "+10" }) : null);
+  if (moduleOn("items") && P.items.length) rew.push(h("select", { onchange: e => { l.winItem = e.target.value; changed(true); } },
+    h("option", { value: "" }, "— без предмета —"), ...P.items.map(x => h("option", { value: x.id, selected: x.id === l.winItem }, "+ " + x.name))));
+  if (rew.length) rows.push(h("label", { class: "field-label" }, "Награда за победу", h("div", { class: "row" }, ...rew)));
+  rows.push(h("label", { class: "chk" }, h("input", { type: "checkbox", checked: l.cancel !== false, onchange: e => { l.cancel = e.target.checked; changed(false); } }),
+      " игрок может отказаться (кнопка «Уйти» — это проигрыш)"),
+    h("div", { class: "muted", style: "font-size:11px" }, "Итог запоминается в переменной ", h("code", {}, "vne_won"),
+      " (True — победа). Если сцены не выбраны, история идёт дальше по этой сцене."));
+  return rows;
+}

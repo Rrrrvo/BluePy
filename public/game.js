@@ -143,6 +143,14 @@ function storyCheck() {
         opts.forEach((o, k) => { if (!String(o.text || "").trim()) add("error", `${n}: у варианта ${k + 1} нет текста.`, s.id); });
         if (opts.length && opts.every(o => o.target)) ended = true;
       }
+      if (l.type === "game") {
+        const k = l.kind || "code";
+        if (k === "code" && !/^\d{1,8}$/.test(String(l.code || ""))) add("error", `${n}: у кодового замка код должен быть из цифр (до 8).`, s.id);
+        if (k === "find" && !l.bg) add("error", `${n}: в «Поиске предметов» не выбрана картинка.`, s.id);
+        else if (k === "find" && !(l.objs || []).length) add("error", `${n}: в «Поиске предметов» не отмечено ни одного предмета.`, s.id);
+        if (k === "puzzle" && !l.image) add("error", `${n}: у пазла не выбрана картинка.`, s.id);
+        if (l.win && l.lose) ended = true;
+      }
       if (l.type === "map") { if (!l.map || !P.maps.some(m => m.id === l.map)) add("error", `${n}: не выбрана карта.`, s.id); else ended = true; }
       if (l.type === "end") ended = true;
       if (l.type === "say" && !String(l.text || "").trim()) add("warn", `${n}: пустая реплика.`, s.id);

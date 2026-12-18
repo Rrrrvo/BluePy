@@ -52,6 +52,7 @@ const TYPES = {
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
   item: "Предмет", shop: "Магазин", quest: "Задание",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
+  game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
 };
 const scene = id => P.scenes.find(s => s.id === id);
 const mapOf = id => (P.maps || []).find(m => m.id === id);
@@ -242,6 +243,10 @@ function edgesOf(s) {
       if (l.else) res.push({ to: l.else, label: "иначе", cond: true });
     }
     if (l.type === "jump" && l.target) res.push({ to: l.target, label: l.cond ? "если " + l.cond : "", cond: !!l.cond });
+    if (l.type === "game") {
+      if (l.win) res.push({ to: l.win, label: "✔ " + (GAME_KINDS[l.kind]?.name || "игра"), cond: true });
+      if (l.lose) res.push({ to: l.lose, label: "✘ проигрыш", cond: true });
+    }
     if (l.type === "choice") for (const o of l.options || []) if (o.target) res.push({ to: o.target, label: o.text, cond: !!o.cond });
   }
   return res;
@@ -639,6 +644,8 @@ function lineBody(l, idx, s) {
     }
     case "if":
       return ifEditor(l);
+    case "game":
+      return gameEditor(l);
     case "item": {
       if (!P.items.length) return [h("div", { class: "muted" }, "В проекте ещё нет предметов."), h("button", { onclick: () => setView("items") }, "Создать предмет во вкладке «Предметы»")];
       const it = P.items.find(x => x.id === l.item);
@@ -771,6 +778,8 @@ function focusLine(idx) {
   });
 }
 function newLine(type) {
+  // мини-игры в меню идут отдельными пунктами: «game:code» → команда game с kind = code
+  if (type.startsWith("game:")) return { ...newLine("game"), kind: type.slice(5) };
   const base = { say: { char: lastChar(), expr: "", text: "" }, bg: { image: "", transition: "dissolve" },
     show: { image: "", at: "", transition: "" }, hide: { image: "", transition: "" }, music: { action: "play", file: "", fade: "" },
     sound: { file: "" }, choice: { prompt: "", options: [{ text: "", target: "", cond: "", code: "" }, { text: "", target: "", cond: "", code: "" }] },
@@ -782,7 +791,9 @@ function newLine(type) {
     quest: { quest: P.quests[0]?.id || "", state: "active" },
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
-    ambient: { action: "play", file: "", fade: "1" }, credits: {} }[type];
+    ambient: { action: "play", file: "", fade: "1" }, credits: {},
+    game: { kind: "code", title: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "swap",
+      limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
 }
 // перетаскивание команд сцены мышкой за заголовок карточки
@@ -854,6 +865,7 @@ const CMD_GROUPS = [
   { name: "Сцена и персонажи", items: ["hide", "fx", "pause", "input", "credits"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
   { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
+  { name: "Мини-игры", items: ["game:code", "game:find", "game:puzzle"] },
   { name: "Симулятор", module: "sim", items: ["stat", "time", "hud"] },
   { name: "Карты", module: "maps", items: ["map"] },
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
@@ -867,6 +879,7 @@ const CMD_HINT = {
   set: "изменить переменную", end: "закончить ветку (выход в меню)", stat: "прибавить или отнять стат",
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
+  "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание",
 };
 function addBar(s) {
@@ -952,7 +965,7 @@ function renderInspector() {
     lines.append(h("div", { class: "line", "data-type": l.type, "data-idx": idx },
       h("div", { class: "lh", title: "Потяните за заголовок, чтобы переставить команду" },
         h("span", { class: "grip" }, "⠿"),
-        h("span", { class: "t" }, TYPES[l.type] || l.type),
+        h("span", { class: "t" }, l.type === "game" ? "Мини-игра · " + gameTitle(l) : TYPES[l.type] || l.type),
         h("button", { title: "Вверх", disabled: idx === 0, onclick: () => { s.lines.splice(idx - 1, 0, s.lines.splice(idx, 1)[0]); changed(true); } }, "↑"),
         h("button", { title: "Вниз", disabled: idx === s.lines.length - 1, onclick: () => { s.lines.splice(idx + 1, 0, s.lines.splice(idx, 1)[0]); changed(true); } }, "↓"),
         h("button", { title: "Дублировать", onclick: () => { s.lines.splice(idx + 1, 0, structuredClone(l)); changed(true); } }, "⧉"),
@@ -989,6 +1002,7 @@ function deleteScene(id) {
   for (const x of P.scenes) for (const l of x.lines) {
     if (l.type === "jump" && l.target === id) l.target = "";
     if (l.type === "if") { if (l.then === id) l.then = ""; if (l.else === id) l.else = ""; }
+    if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; }
   }
   for (const c of P.characters) for (const e of c.schedule || []) if (e.target === id) e.target = "";
   for (const s of P.scenes) for (const l of s.lines) {

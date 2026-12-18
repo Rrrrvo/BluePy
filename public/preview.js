@@ -301,6 +301,29 @@ function pvStep() {
           h("button", { onclick: () => go(l.else) }, "✘ иначе → " + (scene(l.else)?.title || "дальше")))));
       return "wait";
     }
+    case "game": {
+      if (PV.fast) { PV.history.push({ sceneId: PV.sceneId, idx: PV.idx }); return false; }
+      PV.history.push({ sceneId: PV.sceneId, idx: PV.idx });
+      PV.waiting = "if";
+      const res = won => {
+        PV.waiting = null;
+        if (won) {
+          const st = P.stats.find(x => x.id === l.winStat);
+          if (st && Number(l.winVal)) { PV.vars[st.var] = (Number(PV.vars[st.var]) || 0) + Number(l.winVal); pvNote(`${st.name || st.var}: +${l.winVal} → ${PV.vars[st.var]}`, "stat"); }
+          const it = P.items.find(x => x.id === l.winItem);
+          if (it) pvNote(`Получено: ${it.name}`, "stat");
+        }
+        const t = won ? l.win : l.lose;
+        if (t) pvGo(t, "→ " + (scene(t)?.title || "")); else { PV.idx++; pvRun(); }
+      };
+      pvUi(h("div", { class: "pv-cond" },
+        h("div", {}, "Мини-игра: ", h("b", {}, gameTitle(l)), l.title ? ` — «${l.title}»` : ""),
+        h("div", { class: "muted" }, "В превью мини-игра не запускается (её видно в игре, кнопка ▶). Чем закончилась?"),
+        h("div", { class: "row" },
+          h("button", { onclick: () => res(true) }, "✔ победа → " + (scene(l.win)?.title || "дальше")),
+          h("button", { onclick: () => res(false) }, "✘ проигрыш → " + (scene(l.lose)?.title || "дальше")))));
+      return "wait";
+    }
     case "jump":
       if (PV.fast) return false;
       PV.idx++;

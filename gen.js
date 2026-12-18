@@ -536,6 +536,210 @@ function generate(project) {
   }
 
 
+  // --- мини-игры: экраны подключаются, только если в сюжете есть команда «Мини-игра» ---
+  if (scenes.some(s => (s.lines || []).some(l => l.type === "game"))) {
+    out.push("default vne_won = False");
+    out.push("");
+    out.push("style vne_mg_btn is button:");
+    emit(1, 'background Solid("#2a2d38")'); emit(1, 'hover_background Solid("#3d4256")'); emit(1, 'insensitive_background Solid("#1d1f26")');
+    emit(1, "padding (22, 10)");
+    out.push("style vne_mg_btn_text is button_text:");
+    emit(1, 'color "#ffffff"'); emit(1, 'hover_color "#ffd27a"'); emit(1, 'insensitive_color "#666a78"'); emit(1, "size 28"); emit(1, "xalign 0.5"); emit(1, "yalign 0.5");
+    out.push("style vne_mg_key is vne_mg_btn:");
+    emit(1, "xysize (96, 72)");
+    out.push("style vne_mg_key_text is vne_mg_btn_text:");
+    emit(1, "size 34");
+    out.push("");
+    out.push("init python:");
+    for (const l of [
+      "def vne_pz_state(cols, rows, mode, square=True):",
+      "    n = cols * rows",
+      "    # прямоугольные кусочки поворачиваются только на 180°, иначе вылезают за свою клетку",
+      "    st = {'order': list(range(n)), 'rot': [0] * n, 'sel': -1, 'mode': mode, 'cols': cols, 'step': 1 if square else 2}",
+      "    if mode == 'rotate':",
+      "        while not any(st['rot']):",
+      "            st['rot'] = [renpy.random.choice((0, 1, 2, 3) if square else (0, 2)) for _i in range(n)]",
+      "    elif mode == 'slide':",
+      "        o, e = st['order'], n - 1",
+      "        while o == list(range(n)):",
+      "            for _i in range(n * 30):",
+      "                c, r = e % cols, e // cols",
+      "                opts = []",
+      "                if c > 0: opts.append(e - 1)",
+      "                if c < cols - 1: opts.append(e + 1)",
+      "                if r > 0: opts.append(e - cols)",
+      "                if r < rows - 1: opts.append(e + cols)",
+      "                p = renpy.random.choice(opts)",
+      "                o[e], o[p] = o[p], o[e]",
+      "                e = p",
+      "    else:",
+      "        while st['order'] == list(range(n)):",
+      "            renpy.random.shuffle(st['order'])",
+      "    return st",
+      "def vne_pz_click(st, i):",
+      "    o, m, cols = st['order'], st['mode'], st['cols']",
+      "    if m == 'rotate':",
+      "        st['rot'][i] = (st['rot'][i] + st['step']) % 4",
+      "    elif m == 'slide':",
+      "        e = o.index(len(o) - 1)",
+      "        if (abs(e - i) == 1 and e // cols == i // cols) or abs(e - i) == cols:",
+      "            o[e], o[i] = o[i], o[e]",
+      "    else:",
+      "        s = st['sel']",
+      "        if s < 0: st['sel'] = i",
+      "        elif s == i: st['sel'] = -1",
+      "        else:",
+      "            o[s], o[i] = o[i], o[s]",
+      "            st['sel'] = -1",
+      "    renpy.restart_interaction()",
+      "def vne_pz_done(st):",
+      "    return st['order'] == list(range(len(st['order']))) and not any(st['rot'])",
+      "def vne_pz_piece(img, bw, bh, cols, rows, k, rot=0):",
+      "    pw, ph = bw // cols, bh // rows",
+      "    d = Crop(((k % cols) * pw, (k // cols) * ph, pw, ph), Transform(img, xysize=(bw, bh)))",
+      "    if rot:",
+      "        d = Transform(d, rotate=rot * 90, rotate_pad=False, anchor=(0.5, 0.5), pos=(pw // 2, ph // 2))",
+      "    return d",
+    ]) emit(1, l);
+    out.push("");
+    // общая шапка: заголовок, таймер, счётчик
+    out.push('screen vne_mg_top(title="", t=None, extra=""):');
+    emit(1, "if title:");
+    emit(2, 'text title size 40 color "#ffffff" xalign 0.5 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
+    emit(1, "if t is not None:");
+    emit(2, 'text ("Время: %d" % t) size 30 color ("#ff7a7a" if t <= 10 else "#ffffff") xalign 0.03 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
+    emit(1, "if extra:");
+    emit(2, 'text extra size 30 color "#ffffff" xalign 0.97 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
+    out.push("");
+    // кодовый замок
+    out.push('screen vne_mg_code(code, hint="", tries=0, title="", cancel=True, bg=None):');
+    for (const l of [
+      "modal True", "zorder 150",
+      'default entered = ""', "default left = tries", 'default msg = ""', "default opened = False",
+      '$ ok = If(entered == code, [SetScreenVariable("opened", True), SetScreenVariable("msg", "")], If(tries and left <= 1, Return(False), [SetScreenVariable("entered", ""), SetScreenVariable("left", left - 1), SetScreenVariable("msg", "Неверный код")]))',
+      "if bg:", `    add Transform(bg, xysize=(${W}, ${H}))`,
+      'add Solid("#000000aa")',
+      "use vne_mg_top(title)",
+      "frame:",
+      "    xalign 0.5 yalign 0.55 padding (36, 28)",
+      '    background Solid("#1e2026f2")',
+      "    vbox:",
+      "        spacing 14",
+      "        if hint:",
+      '            text hint size 24 color "#c8ccd8" xalign 0.5 text_align 0.5 xmaximum 440',
+      "        frame:",
+      "            xalign 0.5 xsize 340 padding (16, 8)",
+      '            background Solid("#0b0c10")',
+      '            text " ".join(list(entered) + ["_"] * (len(code) - len(entered))) size 48 color ("#7affb0" if opened else "#ffd27a") xalign 0.5',
+      '        text ("Открыто!" if opened else msg if msg else ("Попыток: %d" % left) if tries else " ") size 22 color ("#7affb0" if opened else "#ff7a7a" if msg else "#8a8fa0") xalign 0.5',
+      "        grid 3 4:",
+      "            spacing 10 xalign 0.5",
+      '            for d in "123456789":',
+      '                textbutton d style "vne_mg_key" action [SetScreenVariable("entered", (entered + d)[:len(code)]), SetScreenVariable("msg", "")] sensitive not opened',
+      '            textbutton "←" style "vne_mg_key" action SetScreenVariable("entered", entered[:-1]) sensitive not opened',
+      '            textbutton "0" style "vne_mg_key" action [SetScreenVariable("entered", (entered + "0")[:len(code)]), SetScreenVariable("msg", "")] sensitive not opened',
+      '            textbutton "OK" style "vne_mg_key" action ok sensitive (entered != "" and not opened)',
+      "if not opened:",
+      '    for d in "0123456789":',
+      '        key ("K_" + d) action [SetScreenVariable("entered", (entered + d)[:len(code)]), SetScreenVariable("msg", "")]',
+      '        key ("K_KP" + d) action [SetScreenVariable("entered", (entered + d)[:len(code)]), SetScreenVariable("msg", "")]',
+      '    key "K_BACKSPACE" action SetScreenVariable("entered", entered[:-1])',
+      '    key "K_RETURN" action ok',
+      '    key "K_KP_ENTER" action ok',
+      "if opened:", "    timer 0.9 action Return(True)",
+      "if cancel and not opened:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
+    // поиск предметов: objs = [(имя, x, y, w, h, картинка или None)] в долях экрана
+    out.push("screen vne_mg_find(bg, objs, limit=0, title=\"\", cancel=True, showlist=True):");
+    for (const l of [
+      "modal True", "zorder 150",
+      "default found = []", "default t = limit",
+      `$ sw, sh = ${W}, ${H}`,
+      "$ done = len(found) >= len(objs)",
+      "add Transform(bg, xysize=(sw, sh))",
+      "for i, o in enumerate(objs):",
+      "    $ ox, oy, ow, oh = int(o[1] * sw), int(o[2] * sh), max(10, int(o[3] * sw)), max(10, int(o[4] * sh))",
+      "    if i in found:",
+      "        if not o[5]:",
+      '            add Solid("#7affb050", xysize=(ow, oh)) pos (ox, oy)',
+      "    else:",
+      "        button:",
+      "            pos (ox, oy) xysize (ow, oh)",
+      "            background None",
+      '            hover_foreground Solid("#ffffff10")',
+      '            action SetScreenVariable("found", found + [i])',
+      "            if o[5]:",
+      '                add Transform(o[5], fit="contain", xysize=(ow, oh)) align (0.5, 0.5)',
+      "            else:",
+      "                null",
+      'use vne_mg_top(title, t if limit and not done else None, "" if showlist else "Найдено: %d / %d" % (len(found), len(objs)))',
+      "if showlist:",
+      "    frame:",
+      "        xalign 0.5 yalign 0.985 padding (22, 10)",
+      '        background Solid("#000000b0")',
+      "        hbox:",
+      "            spacing 28 box_wrap True xmaximum int(sw * 0.9)",
+      "            for i, o in enumerate(objs):",
+      '                text (("{s}" + o[0] + "{/s}") if i in found else o[0]) size 26 color ("#7affb0" if i in found else "#ffffff")',
+      "if limit and not done:",
+      '    timer 1.0 repeat True action If(t > 1, SetScreenVariable("t", t - 1), Return(False))',
+      "if done:", "    timer 0.8 action Return(True)",
+      "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign (0.88 if showlist else 0.96)',
+    ]) emit(1, l);
+    out.push("");
+    // пазл
+    out.push('screen vne_mg_puzzle(img, cols=3, rows=3, mode="swap", aspect=1.5, limit=0, title="", cancel=True):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default st = vne_pz_state(cols, rows, mode, abs(aspect * rows / cols - 1) < 0.08)", "default t = limit",
+      "python:",
+      `    bh = int(${H} * 0.72)`,
+      "    bw = int(bh * aspect)",
+      `    if bw > int(${W} * 0.86):`,
+      `        bw = int(${W} * 0.86)`,
+      "        bh = int(bw / aspect)",
+      "    pw, ph = bw // cols, bh // rows",
+      "    bw, bh = pw * cols, ph * rows",
+      "    done = vne_pz_done(st)",
+      'add Solid("#15161cf4")',
+      "use vne_mg_top(title, t if limit and not done else None)",
+      "fixed:",
+      "    xysize (bw, bh) xalign 0.5 yalign 0.55",
+      "    if done:",
+      "        add Transform(img, xysize=(bw, bh))",
+      "    else:",
+      '        add Solid("#0b0c10")',
+      "        for i in range(cols * rows):",
+      "            $ k = st['order'][i]",
+      "            button:",
+      "                pos ((i % cols) * pw, (i // cols) * ph) xysize (pw, ph)",
+      "                background None",
+      '                hover_foreground Solid("#ffffff22")',
+      "                action Function(vne_pz_click, st, i)",
+      "                if mode == 'slide' and k == cols * rows - 1:",
+      "                    null",
+      "                else:",
+      "                    add vne_pz_piece(img, bw, bh, cols, rows, k, st['rot'][i])",
+      "        for c in range(1, cols):",
+      '            add Solid("#15161c", xysize=(4, bh)) xpos (c * pw - 2)',
+      "        for r in range(1, rows):",
+      '            add Solid("#15161c", xysize=(bw, 4)) ypos (r * ph - 2)',
+      "        # выбранный кусочек — жёлтая рамка",
+      "        if st['sel'] >= 0:",
+      "            $ sx, sy = (st['sel'] % cols) * pw, (st['sel'] // cols) * ph",
+      '            add Solid("#ffd27a", xysize=(pw, 6)) pos (sx, sy)',
+      '            add Solid("#ffd27a", xysize=(pw, 6)) pos (sx, sy + ph - 6)',
+      '            add Solid("#ffd27a", xysize=(6, ph)) pos (sx, sy)',
+      '            add Solid("#ffd27a", xysize=(6, ph)) pos (sx + pw - 6, sy)',
+      "if limit and not done:",
+      '    timer 1.0 repeat True action If(t > 1, SetScreenVariable("t", t - 1), Return(False))',
+      "if done:", "    timer 1.2 action Return(True)",
+      "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
+  }
+
   // --- панели на экране (HUD) ---
   if (hud) {
     const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v || "") ? v : d;
@@ -1095,6 +1299,41 @@ function generate(project) {
             if (tElse) { emit(1, "else:"); emit(2, `jump ${tElse}`); terminated = true; }
           } else if (tElse) { emit(1, `if not (${code}):`); emit(2, `jump ${tElse}`); }
           else warnings.push(`${where}: у условия не выбрано ни одной сцены.`);
+          break;
+        }
+        case "game": {
+          const k = ["code", "find", "puzzle"].includes(ln.kind) ? ln.kind : "code";
+          const common = `title=${py(ln.title || "")}, cancel=${ln.cancel === false ? "False" : "True"}`;
+          let call = null;
+          if (k === "code") {
+            const code = String(ln.code || "").trim();
+            if (!/^\d{1,8}$/.test(code)) { warnings.push(`${where}: у кодового замка код должен быть из цифр (до 8) — игра пропущена.`); break; }
+            call = `call screen vne_mg_code(code=${py(code)}, hint=${py(ln.hint || "")}, tries=${Math.max(0, Math.floor(num(ln.tries)))}, ${common}, bg=${ln.bg ? py(ln.bg) : "None"})`;
+          } else if (k === "find") {
+            const objs = (ln.objs || []).filter(o => num(o.w) > 0 && num(o.h) > 0);
+            if (!ln.bg || !objs.length) { warnings.push(`${where}: в «Поиске предметов» нет картинки или предметов — игра пропущена.`); break; }
+            const f = v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4);
+            const list = objs.map((o, i) => `(${py(String(o.name || "предмет " + (i + 1)).replace(/\[/g, "[[").replace(/\{/g, "{{"))}, ${f(o.x)}, ${f(o.y)}, ${f(o.w)}, ${f(o.h)}, ${o.img ? py(o.img) : "None"})`);
+            call = `call screen vne_mg_find(bg=${py(ln.bg)}, objs=[${list.join(", ")}], limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common}, showlist=${ln.showList === false ? "False" : "True"})`;
+          } else {
+            if (!ln.image) { warnings.push(`${where}: у пазла не выбрана картинка — игра пропущена.`); break; }
+            const cl = v => Math.max(2, Math.min(8, Math.floor(num(v, 3))));
+            const mode = ["swap", "slide", "rotate"].includes(ln.mode) ? ln.mode : "swap";
+            call = `call screen vne_mg_puzzle(img=${py(ln.image)}, cols=${cl(ln.cols)}, rows=${cl(ln.rows)}, mode=${py(mode)}, aspect=${num(ln.aspect, 1.5) > 0 ? num(ln.aspect, 1.5) : 1.5}, limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common})`;
+          }
+          emit(1, call);
+          emit(1, "$ vne_won = bool(_return)");
+          const reward = [];
+          if (ln.winStat && statVar[ln.winStat] && num(ln.winVal)) reward.push(`$ ${statVar[ln.winStat]} += ${num(ln.winVal)}`);
+          const wi = ln.winItem && items.find(x => x.id === ln.winItem);
+          if (wi) reward.push(`$ vne_give(${py(itemKey(wi))}, 1)`);
+          const tw = ln.win ? target(ln.win, where) : null, tl = ln.lose ? target(ln.lose, where) : null;
+          if (reward.length || tw) {
+            emit(1, "if vne_won:");
+            for (const r of reward) emit(2, r);
+            if (tw) emit(2, `jump ${tw}`);
+            if (tl) { emit(1, "else:"); emit(2, `jump ${tl}`); if (tw) terminated = true; }
+          } else if (tl) { emit(1, "if not vne_won:"); emit(2, `jump ${tl}`); }
           break;
         }
         case "jump": {
