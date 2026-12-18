@@ -793,7 +793,7 @@ function newLine(type) {
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
-    game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "swap",
+    game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "torn",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
 }

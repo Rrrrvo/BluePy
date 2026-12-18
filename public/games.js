@@ -9,10 +9,11 @@ const GAME_KINDS = {
   board: { name: "Доска улик", icon: "📌", hint: "Карточки с фактами на доске: игрок соединяет нитками те, что связаны. Все правильные связи найдены — победа." },
 };
 const PUZZLE_MODES = [
-  ["swap", "поменять местами", "Клик по кусочку, потом по другому — они меняются местами."],
+  ["torn", "порванные куски", "Картинка рвётся на неровные куски, они разбросаны по экрану. Игрок перетаскивает их мышкой на место — кусок защёлкивается, если поставить его рядом со своим местом."],
+  ["swap", "поменять местами", "Ровные квадраты: клик по кусочку, потом по другому — они меняются местами."],
   ["slide", "пятнашки", "Один кусочек убран, остальные сдвигаются в пустое место."],
-  ["rotate", "повернуть", "Кусочки на своих местах, но повёрнуты: клик поворачивает на 90°. Лучше всего с квадратными кусочками."],
 ];
+const puzzleMode = l => PUZZLE_MODES.find(m => m[0] === l.mode) || PUZZLE_MODES.find(m => m[0] === "swap");
 const gameKindOf = l => GAME_KINDS[l.kind] ? l.kind : "code";
 function gameTitle(l) { const k = GAME_KINDS[gameKindOf(l)]; return `${k.icon} ${k.name}`; }
 
@@ -136,12 +137,28 @@ function puzzleFields(l) {
   const url = gameImgUrl(l.image);
   // пропорции картинки нужны игре, чтобы кусочки не растягивались
   if (url) { const im = new Image(); im.onload = () => { const a = Math.round(im.naturalWidth / im.naturalHeight * 1000) / 1000; if (a && a !== l.aspect) { l.aspect = a; scheduleSave(); } }; im.src = url; }
-  const mode = PUZZLE_MODES.find(m => m[0] === l.mode) || PUZZLE_MODES[0];
+  const mode = puzzleMode(l);
   const cols = Math.max(2, Math.min(8, Number(l.cols) || 3)), rows = Math.max(2, Math.min(8, Number(l.rows) || 3));
+  const torn = mode[0] === "torn";
+  const tornOk = torn && tornFresh(l, cols, rows);
+  if (torn && url && !tornOk && !TEARING.has(l)) tearPuzzle(l, url, cols, rows); // порвать сразу, как только всё выбрано
+  const prev = url ? h("div", { class: "mg-puz" + (torn ? " torn" : ""), style: `aspect-ratio:${l.aspect || 1.5};background-image:url("${url}");--c:${cols};--r:${rows}` }) : null;
+  if (prev && tornOk) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 1 1"); svg.setAttribute("preserveAspectRatio", "none");
+    for (const p of l.torn.polys) {
+      const pg = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+      pg.setAttribute("points", p.join(" ")); svg.append(pg);
+    }
+    prev.append(svg);
+  }
   return [
     h("label", { class: "field-label" }, "Картинка (письмо, фото, рисунок)",
       h("div", { class: "row" }, ...imageField(l, "image", "напр. letter", stem => imgWord(stem), "sprite"))),
-    url ? h("div", { class: "mg-puz", style: `aspect-ratio:${l.aspect || 1.5};background-image:url("${url}");--c:${cols};--r:${rows}` }) : null,
+    prev,
+    torn && url ? h("div", { class: "row" },
+      h("button", { disabled: TEARING.has(l), onclick: () => tearPuzzle(l, url, cols, rows, true) }, TEARING.has(l) ? "Рву…" : "🔀 Порвать по-другому"),
+      h("span", { class: "muted", style: "font-size:11px" }, tornOk ? `Кусков: ${l.torn.polys.length}. Они сохранены в game/images/vne_puzzle.` : "")) : null,
     h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr 110px" },
       h("label", {}, "Столбцов", inp(l, "cols", { type: "number", min: "2", max: "8", placeholder: "3", after: () => changed(true) })),
       h("label", {}, "Рядов", inp(l, "rows", { type: "number", min: "2", max: "8", placeholder: "3", after: () => changed(true) })),
@@ -294,4 +311,82 @@ function boardFields(l) {
       mistakes ? `; после ${mistakes} ошибок — проигрыш.` : ", ошибки не ограничены.",
       " Лишние карточки без связей — хорошие «обманки»."),
   ];
+}
+
+// ---- порванный пазл: рвём картинку на неровные куски прямо в редакторе ----
+const TEARING = new Set();
+const tornFresh = (l, cols, rows) => !!(l.torn && l.torn.src === l.image && l.torn.cols === cols && l.torn.rows === rows && (l.torn.polys || []).length === cols * rows);
+
+// неровная сетка: узлы сдвинуты, внутренние края — рваные ломаные (общие для соседних кусков)
+function tornShapes(cols, rows, aspect, seed) {
+  let s = (seed >>> 0) || 1;
+  const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const cw = aspect / cols, ch = 1 / rows, cell = Math.min(cw, ch);
+  const V = [];
+  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+    let x = c * cw, y = r * ch;
+    if (c > 0 && c < cols) x += (rnd() - 0.5) * cw * 0.45;
+    if (r > 0 && r < rows) y += (rnd() - 0.5) * ch * 0.45;
+    V.push([x, y]);
+  }
+  const at = (r, c) => V[r * (cols + 1) + c];
+  const edge = (a, b, rough) => {
+    if (!rough) return [a, b];
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    const bulge = (rnd() * 2 - 1) * cell * 0.16, n = 18, pts = [a];
+    for (let k = 1; k < n; k++) {
+      const t = k / n + (rnd() - 0.5) * 0.5 / n;
+      const off = bulge * Math.sin(Math.PI * t) + (rnd() - 0.5) * cell * 0.07;
+      pts.push([a[0] + dx * t + nx * off, a[1] + dy * t + ny * off]);
+    }
+    pts.push(b);
+    return pts;
+  };
+  const H = [], Vt = [];
+  for (let r = 0; r <= rows; r++) { H[r] = []; for (let c = 0; c < cols; c++) H[r][c] = edge(at(r, c), at(r, c + 1), r > 0 && r < rows); }
+  for (let r = 0; r < rows; r++) { Vt[r] = []; for (let c = 0; c <= cols; c++) Vt[r][c] = edge(at(r, c), at(r + 1, c), c > 0 && c < cols); }
+  const polys = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const pts = [...H[r][c], ...Vt[r][c + 1].slice(1), ...H[r + 1][c].slice().reverse().slice(1), ...Vt[r][c].slice().reverse().slice(1, -1)];
+    polys.push(pts.map(([x, y]) => [+(Math.min(1, Math.max(0, x / aspect))).toFixed(4), +(Math.min(1, Math.max(0, y))).toFixed(4)].join(",")));
+  }
+  return polys;
+}
+
+async function tearPuzzle(l, url, cols, rows, again = false) {
+  if (TEARING.has(l)) return;
+  if (!status.projectOk) return toast("Сначала укажите проект Ren'Py в настройках", true);
+  TEARING.add(l);
+  if (again) changed(false);
+  try {
+    const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("не удалось открыть картинку")); im.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const W = Math.round(img.naturalWidth * k), Hh = Math.round(img.naturalHeight * k);
+    const polys = tornShapes(cols, rows, W / Hh, again || !l.torn ? Date.now() : (l.torn.seed || Date.now()));
+    const key = "pz" + Date.now().toString(36);
+    const edgeW = Math.max(3, W / 260);
+    const boxes = [];
+    for (let i = 0; i < polys.length; i++) {
+      const pts = polys[i].map(p => p.split(",").map(Number)).map(([x, y]) => [x * W, y * Hh]);
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      const bx = Math.max(0, Math.floor(Math.min(...xs))), by = Math.max(0, Math.floor(Math.min(...ys)));
+      const bw = Math.min(W, Math.ceil(Math.max(...xs))) - bx, bh = Math.min(Hh, Math.ceil(Math.max(...ys))) - by;
+      const cv = document.createElement("canvas"); cv.width = bw; cv.height = bh;
+      const g = cv.getContext("2d");
+      g.translate(-bx, -by);
+      g.beginPath(); pts.forEach(([x, y], j) => j ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+      g.save(); g.clip();
+      g.drawImage(img, 0, 0, W, Hh);
+      g.lineWidth = edgeW; g.strokeStyle = "rgba(246,241,228,0.95)"; g.stroke(); // светлая кромка рваной бумаги
+      g.restore();
+      const blob = await new Promise(res => cv.toBlob(res, "image/png"));
+      await uploadFile(blob, `images/vne_puzzle/${key}_${i}.png`, true);
+      boxes.push([bx / W, by / Hh, bw / W, bh / Hh].map(v => +v.toFixed(4)));
+    }
+    l.torn = { key, src: l.image, cols, rows, seed: Date.now(), polys, boxes };
+    l.aspect = Math.round(W / Hh * 1000) / 1000;
+    await loadAssets();
+  } catch (e) { toast("Не удалось порвать картинку: " + e.message, true); }
+  TEARING.delete(l);
+  changed(true);
 }

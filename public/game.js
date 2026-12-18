@@ -151,6 +151,7 @@ function storyCheck() {
         if (k === "search" && !l.bg) add("error", `${n}: в «Обыске» не выбрана картинка локации.`, s.id);
         else if (k === "search" && !(l.objs || []).length) add("error", `${n}: в «Обыске» не отмечено ни одного места.`, s.id);
         if (k === "puzzle" && !l.image) add("error", `${n}: у пазла не выбрана картинка.`, s.id);
+        else if (k === "puzzle" && l.mode === "torn" && !(l.torn && l.torn.src === l.image)) add("error", `${n}: порванный пазл ещё не порван — откройте сцену, куски сделаются сами.`, s.id);
         if (k === "present" && !(l.right || []).some(id => P.items.some(x => x.id === id))) add("error", `${n}: в «Предъявить улику» не отмечена верная улика.`, s.id);
         if (k === "board" && ((l.cards || []).length < 2 || !(l.links || []).length)) add("error", `${n}: на доске улик нужно хотя бы 2 карточки и одна правильная связь.`, s.id);
         if (l.win && l.lose) ended = true;

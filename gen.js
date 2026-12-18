@@ -586,14 +586,10 @@ function generate(project) {
     out.push("");
     out.push("init python:");
     for (const l of [
-      "def vne_pz_state(cols, rows, mode, square=True):",
+      "def vne_pz_state(cols, rows, mode):",
       "    n = cols * rows",
-      "    # прямоугольные кусочки поворачиваются только на 180°, иначе вылезают за свою клетку",
-      "    st = {'order': list(range(n)), 'rot': [0] * n, 'sel': -1, 'mode': mode, 'cols': cols, 'step': 1 if square else 2}",
-      "    if mode == 'rotate':",
-      "        while not any(st['rot']):",
-      "            st['rot'] = [renpy.random.choice((0, 1, 2, 3) if square else (0, 2)) for _i in range(n)]",
-      "    elif mode == 'slide':",
+      "    st = {'order': list(range(n)), 'sel': -1, 'mode': mode, 'cols': cols}",
+      "    if mode == 'slide':",
       "        o, e = st['order'], n - 1",
       "        while o == list(range(n)):",
       "            for _i in range(n * 30):",
@@ -612,9 +608,7 @@ function generate(project) {
       "    return st",
       "def vne_pz_click(st, i):",
       "    o, m, cols = st['order'], st['mode'], st['cols']",
-      "    if m == 'rotate':",
-      "        st['rot'][i] = (st['rot'][i] + st['step']) % 4",
-      "    elif m == 'slide':",
+      "    if m == 'slide':",
       "        e = o.index(len(o) - 1)",
       "        if (abs(e - i) == 1 and e // cols == i // cols) or abs(e - i) == cols:",
       "            o[e], o[i] = o[i], o[e]",
@@ -626,6 +620,52 @@ function generate(project) {
       "            o[s], o[i] = o[i], o[s]",
       "            st['sel'] = -1",
       "    renpy.restart_interaction()",
+      "# порванный пазл: куски — отдельные картинки, игрок перетаскивает их на место",
+      "def vne_tp_geom(pieces, aspect):",
+      `    sw, sh = ${W}, ${H}`,
+      "    bh = int(sh * 0.62)",
+      "    bw = int(bh * aspect)",
+      "    if bw > int(sw * 0.62):",
+      "        bw = int(sw * 0.62)",
+      "        bh = int(bw / aspect)",
+      "    ox, oy = (sw - bw) // 2, int(sh * 0.54) - bh // 2",
+      "    tg = [(ox + int(p[1] * bw), oy + int(p[2] * bh)) for p in pieces]",
+      "    sz = [(max(1, int(p[3] * bw)), max(1, int(p[4] * bh))) for p in pieces]",
+      "    return bw, bh, ox, oy, tg, sz",
+      "def vne_tp_state(pieces, aspect):",
+      `    sw, sh = ${W}, ${H}`,
+      "    bw, bh, ox, oy, tg, sz = vne_tp_geom(pieces, aspect)",
+      "    pos, rects = {}, []",
+      "    order = list(range(len(sz)))",
+      "    renpy.random.shuffle(order)",
+      "    for i in order:",
+      "        w, h = sz[i]",
+      "        # разбросать так, чтобы куски меньше лежали друг на друге и не попадали сразу на своё место",
+      "        best = None",
+      "        for _try in range(60):",
+      "            x = renpy.random.randint(10, max(10, sw - w - 10))",
+      "            y = renpy.random.randint(int(sh * 0.1), max(int(sh * 0.1), sh - h - 10))",
+      "            over = sum(max(0, min(x + w, rx + rw) - max(x, rx)) * max(0, min(y + h, ry + rh) - max(y, ry)) for rx, ry, rw, rh in rects)",
+      "            if abs(x - tg[i][0]) + abs(y - tg[i][1]) < (w + h) // 2:",
+      "                over += w * h",
+      "            if best is None or over < best[0]:",
+      "                best = (over, x, y)",
+      "            if over == 0:",
+      "                break",
+      "        pos[i] = (best[1], best[2])",
+      "        rects.append((best[1], best[2], w, h))",
+      "    return {'pos': pos, 'done': [], 'tol': max(24, int(sw * 0.022))}",
+      "def vne_tp_drop(st, tg, drags, drop):",
+      "    d = drags[0]",
+      "    i = int(d.drag_name)",
+      "    tx, ty = tg[i]",
+      "    if abs(d.x - tx) <= st['tol'] and abs(d.y - ty) <= st['tol']:",
+      "        st['done'].append(i)",
+      "        st['pos'][i] = (tx, ty)",
+      "    else:",
+      "        st['pos'][i] = (d.x, d.y)",
+      "    renpy.restart_interaction()",
+      "    return None",
       "def vne_search_take(k):",
       "    if k: vne_give(k, 1)",
       "def vne_bd_click(st, i, links):",
@@ -650,13 +690,10 @@ function generate(project) {
       "    ang = math.degrees(math.atan2(y2 - y1, x2 - x1))",
       "    return Transform(Solid(color, xysize=(ln, w)), rotate=ang, rotate_pad=False, anchor=(0.5, 0.5), pos=(int((x1 + x2) / 2), int((y1 + y2) / 2)))",
       "def vne_pz_done(st):",
-      "    return st['order'] == list(range(len(st['order']))) and not any(st['rot'])",
-      "def vne_pz_piece(img, bw, bh, cols, rows, k, rot=0):",
+      "    return st['order'] == list(range(len(st['order'])))",
+      "def vne_pz_piece(img, bw, bh, cols, rows, k):",
       "    pw, ph = bw // cols, bh // rows",
-      "    d = Crop(((k % cols) * pw, (k // cols) * ph, pw, ph), Transform(img, xysize=(bw, bh)))",
-      "    if rot:",
-      "        d = Transform(d, rotate=rot * 90, rotate_pad=False, anchor=(0.5, 0.5), pos=(pw // 2, ph // 2))",
-      "    return d",
+      "    return Crop(((k % cols) * pw, (k // cols) * ph, pw, ph), Transform(img, xysize=(bw, bh)))",
     ]) emit(1, l);
     out.push("");
     // общая шапка: заголовок, таймер, счётчик
@@ -849,11 +886,43 @@ function generate(project) {
       "if cancel and not (fin or lost):", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
     ]) emit(1, l);
     out.push("");
+    // порванный пазл: pieces = [(файл куска, x, y, w, h)] — рамка куска в долях картинки
+    out.push('screen vne_mg_torn(pieces, aspect=1.5, limit=0, title="", cancel=True, hint=True):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default st = vne_tp_state(pieces, aspect)", "default t = limit",
+      "python:",
+      "    bw, bh, ox, oy, tg, sz = vne_tp_geom(pieces, aspect)",
+      "    done = len(st['done']) >= len(pieces)",
+      'add Solid("#15161cf4")',
+      'add Solid("#0b0c10", xysize=(bw, bh)) pos (ox, oy)',
+      "if hint:",
+      "    for i, p in enumerate(pieces):",
+      "        add Transform(p[0], xysize=sz[i], alpha=0.13) pos tg[i]",
+      "for i in st['done']:",
+      "    add Transform(pieces[i][0], xysize=sz[i]) pos tg[i]",
+      "if not done:",
+      "    for i, p in enumerate(pieces):",
+      "        if i not in st['done']:",
+      "            drag:",
+      "                drag_name str(i)",
+      "                pos st['pos'][i]",
+      "                focus_mask True",
+      "                drag_raise True",
+      "                dragged renpy.curry(vne_tp_drop)(st, tg)",
+      "                add Transform(p[0], xysize=sz[i])",
+      'use vne_mg_top(title, t if limit and not done else None, "Собрано: %d / %d" % (len(st["done"]), len(pieces)))',
+      "if limit and not done:",
+      '    timer 1.0 repeat True action If(t > 1, SetScreenVariable("t", t - 1), Return(False))',
+      "if done:", "    timer 1.2 action Return(True)",
+      "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
     // пазл
     out.push('screen vne_mg_puzzle(img, cols=3, rows=3, mode="swap", aspect=1.5, limit=0, title="", cancel=True):');
     for (const l of [
       "modal True", "zorder 150",
-      "default st = vne_pz_state(cols, rows, mode, abs(aspect * rows / cols - 1) < 0.08)", "default t = limit",
+      "default st = vne_pz_state(cols, rows, mode)", "default t = limit",
       "python:",
       `    bh = int(${H} * 0.72)`,
       "    bw = int(bh * aspect)",
@@ -881,7 +950,7 @@ function generate(project) {
       "                if mode == 'slide' and k == cols * rows - 1:",
       "                    null",
       "                else:",
-      "                    add vne_pz_piece(img, bw, bh, cols, rows, k, st['rot'][i])",
+      "                    add vne_pz_piece(img, bw, bh, cols, rows, k)",
       "        for c in range(1, cols):",
       '            add Solid("#15161c", xysize=(4, bh)) xpos (c * pw - 2)',
       "        for r in range(1, rows):",
@@ -1507,8 +1576,15 @@ function generate(project) {
           } else {
             if (!ln.image) { skipGame(`у пазла не выбрана картинка`); break; }
             const cl = v => Math.max(2, Math.min(8, Math.floor(num(v, 3))));
-            const mode = ["swap", "slide", "rotate"].includes(ln.mode) ? ln.mode : "swap";
-            call = `call screen vne_mg_puzzle(img=${py(ln.image)}, cols=${cl(ln.cols)}, rows=${cl(ln.rows)}, mode=${py(mode)}, aspect=${num(ln.aspect, 1.5) > 0 ? num(ln.aspect, 1.5) : 1.5}, limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common})`;
+            const mode = ["swap", "slide", "torn"].includes(ln.mode) ? ln.mode : "swap";
+            if (mode === "torn") {
+              const t = ln.torn;
+              if (!t || t.src !== ln.image || t.cols !== cl(ln.cols) || t.rows !== cl(ln.rows) || !(t.boxes || []).length) {
+                skipGame(`порванный пазл ещё не порван — откройте его в редакторе, куски сделаются сами`); break;
+              }
+              const pieces = t.boxes.map((b, i) => `(${py(`images/vne_puzzle/${t.key}_${i}.png`)}, ${b.map(v => num(v).toFixed(4)).join(", ")})`);
+              call = `call screen vne_mg_torn(pieces=[${pieces.join(", ")}], aspect=${num(ln.aspect, 1.5) > 0 ? num(ln.aspect, 1.5) : 1.5}, limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common})`;
+            } else call = `call screen vne_mg_puzzle(img=${py(ln.image)}, cols=${cl(ln.cols)}, rows=${cl(ln.rows)}, mode=${py(mode)}, aspect=${num(ln.aspect, 1.5) > 0 ? num(ln.aspect, 1.5) : 1.5}, limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common})`;
           }
           emit(1, call);
           emit(1, "$ vne_won = bool(_return)");
