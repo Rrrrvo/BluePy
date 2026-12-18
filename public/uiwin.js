@@ -559,24 +559,65 @@ function pipesPreview() {
 }
 
 // ---------- общий вид мини-игр ----------
-function mgEdit() { P.ui.mg ||= {}; P.ui.mg.images ||= {}; return P.ui.mg; }
-const mgVal = k => { const v = mgEdit()[k]; return v === "" || v == null ? VNGen.MG_DEFAULTS[k] : v; };
+function mgEdit() { P.ui.mg ||= {}; P.ui.mg.images ||= {}; P.ui.mg.kinds ||= {}; return P.ui.mg; }
+// настройки выбранной игры: общий вид или её собственный («Свой вид»)
+const mgKindOwn = k => k && k !== "all" && (mgEdit().kinds[k] || {}).own;
+const mgCur = () => VNGen.mgLook(mgEdit(), uiState.mgKind);
+const mgVal = k => { const v = mgCur()[k]; return v === "" || v == null ? VNGen.MG_DEFAULTS[k] : v; };
+const MG_PICK = [["all", "Общий вид"], ...VNGen.MG_LOOK_KINDS];
 function mgSection(redraw) {
-  const g = mgEdit(), D = VNGen.MG_DEFAULTS;
-  const col = (key, label) => h("label", { class: "row" }, colorIn(g, key, D[key], redraw), h("span", {}, " " + label));
-  const n = (key, label, extra = {}) => h("label", {}, label, inp(g, key, { type: "number", placeholder: String(D[key]), after: redraw, ...extra }));
-  const img = (key, label, ph) => h("label", {}, label, h("div", { class: "row" }, ...imageField(g, key, ph, () => "ui minigame " + key)));
-  return h("section", { class: "v-form" },
+  const G = mgEdit(), D = VNGen.MG_DEFAULTS;
+  if (!MG_PICK.some(([k]) => k === uiState.mgKind)) uiState.mgKind = "all";
+  const kind = uiState.mgKind;
+  const pick = h("div", { class: "seg wrap", style: "margin-bottom:10px" }, ...MG_PICK.map(([k, t]) =>
+    h("button", { class: (kind === k ? "on" : "") + (mgKindOwn(k) ? " mg-own" : ""), title: mgKindOwn(k) ? "У этой игры свой вид" : "", onclick: () => { uiState.mgKind = k; renderUI(); } }, t + (mgKindOwn(k) ? " ✦" : ""))));
+  if (kind !== "all") {
+    const K = G.kinds[kind] ||= {};
+    const name = MG_PICK.find(([k]) => k === kind)[1];
+    const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!K.own, onchange: e => {
+      if (e.target.checked) {
+        // начинаем со всего общего вида, чтобы игра выглядела как раньше
+        for (const k of Object.keys(D)) if (k !== "images" && (K[k] === undefined || K[k] === "")) K[k] = k === "backImage" ? (G.images[kind] || G.backImage || "") : (G[k] ?? "");
+        K.own = true;
+      } else K.own = false;
+      changed(true);
+    } }), ` Свой вид для игры «${name}»`);
+    if (kind === "pipes" && !K.own) return h("section", { class: "v-form" }, pick, h("h2", {}, name), toggle,
+      h("p", { class: "hint" }, "Без своего вида игра берёт кнопки, надписи и фон из «Общего вида». Детали труб и проводов настраиваются ниже."));
+    if (!K.own) return h("section", { class: "v-form" }, pick, h("h2", {}, name), toggle,
+      h("p", { class: "hint" }, `Сейчас «${name}» выглядит как «Общий вид». Включите галочку — и всё (фон, панель, надписи, кнопки) можно будет настроить отдельно для этой игры.`),
+      kind === "find" || kind === "search" ? null : h("label", {}, "Свой фон (без остального)", h("div", { class: "row" }, ...imageField(G.images, kind, "общий фон", () => "ui minigame bg " + kind))));
+    return h("section", { class: "v-form" }, pick, h("h2", {}, name), toggle,
+      h("div", { class: "row" }, h("button", { class: "mini", onclick: () => {
+        if (!confirm(`Вернуть «${name}» к общему виду? Свои настройки игры сбросятся.`)) return;
+        G.kinds[kind] = {}; changed(true);
+      } }, "Сбросить к общему виду")),
+      ...mgForm(K, kind, redraw));
+  }
+  return h("section", { class: "v-form" }, pick,
     h("h2", {}, "Мини-игры: общий вид"),
-    h("p", { class: "hint" }, "Оформление всех мини-игр: кодового замка, улик, доски, пазлов, труб. Поиск предметов и обыск идут поверх своей картинки сцены — у них меняются только надписи и кнопки."),
-    h("h3", {}, "Фон и панели"),
-    h("div", { class: "grid3" }, h("label", {}, "Цвет фона", colorIn(g, "back", D.back, redraw)), n("backAlpha", "Непрозрачность фона, %", { min: "0", max: "100" }), n("dim", "Затемнение поверх картинки, %", { min: "0", max: "100" })),
-    img("backImage", "Картинка фона (для всех игр без своего фона)", "пусто — цвет"),
-    h("div", { class: "grid3" }, h("label", {}, "Цвет панели", colorIn(g, "panel", D.panel, redraw)), n("panelAlpha", "Непрозрачность панели, %", { min: "0", max: "100" }), n("panelBorder", "Края рамки панели, px", { min: "0" })),
-    img("panelImage", "Картинка-рамка панели (замок, улики)", "пусто — цвет"),
+    h("p", { class: "hint" }, "Оформление всех мини-игр, у которых не включён «Свой вид». Выберите игру сверху, чтобы настроить её отдельно (такие игры отмечены ✦)."),
+    ...mgForm(G, "all", redraw),
     h("h3", {}, "Свой фон у игры"),
     ...VNGen.MG_KINDS.map(([k, t]) => h("div", { class: "row win-kind" }, h("span", { class: "fixed", style: "width:150px" }, t),
-      ...imageField(g.images, k, "общий фон", () => "ui minigame bg " + k))),
+      ...imageField(G.images, k, "общий фон", () => "ui minigame bg " + k))));
+}
+// поля вида: для общего — все, для игры — только то, что в ней есть
+function mgForm(g, kind, redraw) {
+  const D = VNGen.MG_DEFAULTS, all = kind === "all";
+  const has = (...ks) => all || ks.includes(kind);
+  const col = (key, label) => h("label", { class: "row" }, colorIn(g, key, D[key], redraw), h("span", {}, " " + label));
+  const n = (key, label, extra = {}) => h("label", {}, label, inp(g, key, { type: "number", placeholder: String(D[key]), after: redraw, ...extra }));
+  const img = (key, label, ph) => h("label", {}, label, h("div", { class: "row" }, ...imageField(g, key, ph, () => "ui minigame " + (all ? "" : kind + " ") + key)));
+  const onScene = kind === "find" || kind === "search";
+  return [
+    onScene ? h("p", { class: "hint" }, "Эта игра идёт поверх картинки из команды — фон здесь не задаётся.") : null,
+    onScene ? null : h("h3", {}, "Фон"),
+    onScene ? null : h("div", { class: "grid3" }, h("label", {}, "Цвет фона", colorIn(g, "back", D.back, redraw)), n("backAlpha", "Непрозрачность фона, %", { min: "0", max: "100" }), has("code", "present") ? n("dim", "Затемнение поверх картинки, %", { min: "0", max: "100" }) : h("span")),
+    onScene ? null : img("backImage", all ? "Картинка фона (для всех игр без своего фона)" : "Картинка фона", "пусто — цвет"),
+    has("code", "present") ? h("h3", {}, "Панель") : null,
+    has("code", "present") ? h("div", { class: "grid3" }, h("label", {}, "Цвет панели", colorIn(g, "panel", D.panel, redraw)), n("panelAlpha", "Непрозрачность панели, %", { min: "0", max: "100" }), n("panelBorder", "Края рамки панели, px", { min: "0" })) : null,
+    has("code", "present") ? img("panelImage", "Картинка-рамка панели", "пусто — цвет") : null,
     h("h3", {}, "Надписи"),
     h("div", { class: "grid3" }, col("title", "заголовок"), col("text", "текст"), col("muted", "подсказки")),
     h("div", { class: "grid3" }, col("accent", "выделенное"), col("ok", "успех"), col("bad", "ошибка, таймер")),
@@ -588,25 +629,32 @@ function mgSection(redraw) {
     h("div", { class: "grid3" }, h("label", {}, "Кнопка выхода", inp(g, "quit", { placeholder: D.quit, after: redraw })),
       h("label", {}, "Где", h("select", { onchange: e => { g.quitPos = e.target.value; changed(false); redraw(); } },
         ...[["br", "справа внизу"], ["bl", "слева внизу"], ["tr", "справа вверху"], ["tl", "слева вверху"]].map(([v, t]) => h("option", { value: v, selected: (g.quitPos || "br") === v }, t)))),
-      h("label", {}, "Конец обыска", inp(g, "finish", { placeholder: D.finish, after: redraw }))),
-    h("h3", {}, "Замок и доска улик"),
-    h("div", { class: "grid3" }, col("display", "табло замка"), col("boardBg", "доска улик"), col("card", "карточки")),
-    col("thread", "нитки и кнопки на доске"));
+      has("search") ? h("label", {}, "Конец обыска", inp(g, "finish", { placeholder: D.finish, after: redraw })) : h("span")),
+    has("code", "puzzle") ? h("h3", {}, all ? "Замок и пазл" : kind === "code" ? "Табло" : "Поле пазла") : null,
+    has("code", "puzzle") ? col("display", all ? "табло замка и поле пазла" : kind === "code" ? "табло с цифрами" : "фон поля") : null,
+    has("board") ? h("h3", {}, "Доска улик") : null,
+    has("board") ? h("div", { class: "grid3" }, col("boardBg", "доска"), col("card", "карточки"), col("thread", "нитки и кнопки")) : null];
 }
 
 function mgPreview() {
-  uiState.mgKind ||= "code";
-  const kind = uiState.mgKind, g = mgEdit(), v = mgVal;
-  const seg = h("div", { class: "seg wrap", style: "margin-bottom:8px" },
-    ...[["code", "Замок"], ["present", "Улика"], ["board", "Доска"], ["puzzle", "Пазл"], ["pipes", "Трубы"]].map(([k, t]) =>
-      h("button", { class: kind === k ? "on" : "", onclick: () => { uiState.mgKind = k; renderUI(); } }, t)));
+  uiState.pvMg ||= "code";
+  if (uiState.mgKind && uiState.mgKind !== "all") uiState.pvMg = uiState.mgKind;
+  const shown = uiState.pvMg;
+  const kind = shown === "torn" ? "puzzle" : shown, g = VNGen.mgLook(mgEdit(), shown);
+  const v = k => { const x = g[k]; return x === "" || x == null ? VNGen.MG_DEFAULTS[k] : x; };
+  const seg = uiState.mgKind && uiState.mgKind !== "all" ? h("div", { class: "muted", style: "margin-bottom:8px" }, "Превью: " + VNGen.MG_LOOK_KINDS.find(([k]) => k === shown)[1]) :
+    h("div", { class: "seg wrap", style: "margin-bottom:8px" },
+    ...VNGen.MG_LOOK_KINDS.map(([k, t]) =>
+      h("button", { class: shown === k ? "on" : "", onclick: () => { uiState.pvMg = k; renderUI(); } }, t)));
   if (kind === "pipes") return h("div", {}, seg, pipesPreview());
   const SW = 380, k = SW / GW(), SH = Math.round(GH() * k), px = x => Math.max(1, Math.round(x * k)) + "px";
   const aH = a => Math.round(Math.max(0, Math.min(100, Number(a) || 0)) * 2.55).toString(16).padStart(2, "0");
   const T = (t, size, color, extra = "") => h("div", { style: `font-size:${px(size)};color:${color};${extra}` }, t);
-  const bgImg = imgUrlOf(g.images[kind] || g.backImage);
+  const onScene = kind === "find" || kind === "search";
+  const bgImg = onScene ? null : imgUrlOf((g.images || {})[shown] || g.backImage);
   const stage = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;display:block;` + (kind === "board" ? `background:${v("boardBg")}` : bgImg ? `background:url("${bgImg}") center/cover` : "") });
-  if (kind !== "board") stage.append(h("div", { class: "winpv-dim", style: `background:${v("back")}${aH(bgImg || kind === "code" || kind === "present" ? v("dim") : v("backAlpha"))}` }));
+  if (onScene) stage.style.background = "linear-gradient(160deg,#4a5a6e,#2a3140 60%,#3a2e2a)";
+  else if (kind !== "board") stage.append(h("div", { class: "winpv-dim", style: `background:${v("back")}${aH(bgImg || kind === "code" || kind === "present" ? v("dim") : v("backAlpha"))}` }));
   const abs = (el, css) => { el.style.cssText += ";position:absolute;" + css; return el; };
   stage.append(abs(T("Заголовок игры", Number(v("titleSize")) || 40, v("title"), "text-shadow:0 0 3px #000"), "top:3%;left:0;right:0;text-align:center"));
   const btnCss = (hover) => {
@@ -649,7 +697,17 @@ function mgPreview() {
     stage.append(abs(grid, "left:50%;top:55%;transform:translate(-50%,-50%)"));
     stage.append(abs(T("Время: 42", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;left:3%"));
   }
+  if (onScene) {
+    const box = (x, y, w, hh, done) => stage.append(abs(h("div", { style: `border:2px ${done ? "solid" : "dashed"} ${done ? v("ok") : "#ffffff55"}` }), `left:${x}%;top:${y}%;width:${w}%;height:${hh}%`));
+    box(14, 40, 14, 22, true); box(55, 52, 12, 18, false);
+    if (kind === "find") {
+      stage.append(abs(T("Время: 42", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;left:3%"));
+      stage.append(abs(h("div", { style: `display:flex;gap:${px(24)}` }, T("✔ Кресло", 26, v("ok")), T("Костёр", 26, v("text")), T("Люстра", 26, v("text"))), "bottom:12%;left:0;right:0;justify-content:center;display:flex"));
+    } else {
+      stage.append(abs(T("Осмотрено: 1 / 2", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;right:3%"));
+      stage.append(abs(h("div", { style: btnCss(true) }, String(g.finish || "").trim() || VNGen.MG_DEFAULTS.finish), "bottom:4%;left:50%;transform:translateX(-50%)"));
+    }
+  }
   stage.append(abs(h("div", { style: btnCss(false) }, String(g.quit || "").trim() || "Уйти"), QP));
-  return h("div", {}, seg, stage,
-    h("p", { class: "hint" }, "Поиск предметов и обыск идут поверх картинки сцены — у них меняются только надписи и кнопки."));
+  return h("div", {}, seg, stage);
 }

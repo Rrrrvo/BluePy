@@ -64,6 +64,17 @@ const SAY_DEFAULTS = { enabled: false, look: "color", bg: "#000000", alpha: 75, 
   textX: 268, textY: 50, textW: 744, textSize: 22, textColor: "#ffffff", nameX: 240, nameY: 0, nameSize: 30, nameBg: "", nameAlpha: 80 };
 const CHOICE_DEFAULTS = { enabled: false, look: "color", width: 790, textSize: 22, color: "#cccccc", hoverColor: "#ffffff",
   bg: "#000000", alpha: 60, hover: "#2a4f6a", hoverAlpha: 90, image: "", hoverImage: "", y: 270, spacing: 15, align: "center", padY: 8 };
+// телефон: вид окна переписки
+const PHONE_DEFAULTS = {
+  posX: 50, posY: 50, height: 88, ratio: 50, dim: 50,
+  body: "#0e1016", bodyImage: "", bodyBorder: 14, screen: "#1a1f2c", wallpaper: "", font: "",
+  headBg: "#000000", headAlpha: 40, headText: "#ffffff", headSize: 28, avatarSize: 52, icon: "#c8ccd8", iconHover: "#ffffff",
+  inBg: "#2e3648", inText: "#ffffff", outBg: "#2f6fd0", outText: "#ffffff", inImage: "", outImage: "", bubbleBorder: 12,
+  textSize: 24, padX: 16, padY: 10, bubbleWidth: 78, spacing: 10, photoWidth: 60,
+  typing: "• • •", speed: 100,
+  replyBg: "#2f6fd0", replyAlpha: 33, replyHover: "#2f6fd0", replyText: "#ffffff", replyHoverText: "#ffffff", replyImage: "", replyHoverImage: "", replySize: 24, closeText: "Закрыть",
+  title: "Сообщения", titleSize: 30, nameSize: 26, prevColor: "#9aa0b4", prevSize: 20, unread: "#2f6fd0", empty: "Сообщений пока нет", you: "Вы: ",
+  notify: "Новое сообщение — {name}", sound: "" };
 // выбор на время: полоса над вариантами
 const CTIMER_DEFAULTS = { color: "#ffd27a", bg: "#000000", alpha: 50, width: 40, height: 10, y: 22 };
 const SPLASH_DEFAULTS = { enabled: false, bg: "#000000", fade: 0.7, skippable: true, music: "", slides: [] };
@@ -97,6 +108,17 @@ const MG_DEFAULTS = { back: "#15161c", backAlpha: 96, backImage: "", dim: 67, im
   quit: "Уйти", finish: "Закончить обыск", quitPos: "br",
   display: "#0b0c10", boardBg: "#6b4c33", card: "#f3ead2", thread: "#d33a2c" };
 const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"]];
+// все игры с собственным видом (у поиска и обыска фон — картинка сцены)
+const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"]];
+// вид конкретной игры: общий вид + её собственные настройки, если включено «Свой вид»
+function mgLook(MG, kind) {
+  const own = (MG.kinds || {})[kind];
+  if (!own || !own.own) return MG;
+  const r = Object.assign({}, MG);
+  for (const [k, v] of Object.entries(own)) if (k !== "own" && v !== "" && v != null) r[k] = v;
+  r.images = Object.assign({}, MG.images || {}, own.backImage ? { [kind]: own.backImage } : {});
+  return r;
+}
 // окно подтверждения: тексты Ren'Py (gui.*) по-русски и свой вид
 // бой: вид и подписи, герой по умолчанию
 const BATTLE_LOOK_DEFAULTS = { back: "#101218", backImage: "", dim: 30, hp: "#e05a5a", heroHp: "#5ccf6a", mp: "#4f9be0", barBg: "#000000",
@@ -151,7 +173,7 @@ const PANEL_ITEM_DEFAULTS = {
   space: { size: 10 },
 };
 const PANEL_POS = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mr: [1, 0.5], bl: [0, 1], bc: [0.5, 1], br: [1, 1] };
-const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", notebook: "Открыть блокнот", relations: "Открыть отношения", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
+const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", notebook: "Открыть блокнот", relations: "Открыть отношения", phone: "Открыть телефон", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
   prefs: "Настройки", history: "История реплик", menu: "Меню игры", skip: "Пропуск", auto: "Авточтение",
   var: "Изменить переменную или стат", scene: "Перейти в сцену", time: "Сдвинуть время",
   sound: "Проиграть звук", notify: "Показать уведомление", window: "Окно с информацией", code: "Своё действие (код)" };
@@ -1203,18 +1225,25 @@ function generate(project) {
     out.push("");
     const MG = uiConf(project, "mg", MG_DEFAULTS), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
     const mgFrom = out.length;
-    const bB = Math.max(0, Math.floor(num(MG.btnBorder, 12)));
-    const bImg = (img, col) => img ? `Frame(${str(img)}, ${bB}, ${bB})` : `Solid("${col}")`;
-    out.push("style vne_mg_btn is button:");
-    emit(1, `background ${bImg(MG.btnImage, mc("btn"))}`); emit(1, `hover_background ${bImg(MG.btnHoverImage || MG.btnImage, mc("btnHover"))}`);
-    emit(1, `insensitive_background ${MG.btnImage ? `Transform(Frame(${str(MG.btnImage)}, ${bB}, ${bB}), alpha=0.5)` : 'Solid("#1d1f26")'}`);
-    emit(1, "padding (22, 10)");
-    out.push("style vne_mg_btn_text is button_text:");
-    emit(1, `idle_color "${mc("btnText")}"`); emit(1, `hover_color "${mc("btnTextHover")}"`); emit(1, 'insensitive_color "#666a78"'); emit(1, `size ${Math.max(10, Math.floor(num(MG.btnSize, 28)))}`); emit(1, "xalign 0.5"); emit(1, "yalign 0.5");
-    out.push("style vne_mg_key is vne_mg_btn:");
-    emit(1, "xysize (96, 72)");
-    out.push("style vne_mg_key_text is vne_mg_btn_text:");
-    emit(1, "size 34");
+    const ownKinds = MG_LOOK_KINDS.map(([k]) => k).filter(k => ((MG.kinds || {})[k] || {}).own);
+    const mgStyles = (sfx, M) => {
+      const c = k => /^#[0-9a-f]{6}$/i.test(M[k] || "") ? M[k] : MG_DEFAULTS[k];
+      const bB = Math.max(0, Math.floor(num(M.btnBorder, 12)));
+      const bImg = (img, col) => img ? `Frame(${str(img)}, ${bB}, ${bB})` : `Solid("${col}")`;
+      out.push(`style vne_mg_btn${sfx} is button:`);
+      emit(1, `background ${bImg(M.btnImage, c("btn"))}`); emit(1, `hover_background ${bImg(M.btnHoverImage || M.btnImage, c("btnHover"))}`);
+      emit(1, `insensitive_background ${M.btnImage ? `Transform(Frame(${str(M.btnImage)}, ${bB}, ${bB}), alpha=0.5)` : 'Solid("#1d1f26")'}`);
+      emit(1, "padding (22, 10)");
+      out.push(`style vne_mg_btn${sfx}_text is button_text:`);
+      emit(1, `idle_color "${c("btnText")}"`); emit(1, `hover_color "${c("btnTextHover")}"`); emit(1, 'insensitive_color "#666a78"'); emit(1, `size ${Math.max(10, Math.floor(num(M.btnSize, 28)))}`); emit(1, "xalign 0.5"); emit(1, "yalign 0.5");
+      out.push(`style vne_mg_key${sfx} is vne_mg_btn${sfx}:`);
+      emit(1, "xysize (96, 72)");
+      out.push(`style vne_mg_key${sfx}_text is vne_mg_btn${sfx}_text:`);
+      emit(1, "size 34");
+    };
+    mgStyles("", MG);
+    for (const k of ownKinds) mgStyles("_" + k, mgLook(MG, k));
+    const mgStyleEnd = out.length;
     out.push("");
     out.push("init python:");
     for (const l of [
@@ -1414,13 +1443,13 @@ function generate(project) {
     ]) emit(1, l);
     out.push("");
     // общая шапка: заголовок, таймер, счётчик
-    out.push('screen vne_mg_top(title="", t=None, extra=""):');
+    out.push('screen vne_mg_top(title="", t=None, extra="", tc="@TC@", ts=@TS@, tx="@TX@", tb="@TB@"):');
     emit(1, "if title:");
-    emit(2, 'text title size 40 color "#ffffff" xalign 0.5 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
+    emit(2, 'text title size ts color tc xalign 0.5 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
     emit(1, "if t is not None:");
-    emit(2, 'text ("Время: %d" % t) size 30 color ("#ff7a7a" if t <= 10 else "#ffffff") xalign 0.03 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
+    emit(2, 'text ("Время: %d" % t) size 30 color (tb if t <= 10 else tx) xalign 0.03 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
     emit(1, "if extra:");
-    emit(2, 'text extra size 30 color "#ffffff" xalign 0.97 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
+    emit(2, 'text extra size 30 color tx xalign 0.97 ypos 0.03 outlines [(2, "#000000aa", 0, 0)]');
     out.push("");
     // кодовый замок
     out.push('screen vne_mg_code(code, hint="", tries=0, title="", cancel=True, bg=None):');
@@ -1765,19 +1794,28 @@ function generate(project) {
     ]) emit(1, l);
     out.push("");
     // оформление из «Интерфейс → Мини-игры»: подменяем цвета и фоны в экранах выше
-    const pbB = Math.max(0, Math.floor(num(MG.panelBorder, 24)));
-    const panelBg = MG.panelImage ? `Frame(${str(MG.panelImage)}, ${pbB}, ${pbB})` : `Solid("${hexA(mc("panel"), MG.panelAlpha === "" ? 95 : MG.panelAlpha)}")`;
-    const backOf = kind => {
-      const img = String((MG.images || {})[kind] || MG.backImage || "").trim();
-      return img ? `Transform(${str(img)}, xysize=(${W}, ${H}))` : `Solid("${hexA(mc("back"), MG.backAlpha === "" ? 96 : MG.backAlpha)}")`;
-    };
-    const QP = { br: "xalign 0.97 yalign 0.96", bl: "xalign 0.03 yalign 0.96", tr: "xalign 0.97 yalign 0.1", tl: "xalign 0.03 yalign 0.1" }[MG.quitPos] || "xalign 0.97 yalign 0.96";
-    let kind = "";
+    let kind = "", MG0 = MG;
     for (let i = mgFrom; i < out.length; i++) {
       let l = out[i];
+      if (i < mgStyleEnd) continue;
       const m = /^screen vne_mg_(\w+)/.exec(l); if (m) kind = m[1];
-      if (/^style vne_mg_/.test(l) || /^\s+(idle_|hover_)?color "/.test(l) && i < mgFrom + 14) continue;
-      if (kind === "top") l = l.replace(/size 40 color "#ffffff"/, `size ${Math.max(10, Math.floor(num(MG.titleSize, 40)))} color "@T@"`);
+      const MG = mgLook(MG0, kind), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
+      const own = ownKinds.includes(kind);
+      const pbB = Math.max(0, Math.floor(num(MG.panelBorder, 24)));
+      const panelBg = MG.panelImage ? `Frame(${str(MG.panelImage)}, ${pbB}, ${pbB})` : `Solid("${hexA(mc("panel"), MG.panelAlpha === "" ? 95 : MG.panelAlpha)}")`;
+      const backOf = kind => {
+        const img = String((MG.images || {})[kind] || MG.backImage || "").trim();
+        return img ? `Transform(${str(img)}, xysize=(${W}, ${H}))` : `Solid("${hexA(mc("back"), MG.backAlpha === "" ? 96 : MG.backAlpha)}")`;
+      };
+      const QP = { br: "xalign 0.97 yalign 0.96", bl: "xalign 0.03 yalign 0.96", tr: "xalign 0.97 yalign 0.1", tl: "xalign 0.03 yalign 0.1" }[MG.quitPos] || "xalign 0.97 yalign 0.96";
+      if (kind === "top") {
+        out[i] = l.replace("@TC@", mc("title")).replace("@TS@", Math.max(10, Math.floor(num(MG.titleSize, 40)))).replace("@TX@", mc("text")).replace("@TB@", mc("bad"));
+        continue;
+      }
+      if (own) {
+        l = l.replace(/style "vne_mg_(btn|key)"/g, `style "vne_mg_$1_${kind}"`);
+        l = l.replace(/^(\s*use vne_mg_top\(.*)\)\s*$/, (_, a) => `${a}, tc="${mc("title")}", ts=${Math.max(10, Math.floor(num(MG.titleSize, 40)))}, tx="${mc("text")}", tb="${mc("bad")}")`);
+      }
       if (["torn", "pipes", "puzzle"].includes(kind)) l = l.replace('add Solid("#15161cf4")', `add ${backOf(kind)}`);
       if (kind === "code") l = l.replace('add Solid("#000000aa")', (MG.images || {}).code || MG.backImage ? `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${backOf("code")})\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")`);
       if (kind === "present") l = l.replace('add Solid("#000000c0")', (MG.images || {}).present || MG.backImage ? `add ${backOf("present")}\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), 75)}")`);
@@ -1787,7 +1825,7 @@ function generate(project) {
         .replace(/Solid\("#2a2d38"\)/g, `Solid("${mc("btn")}")`).replace(/Solid\("#3d4256"\)/g, `Solid("${mc("btnHover")}")`)
         .replace(/#ffd27a/g, mc("accent")).replace(/#7affb0/g, mc("ok")).replace(/#ff7a7a/g, mc("bad"))
         .replace(/"#(8a8fa0|c8ccd8)"/g, `"${mc("muted")}"`)
-        .replace(/color "#ffffff"/g, `color "${mc("text")}"`).replace("@T@", mc("title"));
+        .replace(/color "#ffffff"/g, `color "${mc("text")}"`);
       if (/textbutton "Уйти"/.test(l)) l = l.replace('"Уйти"', str(String(MG.quit || "").trim() || "Уйти")).replace(/xalign 0\.97 yalign (\(.*?\)|0\.96)/, QP);
       l = l.replace('"Закончить обыск"', str(String(MG.finish || "").trim() || "Закончить обыск"));
       out[i] = l;
@@ -2326,6 +2364,220 @@ function generate(project) {
     out.push("");
   }
 
+  // --- телефон: переписка с контактами, ответы-развилки, история ---
+  const phone = project.phone || {};
+  const contacts = (phone.contacts || []).filter(c => c && c.id);
+  const hasPhone = !!(mods.phone && contacts.length);
+  const phoneUsed = scenes.some(s => (s.lines || []).some(l => l.type === "phone"));
+  if (hasPhone || phoneUsed) {
+    const PH = uiConf(project, "phone", PHONE_DEFAULTS);
+    const col = k => /^#[0-9a-f]{6}$/i.test(PH[k] || "") ? PH[k] : PHONE_DEFAULTS[k];
+    const N = (k, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(num(PH[k], PHONE_DEFAULTS[k]))));
+    const T = k => String(PH[k] ?? "").trim();
+    const hk = (N("height", 30, 100) / 100).toFixed(3);
+    const ph = "VNE_PH_H", pw = "VNE_PH_W";
+    const ts = N("textSize", 10, 80), rs = N("replySize", 10, 80), pd = N("bodyBorder", 0, 120);
+    const hs = N("headSize", 10, 80), av = N("avatarSize", 0, 200), padX = N("padX", 0, 80), padY = N("padY", 0, 80);
+    const headH = Math.max(av, Math.round(hs * 1.35), 40) + 24;
+    const F = T("font") ? ` font ${str(T("font"))}` : "", TF = T("font") ? ` text_font ${str(T("font"))}` : "";
+    const bg = (img, c, b) => img ? `Frame(${str(img)}, ${b}, ${b})` : `Solid("${c}")`;
+    const bb = N("bubbleBorder", 0, 120);
+    const cInfo = c => {
+      const ch = c.char && chars.find(x => x.id === c.char);
+      const name = String(c.name || "").trim() || ch?.name || "Контакт";
+      const color = /^#[0-9a-f]{6}$/i.test(ch?.color || "") ? ch.color : col("headText");
+      const avi = String(c.avatar || "").trim();
+      return `${py(c.id)}: (${py(name)}, ${py(color)}, ${avi ? py(avi) : "None"})`;
+    };
+    out.push("default vne_phone = {}");
+    out.push("default vne_phone_new = set()");
+    out.push("");
+    out.push("init python:");
+    emit(1, `VNE_CONTACTS = {${contacts.map(cInfo).join(", ")}}`);
+    emit(1, `VNE_CONTACT_ORDER = [${contacts.map(c => py(c.id)).join(", ")}]`);
+    emit(1, "def vne_ph_add(cid, msgs, unread=False):");
+    emit(2, "lst = list(store.vne_phone.get(cid, []))");
+    emit(2, "lst.extend(msgs)");
+    emit(2, "store.vne_phone[cid] = lst");
+    emit(2, "if unread:");
+    emit(3, "store.vne_phone_new.add(cid)");
+    emit(1, "def vne_ph_read(cid):");
+    emit(2, "if cid in store.vne_phone_new:");
+    emit(3, "store.vne_phone_new.discard(cid)");
+    emit(1, "def vne_ph_adj():");
+    emit(2, "a = ui.adjustment()");
+    emit(2, "a.value = 10 ** 9");
+    emit(2, "return a");
+    emit(1, "class VnePh(object):");
+    emit(2, "def __init__(self, new):");
+    emit(3, "self.new = list(new)");
+    emit(3, "self.shown = 0");
+    emit(3, "self.t = 0.0");
+    emit(3, "self.adj = vne_ph_adj()");
+    emit(2, "def wait(self):");
+    emit(3, "m = self.new[self.shown]");
+    emit(3, `return (0.6 if m[0] == "me" else min(2.4, 0.7 + len(m[1] or "") * 0.035)) * ${(100 / N("speed", 10, 1000)).toFixed(3)}`);
+    emit(2, "def busy(self):");
+    emit(3, "return self.shown < len(self.new)");
+    emit(2, "def step(self):");
+    emit(3, "if self.new[self.shown][0] != \"me\" and VNE_PH_SOUND:");
+    emit(4, "renpy.sound.play(VNE_PH_SOUND)");
+    emit(3, "self.shown += 1");
+    emit(3, "self.t = 0.0");
+    emit(3, "self.adj.value = 10 ** 9");
+    emit(3, "renpy.restart_interaction()");
+    emit(2, "def tick(self):");
+    emit(3, "if not self.busy():");
+    emit(4, "return");
+    emit(3, "self.t += 0.1");
+    emit(3, "if self.t >= self.wait():");
+    emit(4, "self.step()");
+    emit(2, "def skip(self):");
+    emit(3, "if self.busy():");
+    emit(4, "self.step()");
+    emit(1, `VNE_PH_H = int(${H} * ${hk})`);
+    emit(1, `VNE_PH_W = VNE_PH_H * ${N("ratio", 25, 200)} // 100`);
+    emit(1, `VNE_PH_IW = VNE_PH_W - ${2 * pd}`);
+    emit(1, `VNE_PH_VP = VNE_PH_H - ${2 * pd + headH}`);
+    emit(1, `VNE_PH_SOUND = ${T("sound") ? py(T("sound")) : "None"}`);
+    out.push("");
+    out.push("transform vne_ph_dots:");
+    emit(1, "alpha 0.3");
+    emit(1, "linear 0.4 alpha 1.0");
+    emit(1, "linear 0.4 alpha 0.3");
+    emit(1, "repeat");
+    out.push("");
+    const dimA = N("dim", 0, 100);
+    // общий корпус телефона: тело, которое допишет вызывающий
+    const body = (ind) => {
+      if (dimA) emit(ind, `add Solid("${hexA("#000000", dimA)}")`);
+      emit(ind, "frame:");
+      emit(ind + 1, `pos (${(N("posX", 0, 100) / 100).toFixed(3)}, ${(N("posY", 0, 100) / 100).toFixed(3)}) anchor (0.5, 0.5) xysize (${pw}, ${ph}) padding (${pd}, ${pd})`);
+      emit(ind + 1, `background ${bg(T("bodyImage"), col("body"), pd)}`);
+      emit(ind + 1, "frame:");
+      emit(ind + 2, "xfill True yfill True padding (0, 0)");
+      emit(ind + 2, T("wallpaper") ? `background Transform(${str(T("wallpaper"))}, xysize=(VNE_PH_IW, ${ph} - ${2 * pd}), fit="cover")` : `background Solid("${col("screen")}")`);
+    };
+    const headFrame = (ind) => {
+      emit(ind, "frame:");
+      emit(ind + 1, `xfill True ysize ${headH} padding (16, 12)`);
+      emit(ind + 1, `background Solid("${hexA(col("headBg"), N("headAlpha", 0, 100))}")`);
+    };
+    const iconBtn = (glyph, action, extra) => `textbutton "{font=DejaVuSans.ttf}${glyph}{/font}" action ${action} ${extra} text_size ${Math.round(hs * 1.3)} text_idle_color "${col("icon")}" text_hover_color "${col("iconHover")}"`;
+    const avatar = (ind, size, ci) => {
+      if (!size) return;
+      emit(ind, `if ${ci}[2]:`);
+      emit(ind + 1, `add Transform(${ci}[2], xysize=(${size}, ${size}), fit="cover") yalign 0.5`);
+      emit(ind, "else:");
+      emit(ind + 1, `frame xysize (${size}, ${size}) padding (0, 0) background Solid(${ci}[1] + "55") yalign 0.5:`);
+      emit(ind + 2, `text ${ci}[0][:1] size ${Math.round(size * 0.58)} color "#ffffff" xalign 0.5 yalign 0.5${F}`);
+    };
+    const head = (ind, back) => {
+      headFrame(ind);
+      emit(ind + 1, "hbox:");
+      emit(ind + 2, "spacing 14 yalign 0.5");
+      if (back) emit(ind + 2, iconBtn("‹", back, "yalign 0.5"));
+      emit(ind + 2, "$ ci = VNE_CONTACTS.get(cid, (\"?\", \"#ffffff\", None))");
+      avatar(ind + 2, av, "ci");
+      emit(ind + 2, `text "[ci[0]!q]" size ${hs} color ci[1] yalign 0.5${F}`);
+    };
+    const bubbles = (ind, list, adj, hgt) => {
+      emit(ind, "viewport:");
+      emit(ind + 1, `yadjustment ${adj} mousewheel True draggable True ysize (${hgt})`);
+      emit(ind + 1, "vbox:");
+      emit(ind + 2, `xfill True spacing ${N("spacing", 0, 80)}`);
+      emit(ind + 2, "null height 6");
+      emit(ind + 2, `for m in ${list}:`);
+      emit(ind + 3, '$ me = m[0] == "me"');
+      emit(ind + 3, "frame:");
+      emit(ind + 4, `xalign (1.0 if me else 0.0) xmaximum int(VNE_PH_IW * ${(N("bubbleWidth", 30, 100) / 100).toFixed(2)}) padding (${padX}, ${padY})`);
+      emit(ind + 4, `xoffset (-10 if me else 10)`);
+      emit(ind + 4, `background (${bg(T("outImage"), col("outBg"), bb)} if me else ${bg(T("inImage"), col("inBg"), bb)})`);
+      emit(ind + 4, "vbox:");
+      emit(ind + 5, "spacing 6");
+      emit(ind + 5, "if len(m) > 2 and m[2]:");
+      emit(ind + 6, `add Transform(m[2], xsize=int(VNE_PH_IW * ${(N("photoWidth", 10, 100) / 100).toFixed(2)}), fit="contain")`);
+      emit(ind + 5, "if m[1]:");
+      emit(ind + 6, `text m[1] size ${ts} color ("${col("outText")}" if me else "${col("inText")}")${F}`);
+    };
+    const rImg = T("replyImage"), rhImg = T("replyHoverImage") || rImg;
+    const rBg = rImg ? `Frame(${str(rImg)}, ${bb}, ${bb})` : `Solid("${hexA(col("replyBg"), N("replyAlpha", 0, 100))}")`;
+    const rHv = rhImg ? `Frame(${str(rhImg)}, ${bb}, ${bb})` : `Solid("${col("replyHover")}")`;
+    // переписка из команды «Телефон»: новые сообщения появляются по одному, в конце — ответы
+    out.push("screen vne_phone_chat(cid, new=[], replies=[]):");
+    emit(1, "modal True");
+    emit(1, "zorder 150");
+    emit(1, "default ph = VnePh(new)");
+    emit(1, "on \"show\" action Function(vne_ph_read, cid)");
+    emit(1, "timer 0.1 repeat True action Function(ph.tick)");
+    emit(1, "if ph.busy():");
+    emit(2, "key \"dismiss\" action Function(ph.skip)");
+    body(1);
+    emit(3, "vbox:");
+    head(4, null);
+    emit(4, `$ vne_bot = ${ts + 40} if ph.busy() else ((len(replies) * ${rs + 2 * padY + 8} + 24) if replies else ${rs + 40})`);
+    emit(4, "frame:");
+    emit(5, "xfill True yfill True padding (0, 0) background None");
+    emit(5, "vbox:");
+    bubbles(6, "vne_phone.get(cid, []) + ph.new[:ph.shown]", "ph.adj", "VNE_PH_VP - vne_bot");
+    emit(6, "if ph.busy() and ph.new[ph.shown][0] != \"me\":");
+    emit(7, `frame xoffset 10 padding (${padX}, 6) background ${bg(T("inImage"), col("inBg"), bb)}:`);
+    emit(8, `text ${str(T("typing") || "• • •")} size ${ts} color "${col("inText")}" at vne_ph_dots${F}`);
+    emit(6, "elif not ph.busy():");
+    emit(7, "vbox:");
+    emit(8, "xfill True spacing 8");
+    emit(8, "null height 4");
+    emit(8, "if replies:");
+    emit(9, "for i, r in enumerate(replies):");
+    emit(10, `textbutton r action Return(i) xalign 0.5 xsize (VNE_PH_IW - 32) padding (${padX}, ${padY}) background ${rBg} hover_background ${rHv} text_size ${rs} text_idle_color "${col("replyText")}" text_hover_color "${col("replyHoverText")}" text_xalign 0.5${TF}`);
+    emit(8, "else:");
+    emit(9, `textbutton ${str(T("closeText") || "Закрыть")} action Return(-1) xalign 0.5 padding (16, 8) text_size ${rs} text_idle_color "${col("icon")}" text_hover_color "${col("iconHover")}"${TF}`);
+    emit(8, "null height 8");
+    out.push("");
+    // телефон с экрана игры: список контактов → переписка
+    const la = Math.max(av, 0) ? Math.round(av * 1.08) : 0;
+    out.push("screen vne_phone():");
+    emit(1, "modal True");
+    emit(1, "zorder 140");
+    emit(1, "default cid = None");
+    emit(1, "default adj = vne_ph_adj()");
+    emit(1, 'key "game_menu" action If(cid, SetScreenVariable("cid", None), Hide("vne_phone"))');
+    body(1);
+    emit(3, "if cid is None:");
+    emit(4, "vbox:");
+    headFrame(5);
+    emit(6, "hbox:");
+    emit(7, "xfill True yalign 0.5");
+    emit(7, `text ${str(T("title") || "Сообщения")} size ${N("titleSize", 10, 90)} color "${col("headText")}" yalign 0.5${F}`);
+    emit(7, iconBtn("✕", 'Hide("vne_phone")', "xalign 1.0 yalign 0.5"));
+    emit(5, "viewport:");
+    emit(6, "mousewheel True draggable True ysize VNE_PH_VP");
+    emit(6, "vbox:");
+    emit(7, "xfill True spacing 2");
+    emit(7, "$ vne_any = [c for c in VNE_CONTACT_ORDER if vne_phone.get(c)]");
+    emit(7, "if not vne_any:");
+    emit(8, `text ${str(T("empty") || "Сообщений пока нет")} size ${N("prevSize", 10, 60)} color "${col("prevColor")}" xalign 0.5 yoffset 40${F}`);
+    emit(7, "for c in vne_any:");
+    emit(8, "$ ci = VNE_CONTACTS[c]");
+    emit(8, "$ last = vne_phone[c][-1]");
+    emit(8, 'button action [SetScreenVariable("cid", c), Function(vne_ph_read, c), Function(setattr, adj, "value", 10 ** 9)] xfill True padding (16, 12) background None hover_background Solid("#ffffff14"):');
+    emit(9, "hbox:");
+    emit(10, "spacing 14");
+    avatar(10, la, "ci");
+    emit(10, "vbox:");
+    emit(11, "yalign 0.5");
+    emit(11, `text "[ci[0]!q]" size ${N("nameSize", 10, 80)} color ci[1]${F}`);
+    emit(11, `$ prev = (${py(String(PH.you ?? "Вы: "))} if last[0] == "me" else "") + (last[1] or "Фото")`);
+    emit(11, `text (prev if len(prev) < 34 else prev[:32] + "…") size ${N("prevSize", 10, 60)} color "${col("prevColor")}"${F}`);
+    emit(10, "if c in vne_phone_new:");
+    emit(11, `text "{font=DejaVuSans.ttf}●{/font}" size 22 color "${col("unread")}" yalign 0.5`);
+    emit(3, "else:");
+    emit(4, "vbox:");
+    head(5, 'SetScreenVariable("cid", None)');
+    bubbles(5, "vne_phone.get(cid, [])", "adj", "VNE_PH_VP");
+    out.push("");
+  }
+
   // --- панели на экране (HUD) ---
   if (hud) {
     const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v || "") ? v : d;
@@ -2364,7 +2616,7 @@ function generate(project) {
     emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.18)");
     out.push("");
     const imgExpr = name => String(name).includes("[") ? `DynamicImage(${py(name)})` : str(name);
-    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
+    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', phone: 'Show("vne_phone")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
       prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")' };
     const item = (it, ind, pname) => {
       const where = `Панель «${pname}»`;
@@ -2401,6 +2653,7 @@ function generate(project) {
             if (x.action === "journal" && !hasJournal) return null;
             if (x.action === "notebook" && !hasNotes) return null;
             if (x.action === "relations" && !hasRel) return null;
+            if (x.action === "phone" && !hasPhone) return null;
             if (x.action === "panel") {
               const tp = panels.find(q => q.id === x.panel);
               if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
@@ -2955,6 +3208,39 @@ function generate(project) {
           emit(1, `hide ${ln.image}`);
           if (ln.transition) emit(1, `with ${ln.transition}`);
           break;
+        case "phone": {
+          const c = contacts.find(x => x.id === ln.contact);
+          if (!c) { warnings.push(`${where}: в команде «Телефон» не выбран контакт.`); break; }
+          const msgs = (ln.msgs || []).filter(m => String(m.text || "").trim() || String(m.image || "").trim());
+          const tup = m => `(${py(m.from === "me" ? "me" : "them")}, ${py(String(m.text || ""))}, ${String(m.image || "").trim() ? py(String(m.image).trim()) : "None"})`;
+          const list = `[${msgs.map(tup).join(", ")}]`;
+          if (ln.mode === "notify") {
+            if (!msgs.length) { warnings.push(`${where}: в команде «Телефон» нет сообщений.`); break; }
+            emit(1, `$ vne_ph_add(${py(c.id)}, ${list}, unread=True)`);
+            const PHc = uiConf(project, "phone", PHONE_DEFAULTS);
+            const PHs = String(PHc.sound || "").trim();
+            if (PHs) emit(1, `play sound ${str(PHs)}`);
+            const nm = String(c.name || "").trim() || chars.find(x => x.id === c.char)?.name || "Контакт";
+            const ntf = String(PHc.notify ?? PHONE_DEFAULTS.notify).trim();
+            if (ntf) emit(1, `$ renpy.notify(${py(ntf.split("{name}").join(nm))})`);
+            break;
+          }
+          const reps = (ln.replies || []).filter(r => String(r.text || "").trim());
+          emit(1, `call screen vne_phone_chat(${py(c.id)}, new=${list}, replies=[${reps.map(r => py(r.text)).join(", ")}])`);
+          emit(1, `$ vne_ph_add(${py(c.id)}, ${list})`);
+          if (reps.length) {
+            let allJump = true;
+            reps.forEach((r, i) => {
+              emit(1, `${i ? "elif" : "if"} _return == ${i}:`);
+              emit(2, `$ vne_ph_add(${py(c.id)}, [("me", ${py(r.text)}, None)])`);
+              if (r.code) emit(2, `$ ${r.code}`);
+              const t = r.target ? target(r.target, where) : null;
+              if (t) emit(2, `jump ${t}`); else { if (!r.code) emit(2, "pass"); allJump = false; }
+            });
+            terminated = allJump;
+          }
+          break;
+        }
         case "ach": {
           const a = achs.find(x => x.id === ln.ach);
           if (!a) { warnings.push(`${where}: в команде «Достижение» не выбрано достижение.`); break; }
@@ -3328,7 +3614,7 @@ function generate(project) {
 
 const API = { BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, CTIMER_DEFAULTS, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  SAY_DEFAULTS, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

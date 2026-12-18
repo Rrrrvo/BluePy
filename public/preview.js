@@ -423,6 +423,23 @@ function pvStep() {
     case "hud": pvNote(l.visible === false ? "HUD скрыт" : "HUD показан"); return next();
     case "set": if (l.code) pvNote("$ " + l.code); return next();
     case "raw": pvNote("код Ren'Py пропущен"); return next();
+    case "phone": {
+      const c = (P.phone?.contacts || []).find(x => x.id === l.contact);
+      const nm = c ? phoneContactName(c) : "?";
+      if (l.mode === "notify") { pvNote(`📱 новое сообщение — ${nm}`, "stat"); return next(); }
+      if (PV.fast) { PV.history.push({ sceneId: PV.sceneId, idx: PV.idx }); return false; }
+      PV.history.push({ sceneId: PV.sceneId, idx: PV.idx });
+      PV.waiting = "phone";
+      const reps = (l.replies || []).filter(r => r.text);
+      const go = r => {
+        PV.waiting = null;
+        if (r?.target) pvGo(r.target, "→ " + (scene(r.target)?.title || "")); else { PV.idx++; pvRun(); }
+      };
+      pvUi(h("div", { class: "pv-phone" }, phoneMock(c, (l.msgs || []).filter(m => m.text || m.image), false),
+        h("div", { class: "row", style: "justify-content:center;flex-wrap:wrap;gap:6px;margin-top:6px" },
+          ...(reps.length ? reps.map(r => h("button", { onclick: () => go(r) }, "📱 " + pvFill(r.text))) : [h("button", { onclick: () => go(null) }, "Закрыть телефон")]))));
+      return "wait";
+    }
     case "ach": { const a = P.achievements.find(x => x.id === l.ach); if (a) pvNote(`🏆 достижение «${a.name}»`, "stat"); return next(); }
     default: return next();
   }

@@ -52,7 +52,7 @@ const TYPES = {
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
   item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
-  battle: "Бой", skill: "Способность", ach: "Достижение",
+  battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
   "game:present": "Предъявить улику", "game:board": "Доска улик",
 };
@@ -127,9 +127,9 @@ function changed(structural = false) {
   }
 }
 
-const VIEW_MODULE = { maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle" };
+const VIEW_MODULE = { maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle", phone: "phone" };
 // вкладки «Мир»: карты, предметы, задания, статы — во второй строке
-const WORLD_VIEWS = ["maps", "items", "quests", "sim", "battle"];
+const WORLD_VIEWS = ["maps", "items", "quests", "sim", "battle", "phone"];
 function worldViews() { return WORLD_VIEWS.filter(v => moduleOn(VIEW_MODULE[v])); }
 function applyModules() {
   document.querySelectorAll("#viewTabs [data-view], #subnav [data-view]").forEach(b => {
@@ -152,7 +152,7 @@ function setView(v) {
   $("#subnav").classList.toggle("hidden", !inWorld);
   document.body.classList.toggle("has-sub", inWorld);
   $("#layout").classList.toggle("hidden", v !== "story");
-  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle"]) $("#view-" + k).classList.toggle("hidden", v !== k);
+  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle", "phone"]) $("#view-" + k).classList.toggle("hidden", v !== k);
   $("#btnRunScene").classList.toggle("hidden", v !== "story");
   if (v === "story") { renderSidebar(); renderGraph(); renderInspector(); }
   else VIEWS[v].render();
@@ -245,6 +245,7 @@ function edgesOf(s) {
       if (l.else) res.push({ to: l.else, label: "иначе", cond: true });
     }
     if (l.type === "jump" && l.target) res.push({ to: l.target, label: l.cond ? "если " + l.cond : "", cond: !!l.cond });
+    if (l.type === "phone" && l.mode !== "notify") for (const r of l.replies || []) if (r.target) res.push({ to: r.target, label: "📱 " + (r.text || ""), cond: true });
     if (l.type === "battle") {
       if (l.win) res.push({ to: l.win, label: "⚔ победа", cond: true });
       if (l.lose) res.push({ to: l.lose, label: "✘ поражение", cond: true });
@@ -436,11 +437,11 @@ function imageThumb(name) {
     style: a ? "" : "visibility:hidden" });
 }
 // upload: () => предложенное имя картинки по файлу (например «bg » + имя файла) — тогда рядом кнопка 📁
-function imageField(obj, key, placeholder, upload, editKind) {
+function imageField(obj, key, placeholder, upload, editKind, structural = false) {
   const ref = { el: imageThumb(obj[key]) };
   const field = inp(obj, key, { list: "dlImages", placeholder, after: e => {
     const n = imageThumb(e.target.value); ref.el.replaceWith(n); ref.el = n;
-  } });
+  } }, structural);
   if (!upload) return [field, ref.el];
   const editBtn = editKind ? h("button", { class: "mini fixed", title: "Править картинку: обрезка, размер под экран, поворот, яркость", onclick: () => {
     const a = assets.images.find(i => i.name === String(obj[key] || "").trim().toLowerCase());
@@ -656,6 +657,8 @@ function lineBody(l, idx, s) {
       return gameEditor(l);
     case "battle":
       return battleLineEditor(l);
+    case "phone":
+      return phoneLineEditor(l);
     case "skill":
       return skillLineEditor(l);
     case "ach": {
@@ -836,7 +839,7 @@ function newLine(type) {
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
-    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" },
+    battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" }, phone: { contact: P.phone?.contacts?.[0]?.id || "", mode: "open", msgs: [{ from: "them", text: "", image: "" }], replies: [] },
     game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "torn",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
@@ -917,6 +920,7 @@ const CMD_GROUPS = [
   { name: "Задания и блокнот", module: "quests", items: ["quest", "note"] },
   { name: "Бои", module: "battle", items: ["battle", "skill"] },
   { name: "Достижения", items: ["ach"] },
+  { name: "Телефон", module: "phone", items: ["phone"] },
   { name: "Для опытных", items: ["raw"] },
 ];
 const CMD_HINT = {
@@ -927,7 +931,7 @@ const CMD_HINT = {
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
   game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
-  battle: "бой с врагами: пошаговый или на реакцию", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
+  battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",
@@ -962,6 +966,7 @@ const MODULES = [
   { id: "items", name: "Предметы и магазины", desc: "Сумка игрока, подарки и ключи, магазины с ценами. Условия «есть ли предмет»." },
   { id: "quests", name: "Задания и блокнот", desc: "Задания (взято / выполнено / провалено) и блокнот героя с записями; кнопки «Задания» и «Блокнот» в игре." },
   { id: "battle", name: "Бои и способности", desc: "Враги, способности героя, бои пошаговые или на реакцию; зелья из сумки и награда за победу." },
+  { id: "phone", name: "Телефон и сообщения", desc: "Переписка с персонажами: сообщения с «печатает…», фото, ответы игрока с развилками; телефон на экране игры." },
 ];
 const moduleOn = id => !!(P.modules && P.modules[id]);
 
@@ -1069,6 +1074,7 @@ function deleteScene(id) {
     if (l.type === "if") { if (l.then === id) l.then = ""; if (l.else === id) l.else = ""; }
     if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; }
     if (l.type === "choice" && l.timeoutTo === id) l.timeoutTo = "";
+    if (l.type === "phone") for (const r of l.replies || []) if (r.target === id) r.target = "";
     if (l.type === "battle") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.fleeTo === id) l.fleeTo = ""; }
   }
   for (const c of P.characters) for (const e of c.schedule || []) if (e.target === id) e.target = "";
@@ -1689,6 +1695,7 @@ function normalizeProject() {
   P.calendar = Object.assign({}, VNGen.DEFAULT_CALENDAR, P.calendar || {});
   P.modules.items ??= P.items.length > 0;
   P.modules.quests ??= P.quests.length > 0 || P.notes.length > 0;
+  P.modules.phone ??= !!(P.phone && (P.phone.contacts || []).length);
   P.modules.battle ??= !!(P.battle && ((P.battle.enemies || []).length || (P.battle.skills || []).length));
   P.ui ||= {};
   P.ui.fonts ||= {};

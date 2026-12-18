@@ -47,7 +47,7 @@ function codeFields(l) {
       h("label", {}, "Попыток", inp(l, "tries", { type: "number", min: "0", placeholder: "без лимита" }))),
     h("label", { class: "field-label" }, "Подсказка на замке (необязательно)", inp(l, "hint", { placeholder: "напр. Год основания города" })),
     h("label", { class: "field-label" }, "Картинка за замком (необязательно — иначе видна текущая сцена)",
-      h("div", { class: "row" }, ...imageField(l, "bg", "напр. bg safe", stem => "bg " + imgWord(stem), "bg"))),
+      h("div", { class: "row" }, ...imageField(l, "bg", "напр. bg safe", stem => "bg " + imgWord(stem), "bg", true))),
     h("div", { class: "muted", style: "font-size:11px" }, "Код можно набирать и с клавиатуры. Неверный код стирается; когда попытки кончатся — проигрыш."),
   ];
 }
@@ -118,7 +118,7 @@ function findFields(l, search = false) {
   drawBoxes(); drawList();
   return [
     h("label", { class: "field-label" }, search ? "Локация, которую обыскивают" : "Картинка, на которой ищут",
-      h("div", { class: "row" }, ...imageField(l, "bg", "напр. bg room", stem => "bg " + imgWord(stem), "bg"))),
+      h("div", { class: "row" }, ...imageField(l, "bg", "напр. bg room", stem => "bg " + imgWord(stem), "bg", true))),
     url ? stage : h("div", { class: "muted", style: "font-size:11px" }, "Выберите картинку — она появится здесь, и на ней можно будет обвести предметы."),
     list,
     ...(search ? [
@@ -156,7 +156,7 @@ function puzzleFields(l) {
   }
   return [
     h("label", { class: "field-label" }, "Картинка (письмо, фото, рисунок)",
-      h("div", { class: "row" }, ...imageField(l, "image", "напр. letter", stem => imgWord(stem), "sprite"))),
+      h("div", { class: "row" }, ...imageField(l, "image", "напр. letter", stem => imgWord(stem), "sprite", true))),
     prev,
     torn && url ? h("div", { class: "row" },
       h("button", { disabled: TEARING.has(l), onclick: () => tearPuzzle(l, url, cols, rows, true) }, TEARING.has(l) ? "Рву…" : "🔀 Порвать по-другому"),
@@ -308,7 +308,7 @@ function boardFields(l) {
         h("button", { class: "mini fixed", title: "Убрать связь", onclick: () => { l.links.splice(k, 1); changed(true); } }, "✕")) : null)) : null,
     h("div", { class: "grid-fields", style: "grid-template-columns:110px minmax(0,1fr)" },
       h("label", {}, "Ошибок можно", inp(l, "mistakes", { type: "number", min: "0", placeholder: "без лимита" })),
-      h("label", {}, "Фон доски (необяз.)", h("div", { class: "row" }, ...imageField(l, "bg", "иначе — пробковая доска", stem => "bg " + imgWord(stem), "bg")))),
+      h("label", {}, "Фон доски (необяз.)", h("div", { class: "row" }, ...imageField(l, "bg", "иначе — пробковая доска", stem => "bg " + imgWord(stem), "bg", true)))),
     h("div", { class: "muted", style: "font-size:11px" }, "Игрок соединяет карточки так же — кликом по двум. Неверная нитка мигает и исчезает",
       mistakes ? `; после ${mistakes} ошибок — проигрыш.` : ", ошибки не ограничены.",
       " Лишние карточки без связей — хорошие «обманки»."),

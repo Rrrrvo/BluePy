@@ -219,6 +219,7 @@ function storyCheck() {
         const en = P.battle?.enemies || [];
         if (!(l.foes || []).some(id => en.some(e => e.id === id))) add("error", `${n}: в «Бое» не выбраны враги.`, s.id);
       }
+      if (l.type === "phone" && !(P.phone?.contacts || []).some(x => x.id === l.contact)) add("error", `${n}: в команде «Телефон» не выбран контакт.`, s.id);
       if (l.type === "ach" && !P.achievements.some(x => x.id === l.ach)) add("error", `${n}: в команде «Достижение» не выбрано достижение.`, s.id);
       if (l.type === "skill" && !(P.battle?.skills || []).some(x => x.id === l.skill)) add("error", `${n}: в команде «Способность» не выбрана способность.`, s.id);
       if (l.type === "game") {
