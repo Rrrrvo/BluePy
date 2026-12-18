@@ -53,6 +53,7 @@ const TYPES = {
   item: "Предмет", shop: "Магазин", quest: "Задание",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
+  "game:present": "Предъявить улику", "game:board": "Доска улик",
 };
 const scene = id => P.scenes.find(s => s.id === id);
 const mapOf = id => (P.maps || []).find(m => m.id === id);
@@ -792,7 +793,7 @@ function newLine(type) {
     fx: { kind: "shake", dir: "v", dur: "", color: "" },
     input: { var: "player_name", prompt: "Как вас зовут?", def: "Алекс", max: "16" },
     ambient: { action: "play", file: "", fade: "1" }, credits: {},
-    game: { kind: "code", title: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "swap",
+    game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "swap",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
   return { type, ...structuredClone(base) };
 }
@@ -865,7 +866,7 @@ const CMD_GROUPS = [
   { name: "Сцена и персонажи", items: ["hide", "fx", "pause", "input", "credits"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
   { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
-  { name: "Мини-игры", items: ["game:code", "game:find", "game:puzzle"] },
+  { name: "Мини-игры и расследование", items: ["game:present", "game:board", "game:code", "game:find", "game:puzzle"] },
   { name: "Симулятор", module: "sim", items: ["stat", "time", "hud"] },
   { name: "Карты", module: "maps", items: ["map"] },
   { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
@@ -879,6 +880,7 @@ const CMD_HINT = {
   set: "изменить переменную", end: "закончить ветку (выход в меню)", stat: "прибавить или отнять стат",
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
+  "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание",
 };

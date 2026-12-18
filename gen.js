@@ -592,6 +592,27 @@ function generate(project) {
       "            o[s], o[i] = o[i], o[s]",
       "            st['sel'] = -1",
       "    renpy.restart_interaction()",
+      "def vne_bd_click(st, i, links):",
+      "    s = st['sel']",
+      "    if s < 0: st['sel'] = i",
+      "    elif s == i: st['sel'] = -1",
+      "    else:",
+      "        p = (min(s, i), max(s, i))",
+      "        if p in links:",
+      "            if p not in st['done']: st['done'].append(p)",
+      "        else:",
+      "            st['bad'] = p",
+      "            st['errs'] += 1",
+      "        st['sel'] = -1",
+      "    renpy.restart_interaction()",
+      "def vne_bd_clear(st):",
+      "    st['bad'] = None",
+      "    renpy.restart_interaction()",
+      "def vne_thread(x1, y1, x2, y2, color, w=5):",
+      "    import math",
+      "    ln = max(1, int(math.hypot(x2 - x1, y2 - y1)))",
+      "    ang = math.degrees(math.atan2(y2 - y1, x2 - x1))",
+      "    return Transform(Solid(color, xysize=(ln, w)), rotate=ang, rotate_pad=False, anchor=(0.5, 0.5), pos=(int((x1 + x2) / 2), int((y1 + y2) / 2)))",
       "def vne_pz_done(st):",
       "    return st['order'] == list(range(len(st['order']))) and not any(st['rot'])",
       "def vne_pz_piece(img, bw, bh, cols, rows, k, rot=0):",
@@ -686,6 +707,81 @@ function generate(project) {
       '    timer 1.0 repeat True action If(t > 1, SetScreenVariable("t", t - 1), Return(False))',
       "if done:", "    timer 0.8 action Return(True)",
       "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign (0.88 if showlist else 0.96)',
+    ]) emit(1, l);
+    out.push("");
+    // предъявить улику: выбрать предмет из сумки
+    out.push('screen vne_mg_present(right, title="", tries=0, wrong="", cancel=True):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default left = tries", 'default msg = ""', "default ok = False",
+      "$ have = [k for k in VNE_ITEMS if vne_inv.get(k, 0) > 0]",
+      'add Solid("#000000c0")',
+      "use vne_mg_top(title)",
+      "frame:",
+      `    xalign 0.5 yalign 0.5 padding (30, 24) xmaximum int(${W} * 0.84)`,
+      '    background Solid("#1e2026f2")',
+      "    vbox:",
+      "        spacing 16",
+      "        if not have:",
+      '            text "В сумке пусто — предъявить нечего." size 26 color "#c8ccd8" xalign 0.5',
+      "        hbox:",
+      `            box_wrap True spacing 14 xalign 0.5 xmaximum int(${W} * 0.8)`,
+      "            for k in have:",
+      "                $ nm, ic, ds = VNE_ITEMS[k]",
+      "                button:",
+      "                    xysize (180, 200) padding (8, 10)",
+      '                    background (Solid("#3a6b4a") if ok and k in right else Solid("#2a2d38"))',
+      '                    hover_background Solid("#3d4256")',
+      '                    action If(k in right, [SetScreenVariable("ok", True), SetScreenVariable("msg", "")], If(tries and left <= 1, Return(False), [SetScreenVariable("left", left - 1), SetScreenVariable("msg", wrong or "Это здесь ни при чём.")]))',
+      "                    sensitive not ok",
+      "                    has vbox",
+      "                    spacing 8 xalign 0.5 yalign 0.5",
+      "                    if ic:",
+      '                        add Transform(ic, xysize=(120, 120), fit="contain") xalign 0.5',
+      "                    else:",
+      "                        null height 120",
+      '                    text nm size 22 color "#ffffff" xalign 0.5 text_align 0.5 xmaximum 164',
+      '        text ("Верно!" if ok else msg if msg else ("Попыток: %d" % left) if tries else "Выберите улику") size 24 color ("#7affb0" if ok else "#ff7a7a" if msg else "#8a8fa0") xalign 0.5',
+      "if ok:", "    timer 0.9 action Return(True)",
+      "if (cancel or not have) and not ok:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
+    // доска улик: cards = [(текст, картинка, x, y)] — центры в долях экрана, links = [(a, b)] при a < b
+    out.push('screen vne_mg_board(cards, links, title="", mistakes=0, cancel=True, bg=None):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default st = {'sel': -1, 'done': [], 'bad': None, 'errs': 0}",
+      "python:",
+      `    sw, sh = ${W}, ${H}`,
+      "    cw, ch = int(sw * 0.15), int(sh * 0.2)",
+      "    pins = [(int(c[2] * sw), int(c[3] * sh) - int(ch * 0.42)) for c in cards]",
+      "    fin = len(st['done']) >= len(links)",
+      "    lost = mistakes and st['errs'] >= mistakes",
+      "if bg:", "    add Transform(bg, xysize=(sw, sh))",
+      "else:", '    add Solid("#6b4c33")',
+      "for i, c in enumerate(cards):",
+      "    button:",
+      "        anchor (0.5, 0.5) pos (int(c[2] * sw), int(c[3] * sh)) xysize (cw, ch) padding (10, 14)",
+      '        background (Solid("#ffd27a") if st["sel"] == i else Solid("#f3ead2"))',
+      '        hover_background (Solid("#ffd27a") if st["sel"] == i else Solid("#fff8e4"))',
+      "        action Function(vne_bd_click, st, i, links)",
+      "        sensitive not (fin or lost)",
+      "        has vbox",
+      "        xalign 0.5 yalign 0.5 spacing 4",
+      "        if c[1]:",
+      '            add Transform(c[1], xysize=(cw - 24, int(ch * 0.5)), fit="contain") xalign 0.5',
+      '        text c[0] size 20 color "#2b2b2b" xalign 0.5 text_align 0.5 xmaximum cw - 20',
+      "for a, b in st['done']:",
+      '    add vne_thread(pins[a][0], pins[a][1], pins[b][0], pins[b][1], "#d33a2c")',
+      "if st['bad']:",
+      '    add vne_thread(pins[st["bad"][0]][0], pins[st["bad"][0]][1], pins[st["bad"][1]][0], pins[st["bad"][1]][1], "#ff9a9a99")',
+      "    timer 0.6 action Function(vne_bd_clear, st)",
+      "for x, y in pins:",
+      '    add Solid("#b52a1f", xysize=(14, 14)) anchor (0.5, 0.5) pos (x, y)',
+      'use vne_mg_top(title, None, "Связей: %d / %d" % (len(st["done"]), len(links)) + ("   Ошибок: %d / %d" % (st["errs"], mistakes) if mistakes else ""))',
+      "if fin:", "    timer 1.2 action Return(True)",
+      "elif lost:", "    timer 0.8 action Return(False)",
+      "if cancel and not (fin or lost):", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
     ]) emit(1, l);
     out.push("");
     // пазл
@@ -1302,10 +1398,23 @@ function generate(project) {
           break;
         }
         case "game": {
-          const k = ["code", "find", "puzzle"].includes(ln.kind) ? ln.kind : "code";
+          const k = ["code", "find", "puzzle", "present", "board"].includes(ln.kind) ? ln.kind : "code";
           const common = `title=${py(ln.title || "")}, cancel=${ln.cancel === false ? "False" : "True"}`;
           let call = null;
-          if (k === "code") {
+          if (k === "present") {
+            const right = (ln.right || []).map(id => items.find(x => x.id === id)).filter(Boolean);
+            if (!right.length) { warnings.push(`${where}: в «Предъявить улику» не отмечена верная улика — игра пропущена.`); break; }
+            call = `call screen vne_mg_present(right=[${right.map(it => py(itemKey(it))).join(", ")}], tries=${Math.max(0, Math.floor(num(ln.tries)))}, wrong=${py(ln.wrong || "")}, ${common})`;
+          } else if (k === "board") {
+            const cards = ln.cards || [];
+            const idx = Object.fromEntries(cards.map((c, i) => [c.id, i]));
+            const links = (ln.links || []).filter(p => p[0] in idx && p[1] in idx && p[0] !== p[1]).map(p => [Math.min(idx[p[0]], idx[p[1]]), Math.max(idx[p[0]], idx[p[1]])]);
+            const uniq = [...new Set(links.map(p => p.join(",")))].map(s => s.split(","));
+            if (cards.length < 2 || !uniq.length) { warnings.push(`${where}: на доске улик нужно хотя бы 2 карточки и одна связь — игра пропущена.`); break; }
+            const f = v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4);
+            const cl = cards.map((c, i) => `(${py(String(c.text || "карточка " + (i + 1)).replace(/\[/g, "[[").replace(/\{/g, "{{"))}, ${c.img ? py(c.img) : "None"}, ${f(c.x)}, ${f(c.y)})`);
+            call = `call screen vne_mg_board(cards=[${cl.join(", ")}], links=[${uniq.map(p => `(${p[0]}, ${p[1]})`).join(", ")}], mistakes=${Math.max(0, Math.floor(num(ln.mistakes)))}, ${common}, bg=${ln.bg ? py(ln.bg) : "None"})`;
+          } else if (k === "code") {
             const code = String(ln.code || "").trim();
             if (!/^\d{1,8}$/.test(code)) { warnings.push(`${where}: у кодового замка код должен быть из цифр (до 8) — игра пропущена.`); break; }
             call = `call screen vne_mg_code(code=${py(code)}, hint=${py(ln.hint || "")}, tries=${Math.max(0, Math.floor(num(ln.tries)))}, ${common}, bg=${ln.bg ? py(ln.bg) : "None"})`;

@@ -149,6 +149,8 @@ function storyCheck() {
         if (k === "find" && !l.bg) add("error", `${n}: в «Поиске предметов» не выбрана картинка.`, s.id);
         else if (k === "find" && !(l.objs || []).length) add("error", `${n}: в «Поиске предметов» не отмечено ни одного предмета.`, s.id);
         if (k === "puzzle" && !l.image) add("error", `${n}: у пазла не выбрана картинка.`, s.id);
+        if (k === "present" && !(l.right || []).some(id => P.items.some(x => x.id === id))) add("error", `${n}: в «Предъявить улику» не отмечена верная улика.`, s.id);
+        if (k === "board" && ((l.cards || []).length < 2 || !(l.links || []).length)) add("error", `${n}: на доске улик нужно хотя бы 2 карточки и одна правильная связь.`, s.id);
         if (l.win && l.lose) ended = true;
       }
       if (l.type === "map") { if (!l.map || !P.maps.some(m => m.id === l.map)) add("error", `${n}: не выбрана карта.`, s.id); else ended = true; }

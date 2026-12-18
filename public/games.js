@@ -4,6 +4,8 @@ const GAME_KINDS = {
   code: { name: "Кодовый замок", icon: "🔒", hint: "Игрок набирает код на панели с цифрами. Подсказку к коду спрячьте в сюжете — в записке, на стене, в реплике." },
   find: { name: "Поиск предметов", icon: "🔍", hint: "На картинке надо найти и кликнуть все отмеченные предметы. Обведите их мышкой на картинке ниже." },
   puzzle: { name: "Пазл", icon: "🧩", hint: "Картинка режется на кусочки и перемешивается — собрать обратно. Для порванного письма загрузите картинку письма." },
+  present: { name: "Предъявить улику", icon: "🗂", hint: "Допрос: игрок открывает сумку и выбирает предмет, который докажет его правоту. Поставьте команду сразу после реплики вроде «Докажи!»." },
+  board: { name: "Доска улик", icon: "📌", hint: "Карточки с фактами на доске: игрок соединяет нитками те, что связаны. Все правильные связи найдены — победа." },
 };
 const PUZZLE_MODES = [
   ["swap", "поменять местами", "Клик по кусочку, потом по другому — они меняются местами."],
@@ -19,8 +21,11 @@ function gameEditor(l) {
     h("div", { class: "seg wrap" }, ...Object.entries(GAME_KINDS).map(([k, g]) =>
       h("button", { class: kind === k ? "on" : "", onclick: () => { l.kind = k; changed(true); } }, `${g.icon} ${g.name}`))),
     h("div", { class: "muted", style: "font-size:11px" }, GAME_KINDS[kind].hint),
-    h("label", { class: "field-label" }, "Заголовок сверху (необязательно)", inp(l, "title", { placeholder: { code: "Сейф в кабинете", find: "Найдите улики", puzzle: "Соберите письмо" }[kind] })),
+    h("label", { class: "field-label" }, kind === "present" ? "Вопрос сверху" : "Заголовок сверху (необязательно)",
+      inp(l, "title", { placeholder: { code: "Сейф в кабинете", find: "Найдите улики", puzzle: "Соберите письмо", present: "Чем вы это докажете?", board: "Что здесь связано?" }[kind] })),
   ];
+  if (kind === "present") out.push(...presentFields(l));
+  if (kind === "board") out.push(...boardFields(l));
   if (kind === "code") out.push(...codeFields(l));
   if (kind === "find") out.push(...findFields(l));
   if (kind === "puzzle") out.push(...puzzleFields(l));
@@ -153,4 +158,110 @@ function resultFields(l) {
     h("div", { class: "muted", style: "font-size:11px" }, "Итог запоминается в переменной ", h("code", {}, "vne_won"),
       " (True — победа). Если сцены не выбраны, история идёт дальше по этой сцене."));
   return rows;
+}
+
+// ---- предъявить улику: какой предмет из сумки «верный» ----
+function presentFields(l) {
+  l.right ||= [];
+  if (!moduleOn("items") || !P.items.length) return [
+    h("div", { class: "muted" }, "Улики — это предметы из сумки игрока. Включите модуль «Предметы» и создайте предметы (записка, фото, ключ…)."),
+    h("button", { onclick: () => setView("items") }, "Открыть «Предметы» →")];
+  const tries = Math.max(0, Math.floor(Number(l.tries) || 0));
+  return [
+    h("div", { class: "field-label" }, "Верная улика (можно несколько — подойдёт любая из отмеченных)"),
+    h("div", { class: "mg-items" }, ...P.items.map(it => h("label", { class: "chk" + (l.right.includes(it.id) ? " on" : "") },
+      h("input", { type: "checkbox", checked: l.right.includes(it.id), onchange: e => {
+        l.right = e.target.checked ? [...l.right, it.id] : l.right.filter(x => x !== it.id); changed(true); } }),
+      it.icon ? imageThumb(it.icon) : null, " ", it.name))),
+    h("div", { class: "grid-fields", style: "grid-template-columns:110px minmax(0,1fr)" },
+      h("label", {}, "Попыток", inp(l, "tries", { type: "number", min: "0", placeholder: "без лимита" })),
+      h("label", {}, "Ответ на неверную улику", inp(l, "wrong", { placeholder: "Это здесь ни при чём." }))),
+    h("div", { class: "muted", style: "font-size:11px" },
+      "Игрок видит только то, что у него есть в сумке — улику нужно сначала дать ему (команда «Предмет» или поиск предметов). ",
+      tries === 1 ? "Одна попытка: неверная улика — сразу проигрыш." : tries ? `После ${tries} неверных — проигрыш.` : "Без лимита: можно пробовать, пока не угадает или не нажмёт «Уйти».",
+      !l.right.length ? h("b", { style: "color:var(--warn)" }, " Отметьте верную улику.") : null),
+  ];
+}
+
+// ---- доска улик: карточки на доске и правильные связи между ними ----
+function boardFields(l) {
+  l.cards ||= []; l.links ||= [];
+  const scr = status.screen || { w: 1280, h: 720 };
+  const url = gameImgUrl(l.bg);
+  const board = h("div", { class: "mg-board" + (url ? " img" : ""), style: `aspect-ratio:${scr.w} / ${scr.h};${url ? `background-image:url("${url}")` : ""}` });
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "mg-threads"); svg.setAttribute("viewBox", "0 0 100 100"); svg.setAttribute("preserveAspectRatio", "none");
+  board.append(svg);
+  let pick = null; // первая карточка при соединении
+  const cardOf = id => l.cards.find(c => c.id === id);
+  const linked = (a, b) => l.links.findIndex(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
+  const PIN = 8; // булавка у верхнего края карточки (карточка — 20% высоты), в процентах доски
+  const draw = () => {
+    board.querySelectorAll(".mg-card").forEach(e => e.remove());
+    svg.innerHTML = "";
+    for (const [a, b] of l.links) {
+      const A = cardOf(a), B = cardOf(b); if (!A || !B) continue;
+      const ln = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      ln.setAttribute("x1", A.x); ln.setAttribute("y1", A.y - PIN); ln.setAttribute("x2", B.x); ln.setAttribute("y2", B.y - PIN);
+      svg.append(ln);
+    }
+    l.cards.forEach((c, i) => {
+      const im = gameImgUrl(c.img);
+      board.insertBefore(h("div", { class: "mg-card" + (pick === c.id ? " pick" : ""), "data-id": c.id, style: `left:${c.x}%;top:${c.y}%` },
+        h("i", {}), im ? h("img", { src: im }) : null, h("span", {}, c.text || `карточка ${i + 1}`)), svg);
+    });
+  };
+  board.addEventListener("mousedown", e => {
+    const el = e.target.closest(".mg-card"); if (!el || e.button !== 0) return;
+    e.preventDefault();
+    const c = cardOf(el.dataset.id), r = board.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY, ox = c.x, oy = c.y;
+    let moved = false;
+    const move = ev => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+      moved = true;
+      c.x = Math.round(Math.max(8, Math.min(92, ox + (ev.clientX - sx) / r.width * 100)) * 10) / 10;
+      c.y = Math.round(Math.max(11, Math.min(89, oy + (ev.clientY - sy) / r.height * 100)) * 10) / 10;
+      draw();
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up);
+      if (moved) return changed(false);
+      // клик без перетаскивания: первая карточка — выбрать, вторая — связать (или развязать)
+      if (!pick) { pick = c.id; return draw(); }
+      if (pick !== c.id) { const k = linked(pick, c.id); if (k >= 0) l.links.splice(k, 1); else l.links.push([pick, c.id]); pick = null; return changed(true); }
+      pick = null; draw();
+    };
+    window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+  });
+  draw();
+  const addCard = () => {
+    const n = l.cards.length, col = n % 5, row = Math.floor(n / 5) % 3;
+    l.cards.push({ id: "c" + Date.now().toString(36), text: "", img: "", x: 12 + col * 19, y: 22 + row * 28 });
+    changed(true);
+  };
+  const name = c => (c.text || "").trim() || `карточка ${l.cards.indexOf(c) + 1}`;
+  const mistakes = Math.max(0, Math.floor(Number(l.mistakes) || 0));
+  return [
+    l.cards.length ? board : null,
+    h("div", { class: "muted", style: "font-size:11px" }, l.cards.length
+      ? "Тяните карточку — переставить. Клик по одной карточке, потом по другой — правильная связь (нитка); повторно — убрать."
+      : "Добавьте карточки с фактами: имена, места, улики, время."),
+    h("div", { class: "mg-objs" }, ...l.cards.map((c, i) => h("div", { class: "mg-obj" },
+      h("b", {}, String(i + 1)),
+      inp(c, "text", { placeholder: "факт, напр. «Нож в саду»", after: () => draw() }),
+      h("button", { class: "mini", title: "Удалить", onclick: () => { l.cards.splice(i, 1); l.links = l.links.filter(p => p[0] !== c.id && p[1] !== c.id); changed(true); } }, "✕"),
+      h("div", { class: "mg-obj-img" }, ...imageField(c, "img", "картинка на карточке (необяз.)", stem => imgWord(stem)))))),
+    h("button", { onclick: addCard }, "+ карточка"),
+    l.links.length ? h("div", { class: "mg-links" }, h("div", { class: "field-label" }, `Правильные связи (${l.links.length})`),
+      ...l.links.map((p, k) => cardOf(p[0]) && cardOf(p[1]) ? h("div", { class: "row" },
+        h("span", {}, `🧵 ${name(cardOf(p[0]))} — ${name(cardOf(p[1]))}`),
+        h("button", { class: "mini fixed", title: "Убрать связь", onclick: () => { l.links.splice(k, 1); changed(true); } }, "✕")) : null)) : null,
+    h("div", { class: "grid-fields", style: "grid-template-columns:110px minmax(0,1fr)" },
+      h("label", {}, "Ошибок можно", inp(l, "mistakes", { type: "number", min: "0", placeholder: "без лимита" })),
+      h("label", {}, "Фон доски (необяз.)", h("div", { class: "row" }, ...imageField(l, "bg", "иначе — пробковая доска", stem => "bg " + imgWord(stem), "bg")))),
+    h("div", { class: "muted", style: "font-size:11px" }, "Игрок соединяет карточки так же — кликом по двум. Неверная нитка мигает и исчезает",
+      mistakes ? `; после ${mistakes} ошибок — проигрыш.` : ", ошибки не ограничены.",
+      " Лишние карточки без связей — хорошие «обманки»."),
+  ];
 }
