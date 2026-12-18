@@ -185,10 +185,11 @@ function itemCard(p, it, i, upd, redraw) {
       if (it.action === "journal" && !(moduleOn("quests") && P.quests.length)) warn = "Нет заданий или модуль выключен — кнопки не будет.";
       if (it.action === "notebook" && !(moduleOn("quests") && P.notes.length)) warn = "В блокноте нет записей или модуль выключен — кнопки не будет.";
       if (it.action === "relations" && !P.stats.some(s => s.owner && P.characters.some(c => c.id === s.owner))) warn = "Ни у одного персонажа нет отношений — кнопки не будет.";
-      if (it.action === "phone" && !(moduleOn("phone") && (P.phone?.contacts || []).length)) warn = "Нет контактов или модуль «Телефон» выключен — кнопки не будет.";
+      if (it.action === "phone" && !(moduleOn("phone") && ((P.phone?.contacts || []).length || (P.phone?.home && (P.phone?.apps || []).length)))) warn = "Нет контактов или модуль «Телефон» выключен — кнопки не будет.";
       if (it.action === "flow" && !P.flow?.on) warn = "Схема прохождения выключена (модуль во вкладке «Игра») — кнопки не будет.";
       if (it.action === "codex" && !(P.codex?.on && P.codex.entries?.some(e => e.name))) warn = "Энциклопедия выключена (модуль во вкладке «Игра») или пуста — кнопки не будет.";
       if (it.action === "profiles" && !P.characters.some(c => c.profile?.on)) warn = "Ни у одного персонажа не включён профиль — кнопки не будет.";
+      if (!warn) warn = openActWarn(it.action);
       const others = panelsEdit().filter(x => x !== p);
       body = [
         inp(it, "text", { placeholder: "Текст кнопки", after: redraw }),
@@ -285,7 +286,7 @@ function screenStage(interactive) {
           if (it.action === "journal" && !(moduleOn("quests") && P.quests.length)) return null;
           if (it.action === "notebook" && !(moduleOn("quests") && P.notes.length)) return null;
           if (it.action === "relations" && !P.stats.some(s => s.owner && P.characters.some(c => c.id === s.owner))) return null;
-          if (it.action === "phone" && !(moduleOn("phone") && (P.phone?.contacts || []).length)) return null;
+          if (it.action === "phone" && !(moduleOn("phone") && ((P.phone?.contacts || []).length || (P.phone?.home && (P.phone?.apps || []).length)))) return null;
           if (it.action === "flow" && !P.flow?.on) return null;
           if (it.action === "codex" && !(P.codex?.on && P.codex.entries?.some(e => e.name))) return null;
           if (it.action === "profiles" && !P.characters.some(c => c.profile?.on)) return null;
@@ -372,7 +373,7 @@ function panelButtonNote(action, label) {
 const MENU_ACTS = ["save", "load", "prefs", "history", "menu"];
 const MENU_ACT_NAMES = { save: "Сохранить", load: "Загрузить", prefs: "Настройки", history: "История реплик", menu: "Меню игры (пауза)" };
 const ACTION_GROUPS = [
-  ["Открыть", [["bag", "Сумку"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["phone", "Телефон"], ["flow", "Схему прохождения"], ["codex", "Энциклопедию"], ["profiles", "Профили персонажей"], ["map", "Карту"], ["panel", "Показать/скрыть панель"], ["gamemenu", "Пункт меню игры…"]]],
+  ["Открыть", [["bag", "Сумку"], ["journal", "Задания"], ["notebook", "Блокнот"], ["relations", "Отношения"], ["phone", "Телефон"], ["flow", "Схему прохождения"], ["codex", "Энциклопедию"], ["profiles", "Профили персонажей"], ["gallery", "Галерею"], ["achievements", "Достижения"], ["music", "Музыку"], ["chapters", "Главы"], ["map", "Карту"], ["panel", "Показать/скрыть панель"], ["gamemenu", "Пункт меню игры…"]]],
   ["Сюжет и игра", [["var", "Изменить переменную или стат"], ["scene", "Перейти в сцену"], ["time", "Сдвинуть время"], ["skip", "Пропуск"], ["auto", "Авточтение"]]],
   ["Звук и сообщения", [["sound", "Проиграть звук"], ["notify", "Показать уведомление"], ["window", "Окно с информацией"]]],
   ["Другое", [["code", "Своё действие (код)"]]],
@@ -404,6 +405,14 @@ function varActionFields(it, upd, a) {
       : "Значение пишется как в Ren'Py: число, True/False или текст в кавычках."));
 }
 
+// «Открыть …» для галереи, достижений, музыки, глав: есть ли что открывать
+function openActWarn(a) {
+  if (a === "gallery" && !(P.gallery || []).some(g => String(g.image || "").trim())) return "В галерее нет картинок (Мир → Дополнения) — кнопки не будет.";
+  if (a === "achievements" && !(P.achievements || []).some(x => String(x.name || "").trim())) return "Достижений нет (Мир → Дополнения) — кнопки не будет.";
+  if (a === "music" && !(P.music || []).some(t => String(t.file || "").trim())) return "В музыкальной комнате нет треков (Мир → Дополнения) — кнопки не будет.";
+  if (a === "chapters" && !P.scenes.some(s => s.lines.some(l => l.type === "chapter"))) return "В сюжете нет команды «Глава» — кнопки не будет.";
+  return "";
+}
 function actionWarn(x) {
   if (x.action === "panel" && !x.panel) return "Выберите панель, которую кнопка показывает и прячет.";
   if (x.action === "var" && !x.target) return "Выберите переменную или стат, который меняет кнопка.";

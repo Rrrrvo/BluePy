@@ -805,3 +805,11 @@ details.newproj label.chk { margin-top: 10px; }
 #subnav { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 #subnav button { white-space: nowrap; flex: none; padding: 4px 9px; }
 @media (max-width: 1500px) { #subnav { padding-left: 12px; } }
+
+/* рабочий стол телефона (превью) */
+.phm-apps.grid { flex-direction: row !important; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start !important; }
+.phm-app { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; box-sizing: border-box; text-align: center; }
+.phm-app.row { flex-direction: row; text-align: left; }
+.phm-app-ic { position: relative; display: flex; align-items: center; justify-content: center; color: #fff; flex: none; font-family: "DejaVu Sans", sans-serif; }
+.phm-badge { position: absolute; top: -6px; right: -6px; color: #fff; padding: 0 5px; line-height: 1.3; }
+.warn-line { color: var(--warn); font-size: 12px; }

@@ -7,6 +7,7 @@ const phoneState = { tab: localStorage.getItem("vne_phtab") || "contacts" };
 function phoneData() {
   P.phone ||= {};
   P.phone.contacts ||= [];
+  P.phone.apps ||= [];
   return P.phone;
 }
 function phoneContactName(c) {
@@ -42,9 +43,31 @@ function phoneMock(c, msgs, typing = true, opts = {}) {
   const icon = g => h("span", { style: `color:${col("icon")};font-size:${px(hs * 1.3)}` }, g);
   const headBox = (...kids) => h("div", { class: "phm-head", style: `height:${px(headH)};box-sizing:border-box;padding:0 ${px(16)};gap:${px(14)};background:${col("headBg")}${aH(N("headAlpha", 0, 100))}` }, ...kids);
   let inner;
-  if (opts.list) {
+  if (opts.home) {
+    const apps = (P.phone?.apps || []);
+    const grid = (L.appLayout || "grid") !== "list";
+    const cols = N("appCols", 2, 6), S = N("appSize", 24, 200), ats = N("appTextSize", 8, 60);
+    const iS = grid ? S : Math.round(S * 0.7);
+    const appImg = uiImgUrl(L.appImage);
+    const tile = a => {
+      const color = /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : "#3a6fd8";
+      const u = uiImgUrl(a.icon);
+      const glyph = String(a.glyph ?? "").trim() || VNGen.PHONE_APP_GLYPH[a.action] || (String(a.name || "?").trim()[0] || "?");
+      const ic = h("div", { class: "phm-app-ic", style: `width:${px(iS)};height:${px(iS)};font-size:${px(iS * 0.52)};` +
+          (u ? `background:url("${u}") center/contain no-repeat` : appImg ? `background:${color};-webkit-mask:url("${appImg}") center/100% 100%;mask:url("${appImg}") center/100% 100%` : `background:${color}`) },
+        u ? null : glyph,
+        a.action === "messages" ? h("span", { class: "phm-badge", style: `background:${col("badge")};font-size:${px(Math.max(12, ats * 0.85))}` }, "2") : null);
+      const off = String(a.cond || "").trim();
+      return grid
+        ? h("div", { class: "phm-app", style: `width:${100 / cols}%;opacity:${off ? 0.45 : 1}` }, ic, h("div", { style: `font-size:${px(ats)};color:${col("appText")}` }, a.name || ""))
+        : h("div", { class: "phm-app row", style: `opacity:${off ? 0.45 : 1};padding:${px(8)} ${px(16)};gap:${px(14)}` }, ic, h("div", { style: `font-size:${px(ats * 1.3)};color:${col("appText")}` }, a.name || ""));
+    };
+    inner = [headBox(h("b", { style: `flex:1;font-size:${px(N("titleSize", 10, 90))};color:${col("headText")}` }, T("homeTitle") || D.homeTitle), icon("✕")),
+      h("div", { class: "phm-list phm-apps" + (grid ? " grid" : ""), style: `padding:${px(10)} ${px(8)}` },
+        ...(apps.length ? apps.map(tile) : [h("div", { style: `color:${col("prevColor")};text-align:center;width:100%;margin-top:${px(40)}` }, "Добавьте приложения")]))];
+  } else if (opts.list) {
     const items = (P.phone?.contacts || []).slice(0, 4);
-    inner = [headBox(h("b", { style: `flex:1;font-size:${px(N("titleSize", 10, 90))};color:${col("headText")}` }, T("title") || D.title), icon("✕")),
+    inner = [headBox(opts.back ? icon("‹") : null, h("b", { style: `flex:1;font-size:${px(N("titleSize", 10, 90))};color:${col("headText")}` }, T("title") || D.title), icon("✕")),
       h("div", { class: "phm-list", style: "justify-content:flex-start" }, ...(items.length ? items.map((cc, i) => h("div", { style: `display:flex;align-items:center;gap:${px(14)};padding:${px(12)} ${px(16)}` },
         ava(cc, Math.round(av * 1.08)),
         h("div", { style: "flex:1;min-width:0" }, h("div", { style: `font-size:${px(N("nameSize", 10, 80))};color:${phoneContactColor(cc)}` }, phoneContactName(cc)),
@@ -75,24 +98,26 @@ function renderPhone() {
   const root = $("#view-phone");
   root.innerHTML = "";
   const D = phoneData();
-  const tab = ["contacts", "look"].includes(phoneState.tab) ? phoneState.tab : "contacts";
+  const tab = ["contacts", "apps", "look"].includes(phoneState.tab) ? phoneState.tab : "contacts";
   const preview = h("div", { class: "ui-preview ph-preview" });
   const redraw = () => {
     preview.innerHTML = "";
     const c = D.contacts[0];
-    phoneState.pv ||= "chat";
-    preview.append(h("div", { class: "seg", style: "margin-bottom:8px" }, ...[["chat", "Переписка"], ["replies", "Ответы"], ["list", "Список"]].map(([k, t]) =>
+    phoneState.pv ||= D.home ? "home" : "chat";
+    if (phoneState.pv === "home" && !D.home) phoneState.pv = "chat";
+    preview.append(h("div", { class: "seg", style: "margin-bottom:8px" }, ...[...(D.home ? [["home", "Рабочий стол"]] : []), ["chat", "Переписка"], ["replies", "Ответы"], ["list", "Список"]].map(([k, t]) =>
       h("button", { class: phoneState.pv === k ? "on" : "", onclick: () => { phoneState.pv = k; redraw(); } }, t))));
     const msgs = [{ from: "them", text: "Привет! Ты сегодня свободен?" }, { from: "me", text: "Да, после шести." }, { from: "them", text: "Отлично, встретимся у кафе 🙂" }];
     const L = VNGen.uiConf(P, "phone", VNGen.PHONE_DEFAULTS);
     const stage = h("div", { style: `position:relative;display:flex;justify-content:center;background:#000${Math.round(Math.max(0, Math.min(100, Number(L.dim ?? 50))) * 2.55).toString(16).padStart(2, "0")};padding:8px 0` },
-      phoneState.pv === "list" ? phoneMock(null, [], false, { list: true }) :
+      phoneState.pv === "home" ? phoneMock(null, [], false, { home: true }) :
+      phoneState.pv === "list" ? phoneMock(null, [], false, { list: true, back: D.home }) :
       phoneState.pv === "replies" ? phoneMock(c, msgs, false, { replies: ["Конечно!", "Не сегодня"] }) : phoneMock(c, msgs, true));
     preview.append(stage);
   };
-  const tabs = h("div", { class: "subtabs" }, ...[["contacts", `Контакты (${D.contacts.length})`], ["look", "Вид телефона"]].map(([k, t]) =>
+  const tabs = h("div", { class: "subtabs" }, ...[["contacts", `Контакты (${D.contacts.length})`], ["apps", `Приложения${D.home ? ` (${D.apps.length})` : ""}`], ["look", "Вид телефона"]].map(([k, t]) =>
     h("button", { class: k === tab ? "on" : "", onclick: () => { phoneState.tab = k; localStorage.setItem("vne_phtab", k); renderPhone(); } }, t)));
-  root.append(h("div", { class: "ui-forms" }, tabs, tab === "look" ? phoneLookSection(redraw) : contactsSection()),
+  root.append(h("div", { class: "ui-forms" }, tabs, tab === "look" ? phoneLookSection(redraw) : tab === "apps" ? appsSection(redraw) : contactsSection()),
     h("section", { class: "v-form ui-right" }, h("h2", {}, "Превью"), preview,
       h("p", { class: "hint" }, "Примерный вид. Точный — поставьте команду «Телефон» в сцену и запустите её."),
       h("div", { class: "help" }, h("b", {}, "Как это работает"), h("ul", {},
@@ -132,6 +157,77 @@ function contactsSection() {
         for (const ch of P.characters) if (!D.contacts.some(c => c.char === ch.id)) D.contacts.push({ id: uid("pc"), char: ch.id, name: "", avatar: "" });
         changed(true);
       } }, "+ все персонажи") : null));
+}
+
+// ---- приложения телефона: рабочий стол вместо кнопок на экране ----
+const PHONE_APP_PRESETS = [["messages", "Сообщения", "#2f6fd0"], ["bag", "Сумка", "#c08a3e"], ["journal", "Задания", "#3e9c5c"], ["notebook", "Блокнот", "#b0903a"],
+  ["relations", "Отношения", "#d04a78"], ["codex", "Вики", "#6a5acd"], ["profiles", "Досье", "#4a8fb0"], ["map", "Карта", "#3a9a8a"], ["gallery", "Галерея", "#9a5ab0"],
+  ["achievements", "Достижения", "#d0a030"], ["music", "Музыка", "#d05a3a"], ["flow", "Схема", "#5a6a8a"], ["chapters", "Главы", "#7a6a5a"], ["save", "Сохранить", "#4a5468"], ["prefs", "Настройки", "#4a5468"]];
+function phoneAppWarn(a) {
+  if (a.action === "messages") return P.phone.contacts.length ? "" : "Контактов нет — переписок не будет.";
+  const m = { bag: ["items", P.items.length, "Нет предметов или модуль «Предметы» выключен"], journal: ["quests", P.quests.length, "Нет заданий или модуль выключен"],
+    notebook: ["quests", P.notes.length, "Блокнот пуст или модуль выключен"] }[a.action];
+  if (m && !(moduleOn(m[0]) && m[1])) return m[2] + " — приложения не будет.";
+  if (a.action === "relations" && !P.stats.some(s => s.owner && P.characters.some(c => c.id === s.owner))) return "Ни у кого нет отношений — приложения не будет.";
+  if (a.action === "codex" && !(P.codex?.on && P.codex.entries?.some(e => e.name))) return "Энциклопедия выключена или пуста — приложения не будет.";
+  if (a.action === "profiles" && !P.characters.some(c => c.profile?.on)) return "Ни у одного персонажа нет профиля — приложения не будет.";
+  if (a.action === "flow" && !P.flow?.on) return "Схема прохождения выключена — приложения не будет.";
+  if (a.action === "phone") return "Телефон уже открыт — выберите другое действие.";
+  return (openActWarn(a.action) || actionWarn(a)).replace("кнопки не будет", "приложения не будет");
+}
+function appsSection(redraw) {
+  const D = phoneData();
+  const upd = s => { changed(false); s ? renderPhone() : redraw(); };
+  const add = (action, name, color) => { D.apps.push({ id: uid("app"), action, name, color, glyph: "", icon: "" }); D.home = true; changed(true); };
+  const card = (a, i) => {
+    const warn = phoneAppWarn(a);
+    const msgs = a.action === "messages";
+    return h("div", { class: "quest-card" },
+      h("div", { class: "row" },
+        h("input", { type: "color", class: "fixed", value: /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : "#3a6fd8", title: "Цвет значка", oninput: e => { a.color = e.target.value; redraw(); changed(false); } }),
+        inp(a, "glyph", { placeholder: VNGen.PHONE_APP_GLYPH[a.action] || "★", title: "Символ на значке (любой символ или буква)", class: "fixed", style: "width:44px;flex:none;text-align:center", after: redraw }),
+        inp(a, "name", { placeholder: "Название", after: redraw }),
+        h("button", { class: "mini fixed", disabled: i === 0, title: "Выше", onclick: () => { D.apps.splice(i - 1, 0, D.apps.splice(i, 1)[0]); changed(true); } }, "↑"),
+        h("button", { class: "mini fixed danger", title: "Удалить приложение", onclick: () => { D.apps.splice(i, 1); changed(true); } }, "✕")),
+      h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Значок"), ...imageField(a, "icon", "своя картинка (необязательно); пусто — цвет и символ", stem => "phone app " + imgWord(stem))),
+      h("div", { class: "seg" }, ...[["messages", "Сообщения"], ["other", "Другое действие"]].map(([v, t]) =>
+        h("button", { class: (msgs ? "messages" : "other") === v ? "on" : "", onclick: () => { a.action = v === "messages" ? "messages" : "bag"; changed(true); } }, t))),
+      msgs ? h("div", { class: "muted", style: "font-size:12px" }, "Открывает список переписок. На значке — число непрочитанных.")
+        : actionBlock(a, a, 0, upd, redraw, Array.isArray(P.ui.panels) ? P.ui.panels : []),
+      h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Показывать, если"),
+        inp(a, "cond", { class: "mono", style: "flex:1;min-width:120px", placeholder: "всегда   или   напр. day >= 2", after: () => upd(false) }),
+        String(a.cond || "").trim() ? h("select", { class: "fixed", style: "flex:none;width:auto", onchange: e => { a.condMode = e.target.value; upd(false); } },
+          h("option", { value: "", selected: a.condMode !== "dim" }, "иначе спрятать"), h("option", { value: "dim", selected: a.condMode === "dim" }, "иначе серое")) : null),
+      warn ? h("div", { class: "warn-line" }, "⚠ " + warn) : null);
+  };
+  return h("section", { class: "v-form" },
+    h("h2", {}, "Приложения"),
+    h("p", { class: "hint" }, "Рабочий стол телефона: значки открывают сумку, задания, вики, досье, карту — что угодно из действий кнопок. Можно вообще обойтись без кнопок на экране: оставьте одну кнопку «Открыть телефон», а остальное — приложениями. Открытое окно появляется поверх телефона, после закрытия игрок снова в телефоне."),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!D.home, onchange: e => {
+      D.home = e.target.checked;
+      if (D.home && !D.apps.length) D.apps.push({ id: uid("app"), action: "messages", name: "Сообщения", color: "#2f6fd0", glyph: "", icon: "" });
+      changed(true);
+    } }), " Рабочий стол с приложениями (телефон открывается с него)"),
+    ...(D.home ? [
+      ...D.apps.map(card),
+      h("div", { class: "field-label" }, "Добавить"),
+      h("div", { class: "row", style: "flex-wrap:wrap;gap:4px" },
+        ...PHONE_APP_PRESETS.filter(([k]) => !D.apps.some(a => a.action === k)).map(([k, n, c]) => h("button", { class: "mini", onclick: () => add(k, n, c) }, "+ " + n)),
+        h("button", { class: "mini", onclick: () => add("window", "Новое", "#3a6fd8") }, "+ своё")),
+      h("h3", {}, "Вид рабочего стола"),
+      (() => {
+        const L = cfgEdit("phone", VNGen.PHONE_DEFAULTS), PD = VNGen.PHONE_DEFAULTS;
+        const n = (key, lbl, extra = {}) => h("label", {}, lbl, inp(L, key, { type: "number", placeholder: String(PD[key]), after: redraw, ...extra }));
+        return h("div", {},
+          h("div", { class: "seg" }, ...[["grid", "Плитка"], ["list", "Список"]].map(([v, t]) =>
+            h("button", { class: (L.appLayout || "grid") === v ? "on" : "", onclick: () => { L.appLayout = v; upd(true); } }, t))),
+          h("div", { class: "grid3" }, h("label", {}, "Заголовок", inp(L, "homeTitle", { placeholder: PD.homeTitle, after: redraw })),
+            n("appCols", "Значков в ряд", { min: "2", max: "6" }), n("appSize", "Размер значка, px", { min: "24" })),
+          h("div", { class: "grid3" }, h("label", { class: "row" }, colorIn(L, "appText", PD.appText, redraw), h("span", {}, " подписи")),
+            n("appTextSize", "Размер подписи", { min: "8" }), h("label", { class: "row" }, colorIn(L, "badge", PD.badge, redraw), h("span", {}, " число непрочитанных"))),
+          h("label", {}, "Форма значка (картинка-маска, напр. скруглённый квадрат; красится в цвет приложения)",
+            h("div", { class: "row" }, ...imageField(L, "appImage", "пусто — квадрат", () => "phone app shape", undefined, true))));
+      })()] : []));
 }
 
 function phoneLookSection(redraw) {

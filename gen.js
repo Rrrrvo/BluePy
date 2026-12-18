@@ -74,7 +74,12 @@ const PHONE_DEFAULTS = {
   typing: "• • •", speed: 100,
   replyBg: "#2f6fd0", replyAlpha: 33, replyHover: "#2f6fd0", replyText: "#ffffff", replyHoverText: "#ffffff", replyImage: "", replyHoverImage: "", replySize: 24, closeText: "Закрыть",
   title: "Сообщения", titleSize: 30, nameSize: 26, prevColor: "#9aa0b4", prevSize: 20, unread: "#2f6fd0", empty: "Сообщений пока нет", you: "Вы: ",
-  notify: "Новое сообщение — {name}", sound: "" };
+  notify: "Новое сообщение — {name}", sound: "",
+  homeTitle: "Телефон", appLayout: "grid", appCols: 4, appSize: 64, appText: "#ffffff", appTextSize: 16, appImage: "", badge: "#e0405a" };
+// значки приложений телефона по умолчанию (шрифт DejaVuSans)
+const PHONE_APP_GLYPH = { messages: "✉", bag: "◈", journal: "✔", notebook: "✎", relations: "♥", flow: "⇶", codex: "¶", profiles: "☺", map: "⚑", gallery: "▣",
+  achievements: "★", music: "♪", chapters: "§", save: "⇩", load: "⇧", prefs: "⚙", history: "☰", menu: "≡", var: "±", scene: "➜", time: "◷", sound: "♫",
+  notify: "✦", window: "ℹ", code: "⌘", skip: "»", auto: "▶", panel: "▤" };
 // выбор на время: полоса над вариантами
 const CTIMER_DEFAULTS = { color: "#ffd27a", bg: "#000000", alpha: 50, width: 40, height: 10, y: 22 };
 const SPLASH_DEFAULTS = { enabled: false, bg: "#000000", fade: 0.7, skippable: true, music: "", slides: [] };
@@ -2671,9 +2676,97 @@ function generate(project) {
   }
 
   // --- телефон: переписка с контактами, ответы-развилки, история ---
+  // действия кнопок (панели на экране, приложения телефона)
+  const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', phone: 'Show("vne_phone")', flow: 'ShowMenu("vne_flow")', codex: 'ShowMenu("vne_codex")', profiles: 'ShowMenu("vne_profiles")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
+      prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")',
+      gallery: 'ShowMenu("vne_gallery")', achievements: 'ShowMenu("vne_achievements")', music: 'ShowMenu("vne_music")', chapters: 'ShowMenu("vne_chapters")' };
+  const btnAct = (x, where, label) => {
+            let act = ACT[x.action];
+            if (x.action === "bag" && !hasBag) return null;        // нет предметов — кнопка не нужна
+            if (x.action === "journal" && !hasJournal) return null;
+            if (x.action === "notebook" && !hasNotes) return null;
+            if (x.action === "relations" && !hasRel) return null;
+            if (x.action === "phone" && !hasPhone) return null;
+            if (x.action === "flow" && !flowOn) return null;
+            if (x.action === "codex" && !cxOn) return null;
+            if (x.action === "profiles" && !pfOn) return null;
+            if (x.action === "gallery" && !gallery.length) return null;
+            if (x.action === "achievements" && !achs.length) return null;
+            if (x.action === "music" && !tracks.length) return null;
+            if (x.action === "chapters" && !chapters.length) return null;
+            if (x.action === "panel") {
+              const tp = panels.find(q => q.id === x.panel);
+              if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
+              act = `ToggleSetMembership(vne_hidden_panels, ${py(tp.id)})`;
+            }
+            if (x.action === "map") {
+              const mp = maps.find(q => q.id === x.map);
+              if (!mp) { warnings.push(`${where}: кнопка «${label || "карта"}» не знает, какую карту открыть.`); return null; }
+              act = `Jump(${py(labelOf[mp.id])})`;
+            }
+            if (x.action === "var") {
+              const tg = String(x.target || "");
+              const name = tg.startsWith("s:") ? statVar[tg.slice(2)] : tg.startsWith("v:") ? ident(tg.slice(2)) : "";
+              if (!name) { warnings.push(`${where}: кнопка «${label || "…"}» не знает, что менять.`); return null; }
+              const val = String(x.value ?? "").trim(), op = x.op || "+";
+              act = op === "toggle" ? `ToggleVariable(${py(name)})`
+                : op === "=" ? `SetVariable(${py(name)}, ${val || "0"})`
+                : `IncrementVariable(${py(name)}, ${op === "-" ? "-" : ""}(${val || "1"}))`;
+              act = `[${act}, Function(vne_clamp)]`;   // статы не выходят за свои пределы
+            }
+            if (x.action === "scene") {
+              const t = labelOf[x.scene];
+              if (!t || !scenes.some(q => q.id === x.scene)) { warnings.push(`${where}: кнопка «${label || "…"}» не знает, в какую сцену переходить.`); return null; }
+              act = `Jump(${py(t)})`;
+            }
+            if (x.action === "time") act = x.timeMode === "nextday" ? "Function(vne_next_day, 0)" : `Function(vne_advance, ${Math.max(1, num(x.n, 1))})`;
+            if (x.action === "sound") {
+              if (!String(x.sound || "").trim()) { warnings.push(`${where}: у кнопки «${label || "…"}» не выбран звук.`); return null; }
+              act = `Play("sound", ${str(String(x.sound).trim())})`;
+            }
+            if (x.action === "notify") {
+              if (!String(x.message || "").trim()) return null;
+              act = `Function(vne_notify, ${str(x.message)})`;
+            }
+            if (x.action === "window") {
+              if (!String(x.title || "").trim() && !String(x.body || "").trim()) { warnings.push(`${where}: у кнопки «${label || "…"}» пустое окно.`); return null; }
+              act = `Show("vne_info", title=${str(x.title || "")}, body=${str(x.body || "")}, img=${x.image ? str(x.image) : "None"})`;
+            }
+            if (x.action === "code") act = String(x.code || "").trim() || "NullAction()";
+            return act ? [act] : null;
+  };
+  let infoDone = false;
+  const emitInfoScreen = () => {
+    if (infoDone) return;
+    infoDone = true;
+      const infoFrom = out.length;
+      out.push('screen vne_info(title="", body="", img=None):');
+      emit(1, "modal True");
+      emit(1, "zorder 200");
+      emit(1, `add ${winDim()}`);
+      emit(1, 'key "game_menu" action Hide("vne_info")');
+      emit(1, "frame:");
+      emit(2, `xalign 0.5 yalign 0.5 xmaximum int(${W} * 0.66) padding (${winPad + 10}, ${winPad})`);
+      emit(2, `background ${winBg("info")}`);
+      emit(2, "vbox:");
+      emit(3, "spacing 18");
+      emit(3, "if title:");
+      emit(4, 'text title size 34 color "#ffffff"');
+      emit(3, "hbox:");
+      emit(4, "spacing 28");
+      emit(4, "if img:");
+      emit(5, `add Transform(img, xysize=(int(${H} * 0.3), int(${H} * 0.3)), fit="contain")`);
+      emit(4, "if body:");
+      emit(5, 'text body size 24 color "#ffffff"');
+      emit(3, 'textbutton "Закрыть" action Hide("vne_info") xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"');
+      out.push("");
+      themeLines(infoFrom);
+  };
   const phone = project.phone || {};
   const contacts = (phone.contacts || []).filter(c => c && c.id);
-  const hasPhone = !!(mods.phone && contacts.length);
+  const phApps = (phone.apps || []).filter(a => a && a.id);
+  const phHome = !!(phone.home && phApps.length);
+  const hasPhone = !!(mods.phone && (contacts.length || phHome));
   const phoneUsed = scenes.some(s => (s.lines || []).some(l => l.type === "phone"));
   if (hasPhone || phoneUsed) {
     const PH = uiConf(project, "phone", PHONE_DEFAULTS);
@@ -2695,6 +2788,7 @@ function generate(project) {
       const avi = String(c.avatar || "").trim();
       return `${py(c.id)}: (${py(name)}, ${py(color)}, ${avi ? py(avi) : "None"})`;
     };
+    if (phHome && phApps.some(a => a.action === "window")) emitInfoScreen();
     out.push("default vne_phone = {}");
     out.push("default vne_phone_new = set()");
     out.push("");
@@ -2847,13 +2941,95 @@ function generate(project) {
     emit(1, "zorder 140");
     emit(1, "default cid = None");
     emit(1, "default adj = vne_ph_adj()");
-    emit(1, 'key "game_menu" action If(cid, SetScreenVariable("cid", None), Hide("vne_phone"))');
+    if (phHome) {
+      emit(1, 'default page = "home"');
+      emit(1, 'key "game_menu" action If(cid, SetScreenVariable("cid", None), If(page != "home", SetScreenVariable("page", "home"), Hide("vne_phone")))');
+    } else emit(1, 'key "game_menu" action If(cid, SetScreenVariable("cid", None), Hide("vne_phone"))');
     body(1);
-    emit(3, "if cid is None:");
+    if (phHome) {
+      // рабочий стол: приложения плиткой или списком
+      const grid = (PH.appLayout || "grid") !== "list";
+      const cols = N("appCols", 2, 6), S = N("appSize", 24, 200), ats = N("appTextSize", 8, 60);
+      const atc = /^#[0-9a-f]{6}$/i.test(PH.appText || "") ? PH.appText : PHONE_DEFAULTS.appText;
+      const badgeC = /^#[0-9a-f]{6}$/i.test(PH.badge || "") ? PH.badge : PHONE_DEFAULTS.badge;
+      emit(3, 'if page == "home":');
+      emit(4, "vbox:");
+      headFrame(5);
+      emit(6, "hbox:");
+      emit(7, "xfill True yalign 0.5");
+      emit(7, `text ${label(T("homeTitle") || "Телефон")} size ${N("titleSize", 10, 90)} color "${col("headText")}" yalign 0.5${F}`);
+      emit(7, iconBtn("✕", 'Hide("vne_phone")', "xalign 1.0 yalign 0.5"));
+      if (grid) {
+        emit(5, "null height 10");
+        emit(5, "vpgrid:");
+        emit(6, `cols ${cols} allow_underfull True mousewheel True draggable True ysize (VNE_PH_VP - 10) xoffset 8 spacing 6`);
+      } else {
+        emit(5, "viewport:");
+        emit(6, "mousewheel True draggable True ysize VNE_PH_VP");
+        emit(6, "vbox:"); emit(7, "xfill True spacing 2"); emit(7, "null height 10");
+      }
+      const LEAVE = ["map", "scene"];
+      let shown = 0;
+      phApps.forEach((a, i) => {
+        const where = `Телефон, приложение «${a.name || i + 1}»`;
+        let act;
+        if (a.action === "messages") act = 'SetScreenVariable("page", "msgs")';
+        else {
+          const parts = btnAct(a, where, a.name);
+          if (!parts) return;
+          // экраны меню (энциклопедия, сохранение…) открываются в своём контексте — телефон прячем и возвращаем после закрытия
+          const menu = parts.some(p => /^ShowMenu\(/.test(p));
+          act = LEAVE.includes(a.action) ? `[Hide("vne_phone"), ${parts.join(", ")}]`
+            : menu ? `[Hide("vne_phone"), ${parts.join(", ")}, Show("vne_phone")]`
+            : parts.length === 1 ? parts[0] : `[${parts.join(", ")}]`;
+        }
+        shown++;
+        let ind = grid ? 6 : 7;
+        const cond = String(a.cond || "").trim();
+        if (cond && a.condMode !== "dim") { emit(ind, `if (${cond}):`); ind++; }
+        const glyph = String(a.glyph ?? "").trim() || PHONE_APP_GLYPH[a.action] || (String(a.name || "?").trim()[0] || "?");
+        const color = /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : "#3a6fd8";
+        const iS = grid ? S : Math.round(S * 0.7);
+        const icon = (j) => {
+          emit(j, "fixed:");
+          emit(j + 1, `xysize (${iS}, ${iS}) ${grid ? "xalign 0.5" : "yalign 0.5"}`);
+          if (String(a.icon || "").trim()) emit(j + 1, `add Transform(${str(a.icon)}, xysize=(${iS}, ${iS}), fit="contain")`);
+          else {
+            emit(j + 1, T("appImage") ? `add Transform(${str(T("appImage"))}, xysize=(${iS}, ${iS}), matrixcolor=TintMatrix("${color}"))` : `add Solid("${color}")`);
+            emit(j + 1, `text ${str("{font=DejaVuSans.ttf}" + glyph.replace(/\[/g, "[[").replace(/\{/g, "{{") + "{/font}")} size ${Math.round(iS * 0.52)} color "#ffffff" xalign 0.5 yalign 0.5`);
+          }
+          if (a.action === "messages") {
+            emit(j + 1, "if vne_phone_new:");
+            emit(j + 2, `frame xalign 1.0 yalign 0.0 xoffset 6 yoffset -6 padding (7, 1) background Solid("${badgeC}"):`);
+            emit(j + 3, `text "[len(vne_phone_new)]" size ${Math.max(12, Math.round(ats * 0.85))} color "#ffffff"`);
+          }
+        };
+        emit(ind, "button:");
+        emit(ind + 1, `action ${act}`);
+        if (cond && a.condMode === "dim") emit(ind + 1, `sensitive (${cond})`);
+        emit(ind + 1, 'background None hover_background Solid("#ffffff14")');
+        if (grid) {
+          emit(ind + 1, `xsize ((VNE_PH_IW - 16) // ${cols}) padding (4, 8)`);
+          emit(ind + 1, "vbox:");
+          emit(ind + 2, "xsize ((VNE_PH_IW - 16) // " + cols + " - 8) spacing 6");
+          icon(ind + 2);
+          emit(ind + 2, `text ${label(a.name || "")} size ${ats} color "${atc}" xalign 0.5 text_align 0.5 layout "subtitle"${F}`);
+        } else {
+          emit(ind + 1, "xfill True padding (16, 8)");
+          emit(ind + 1, "hbox:");
+          emit(ind + 2, "spacing 14");
+          icon(ind + 2);
+          emit(ind + 2, `text ${label(a.name || "")} size ${Math.round(ats * 1.3)} color "${atc}" yalign 0.5${F}`);
+        }
+      });
+      if (!shown) emit(grid ? 6 : 7, "null");
+      emit(3, "elif cid is None:");
+    } else emit(3, "if cid is None:");
     emit(4, "vbox:");
     headFrame(5);
     emit(6, "hbox:");
     emit(7, "xfill True yalign 0.5");
+    if (phHome) emit(7, iconBtn("‹", 'SetScreenVariable("page", "home")', "yalign 0.5"));
     emit(7, `text ${str(T("title") || "Сообщения")} size ${N("titleSize", 10, 90)} color "${col("headText")}" yalign 0.5${F}`);
     emit(7, iconBtn("✕", 'Hide("vne_phone")', "xalign 1.0 yalign 0.5"));
     emit(5, "viewport:");
@@ -2891,30 +3067,7 @@ function generate(project) {
     out.push(`default vne_hidden_panels = set([${panels.filter(p => p.show === false).map(p => py(p.id)).join(", ")}])`);
     out.push("");
     // окно с информацией (действие кнопки «Окно с информацией»); [переменные] в тексте подставляются
-    if (panels.some(p => (p.items || []).some(it => it.type === "button" && [it, ...(it.more || [])].some(x => x.action === "window")))) {
-      const infoFrom = out.length;
-      out.push('screen vne_info(title="", body="", img=None):');
-      emit(1, "modal True");
-      emit(1, "zorder 200");
-      emit(1, `add ${winDim()}`);
-      emit(1, 'key "game_menu" action Hide("vne_info")');
-      emit(1, "frame:");
-      emit(2, `xalign 0.5 yalign 0.5 xmaximum int(${W} * 0.66) padding (${winPad + 10}, ${winPad})`);
-      emit(2, `background ${winBg("info")}`);
-      emit(2, "vbox:");
-      emit(3, "spacing 18");
-      emit(3, "if title:");
-      emit(4, 'text title size 34 color "#ffffff"');
-      emit(3, "hbox:");
-      emit(4, "spacing 28");
-      emit(4, "if img:");
-      emit(5, `add Transform(img, xysize=(int(${H} * 0.3), int(${H} * 0.3)), fit="contain")`);
-      emit(4, "if body:");
-      emit(5, 'text body size 24 color "#ffffff"');
-      emit(3, 'textbutton "Закрыть" action Hide("vne_info") xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"');
-      out.push("");
-      themeLines(infoFrom);
-    }
+    if (panels.some(p => (p.items || []).some(it => it.type === "button" && [it, ...(it.more || [])].some(x => x.action === "window")))) emitInfoScreen();
     out.push("transform vne_hover_light:");
     emit(1, "on idle:");
     emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.0)");
@@ -2922,8 +3075,6 @@ function generate(project) {
     emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.18)");
     out.push("");
     const imgExpr = name => String(name).includes("[") ? `DynamicImage(${py(name)})` : str(name);
-    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', phone: 'Show("vne_phone")', flow: 'ShowMenu("vne_flow")', codex: 'ShowMenu("vne_codex")', profiles: 'ShowMenu("vne_profiles")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
-      prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")' };
     const item = (it, ind, pname) => {
       const where = `Панель «${pname}»`;
       switch (it.type) {
@@ -2953,57 +3104,7 @@ function generate(project) {
         }
         case "button": {
           // одно действие кнопки → список действий Ren'Py (или null, если его не выполнить)
-          const oneAct = x => {
-            let act = ACT[x.action];
-            if (x.action === "bag" && !hasBag) return null;        // нет предметов — кнопка не нужна
-            if (x.action === "journal" && !hasJournal) return null;
-            if (x.action === "notebook" && !hasNotes) return null;
-            if (x.action === "relations" && !hasRel) return null;
-            if (x.action === "phone" && !hasPhone) return null;
-            if (x.action === "flow" && !flowOn) return null;
-            if (x.action === "codex" && !cxOn) return null;
-            if (x.action === "profiles" && !pfOn) return null;
-            if (x.action === "panel") {
-              const tp = panels.find(q => q.id === x.panel);
-              if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
-              act = `ToggleSetMembership(vne_hidden_panels, ${py(tp.id)})`;
-            }
-            if (x.action === "map") {
-              const mp = maps.find(q => q.id === x.map);
-              if (!mp) { warnings.push(`${where}: кнопка «${it.text || "карта"}» не знает, какую карту открыть.`); return null; }
-              act = `Jump(${py(labelOf[mp.id])})`;
-            }
-            if (x.action === "var") {
-              const tg = String(x.target || "");
-              const name = tg.startsWith("s:") ? statVar[tg.slice(2)] : tg.startsWith("v:") ? ident(tg.slice(2)) : "";
-              if (!name) { warnings.push(`${where}: кнопка «${it.text || "…"}» не знает, что менять.`); return null; }
-              const val = String(x.value ?? "").trim(), op = x.op || "+";
-              act = op === "toggle" ? `ToggleVariable(${py(name)})`
-                : op === "=" ? `SetVariable(${py(name)}, ${val || "0"})`
-                : `IncrementVariable(${py(name)}, ${op === "-" ? "-" : ""}(${val || "1"}))`;
-              act = `[${act}, Function(vne_clamp)]`;   // статы не выходят за свои пределы
-            }
-            if (x.action === "scene") {
-              const t = labelOf[x.scene];
-              if (!t || !scenes.some(q => q.id === x.scene)) { warnings.push(`${where}: кнопка «${it.text || "…"}» не знает, в какую сцену переходить.`); return null; }
-              act = `Jump(${py(t)})`;
-            }
-            if (x.action === "time") act = x.timeMode === "nextday" ? "Function(vne_next_day, 0)" : `Function(vne_advance, ${Math.max(1, num(x.n, 1))})`;
-            if (x.action === "sound") {
-              if (!String(x.sound || "").trim()) { warnings.push(`${where}: у кнопки «${it.text || "…"}» не выбран звук.`); return null; }
-              act = `Play("sound", ${str(String(x.sound).trim())})`;
-            }
-            if (x.action === "notify") {
-              if (!String(x.message || "").trim()) return null;
-              act = `Function(vne_notify, ${str(x.message)})`;
-            }
-            if (x.action === "window") {
-              if (!String(x.title || "").trim() && !String(x.body || "").trim()) { warnings.push(`${where}: у кнопки «${it.text || "…"}» пустое окно.`); return null; }
-              act = `Show("vne_info", title=${str(x.title || "")}, body=${str(x.body || "")}, img=${x.image ? str(x.image) : "None"})`;
-            }
-            if (x.action === "code") act = String(x.code || "").trim() || "NullAction()";
-            return act ? [act] : null;
-          };
+          const oneAct = x => btnAct(x, where, it.text);
           // переходы (карта, сцена, экраны меню) — в конец: после них остальные действия уже не выполнятся
           const LEAVE = ["map", "scene", "save", "load", "prefs", "history", "menu"];
           const list = [it, ...(it.more || [])].map((x, i) => ({ x, i }))
@@ -4220,7 +4321,7 @@ function generate(project) {
 
 const API = { BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  SAY_DEFAULTS, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 
