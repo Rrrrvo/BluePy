@@ -86,7 +86,7 @@ const PANEL_ITEM_DEFAULTS = {
   space: { size: 10 },
 };
 const PANEL_POS = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mr: [1, 0.5], bl: [0, 1], bc: [0.5, 1], br: [1, 1] };
-const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", notebook: "Открыть блокнот", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
+const BUTTON_ACTIONS = { bag: "Открыть сумку", journal: "Открыть задания", notebook: "Открыть блокнот", relations: "Открыть отношения", map: "Открыть карту", panel: "Показать/скрыть панель", save: "Сохранить", load: "Загрузить",
   prefs: "Настройки", history: "История реплик", menu: "Меню игры", skip: "Пропуск", auto: "Авточтение",
   var: "Изменить переменную или стат", scene: "Перейти в сцену", time: "Сдвинуть время",
   sound: "Проиграть звук", notify: "Показать уведомление", window: "Окно с информацией", code: "Своё действие (код)" };
@@ -142,6 +142,13 @@ function bgColor(v) {
   return /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(t) ? t : null;
 }
 
+// --- отношения: стат, привязанный к персонажу (owner) ---
+const relLevels = s => (s.levels || []).filter(x => String(x.name || "").trim()).map(x => ({ from: num(x.from), name: String(x.name).trim() })).sort((a, b) => a.from - b.from);
+const relShort = (s, c) => {
+  const n = String(s.name || s.var || ""), cn = String(c?.name || "");
+  const t = cn ? n.split(cn).join("").replace(/^[\s:—–-]+|[\s:—–-]+$/g, "") : n;
+  return t || "Отношения";
+};
 // --- команда «Условие»: пункты {what, op, val} → выражение Python ---
 const IF_OPS = [">", ">=", "<", "<=", "==", "!="];
 function ifCond(ln, project) {
@@ -164,6 +171,12 @@ function ifCond(ln, project) {
       if (!x) { problems.push("запись блокнота удалена"); continue; }
       const yes = (v !== "no") !== (op === "!=");
       parts.push(`${py(noteKey(x))} ${yes ? "in" : "not in"} vne_notes`);
+      continue;
+    }
+    if (w.startsWith("r:")) {
+      const st = stats.find(x => x.id === w.slice(2));
+      if (!st || !relLevels(st).length) { problems.push("уровень отношений удалён"); continue; }
+      parts.push(`vne_rel_lvl(${py(ident(st.var || st.id, "stat"))}) ${op} ${Math.max(0, Math.floor(num(v)))}`);
       continue;
     }
     if (w.startsWith("i:")) {
@@ -223,6 +236,8 @@ function generate(project) {
   for (const c of chars) charVar[c.id] = ident(c.var || c.id, "c");
   const statVar = {};
   for (const s of stats) statVar[s.id] = ident(s.var || s.id, "stat");
+  const relStats = stats.filter(s => s.owner && chars.some(c => c.id === s.owner));
+  const hasRel = relStats.length > 0;
 
   const target = (id, where) => {
     if (!id) { warnings.push(`${where}: не указана цель перехода.`); return null; }
@@ -304,6 +319,7 @@ function generate(project) {
   out.push(`default vne_inv = {${startInv.join(", ")}}`);
   out.push("default vne_quests = {}");
   out.push("default vne_notes = []");
+  out.push("default vne_rel_seen = set()");
   out.push("default vne_notes_new = set()");
   // переменные из команды «Ввод имени»
   const inputVars = new Map();
@@ -383,6 +399,44 @@ function generate(project) {
   emit(5, "setattr(store, name, hi)");
   emit(1, "");
   emit(1, "config.python_callbacks.append(vne_clamp)");
+  // отношения с персонажами
+  emit(1, `VNE_REL = {${relStats.map(s => { const c = chars.find(x => x.id === s.owner), sh = relShort(s, c);
+    return `${py(statVar[s.id])}: (${py((c.name || c.var) + ": " + sh)}, ${py(s.color || c.color || "#ff9fc8")}, [${relLevels(s).map(x => `(${x.from}, ${py(x.name)})`).join(", ")}], ${s.relHidden ? "True" : "False"}, ${s.notify === false ? "False" : "True"}, ${py(sh)})`; }).join(", ")}}`);
+  emit(1, `VNE_REL_CHARS = [${chars.filter(c => relStats.some(s => s.owner === c.id)).map(c =>
+    `(${py(c.name || c.var)}, ${py(c.color || "#ffffff")}, ${c.avatar ? py(c.avatar) : c.image ? py("npc:" + c.image) : "None"}, [${relStats.filter(s => s.owner === c.id).map(s => py(statVar[s.id])).join(", ")}])`).join(", ")}]`);
+  emit(1, "def vne_rel_lvl(v):");
+  emit(2, "val, i = getattr(store, v, 0), 0");
+  emit(2, "for k, (f, n) in enumerate(VNE_REL[v][2]):");
+  emit(3, "if val >= f:");
+  emit(4, "i = k");
+  emit(2, "return i");
+  emit(1, "def vne_rel_lvl_name(v):");
+  emit(2, `return VNE_REL[v][2][vne_rel_lvl(v)][1] if VNE_REL[v][2] else ""`);
+  emit(1, "def vne_rel_shown(v):");
+  emit(2, "return not VNE_REL[v][3] or v in store.vne_rel_seen");
+  emit(1, "def vne_rel_bar(v):");
+  emit(2, "lo, hi = VNE_STATS.get(v, (None, None))");
+  emit(2, "if lo is None or hi is None or hi <= lo:");
+  emit(3, "return None");
+  emit(2, "return (getattr(store, v, 0) - lo, hi - lo)");
+  emit(1, "def vne_rel(v, op, n):");
+  emit(2, "old, oldl = getattr(store, v, 0), vne_rel_lvl(v)");
+  emit(2, `new = old + n if op == "+" else old - n if op == "-" else n`);
+  emit(2, "lo, hi = VNE_STATS.get(v, (None, None))");
+  emit(2, "if lo is not None and new < lo:");
+  emit(3, "new = lo");
+  emit(2, "if hi is not None and new > hi:");
+  emit(3, "new = hi");
+  emit(2, "setattr(store, v, new)");
+  emit(2, "store.vne_rel_seen.add(v)");
+  emit(2, "r = VNE_REL[v]");
+  emit(2, "if r[4] and new != old:");
+  emit(3, "d = new - old");
+  emit(3, `msg = r[0] + (" +" if d > 0 else " −") + str(abs(d))`);
+  emit(3, "if r[2] and vne_rel_lvl(v) != oldl:");
+  emit(4, `msg += " — теперь «" + vne_rel_lvl_name(v) + "»"`);
+  emit(3, "renpy.notify(renpy.substitute(msg))");
+  emit(1, "");
   emit(1, "");
   emit(1, "VNE_EVENTS = [");
   events.forEach(({ ev, where, place }, i) => {
@@ -549,6 +603,56 @@ function generate(project) {
     emit(ind + 6, 'if VNE_QUESTS[_q][1] and _st == "active":');
     emit(ind + 7, 'text VNE_QUESTS[_q][1] size 17 color "#b8bfd0"');
   });
+
+  // --- отношения с персонажами ---
+  if (hasRel) {
+    out.push("screen vne_relations():");
+    for (const l of [
+      "modal True", "zorder 150",
+      "python:",
+      "    _list = [c for c in VNE_REL_CHARS if any(vne_rel_shown(v) for v in c[3])]",
+      `    _fw, _fh = int(${W} * 0.8), int(${H} * 0.8)`,
+      "    _pw = int(_fh * 0.2)",
+      "    _bw = int(_fw * 0.3)",
+      'key "game_menu" action Hide("vne_relations")',
+      'add Solid("#000000a0")',
+      "frame:",
+      "    align (0.5, 0.5) xysize (_fw, _fh) padding (34, 26)",
+      '    background Solid("#1d2030")',
+      "    vbox:",
+      "        spacing 16",
+      "        hbox:",
+      "            xfill True",
+      '            text "Отношения" size 36 color "#ffd27a"',
+      '            textbutton "Закрыть" action Hide("vne_relations") xalign 1.0 text_size 24 text_idle_color "#c8ccd8" text_hover_color "#ffffff"',
+      "        if not _list:",
+      '            text "Пока ни с кем не знакомы." size 24 color "#8a8fa0"',
+      "        else:",
+      "            viewport:",
+      "                xsize (_fw - 68) ysize (_fh - 120) mousewheel True draggable True",
+      "                vbox:",
+      "                    spacing 22",
+      "                    for _n, _c, _img, _vs in _list:",
+      "                        hbox:",
+      "                            spacing 26",
+      "                            if _img:",
+      '                                add Transform((vne_npc_img(_img[4:]) if _img.startswith("npc:") else _img), xysize=(_pw, _pw), fit="contain") yalign 0.5',
+      "                            vbox:",
+      "                                spacing 8 yalign 0.5",
+      "                                text _n size 30 color _c",
+      "                                for v in _vs:",
+      "                                    if vne_rel_shown(v):",
+      "                                        hbox:",
+      "                                            spacing 14",
+      '                                            text VNE_REL[v][5] size 22 color "#c8ccd8" min_width 180 yalign 0.5',
+      "                                            if vne_rel_bar(v):",
+      '                                                bar value StaticValue(*vne_rel_bar(v)) xsize _bw ysize 14 yalign 0.5 left_bar Solid(VNE_REL[v][1]) right_bar Solid("#ffffff20")',
+      '                                            text str(getattr(store, v, 0)) size 22 color "#ffffff" yalign 0.5',
+      "                                            if VNE_REL[v][2]:",
+      '                                                text ("«" + vne_rel_lvl_name(v) + "»") size 22 color VNE_REL[v][1] yalign 0.5',
+    ]) emit(1, l);
+    out.push("");
+  }
 
   // --- блокнот героя ---
   if (hasNotes) {
@@ -1202,7 +1306,7 @@ function generate(project) {
     emit(2, "easein 0.12 matrixcolor BrightnessMatrix(0.18)");
     out.push("");
     const imgExpr = name => String(name).includes("[") ? `DynamicImage(${py(name)})` : str(name);
-    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
+    const ACT = { bag: 'Show("vne_inventory")', journal: 'Show("vne_journal")', notebook: 'Show("vne_notebook")', relations: 'Show("vne_relations")', save: 'ShowMenu("save")', load: 'ShowMenu("load")',
       prefs: 'ShowMenu("preferences")', history: 'ShowMenu("history")', menu: "ShowMenu()", skip: "Skip()", auto: 'Preference("auto-forward", "toggle")' };
     const item = (it, ind, pname) => {
       const where = `Панель «${pname}»`;
@@ -1238,6 +1342,7 @@ function generate(project) {
             if (x.action === "bag" && !hasBag) return null;        // нет предметов — кнопка не нужна
             if (x.action === "journal" && !hasJournal) return null;
             if (x.action === "notebook" && !hasNotes) return null;
+            if (x.action === "relations" && !hasRel) return null;
             if (x.action === "panel") {
               const tp = panels.find(q => q.id === x.panel);
               if (!tp) { warnings.push(`${where}: кнопка не знает, какую панель показывать.`); return null; }
@@ -1660,7 +1765,8 @@ function generate(project) {
         case "stat": {
           const v = statVar[ln.stat];
           if (!v) { warnings.push(`${where}: не выбран стат.`); break; }
-          emit(1, `$ ${v} ${ln.op === "-" ? "-=" : ln.op === "=" ? "=" : "+="} ${num(ln.value)}`);
+          if (relStats.some(s => s.id === ln.stat)) emit(1, `$ vne_rel(${py(v)}, ${py(ln.op === "-" || ln.op === "=" ? ln.op : "+")}, ${num(ln.value)})`);
+          else emit(1, `$ ${v} ${ln.op === "-" ? "-=" : ln.op === "=" ? "=" : "+="} ${num(ln.value)}`);
           break;
         }
         case "time":

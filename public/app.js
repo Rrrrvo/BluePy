@@ -708,6 +708,8 @@ function lineBody(l, idx, s) {
         summary.innerHTML = "";
         summary.append(h("b", { style: `color:${st.color || "inherit"}` }, st.name || st.var),
           owner ? ` (персонаж ${owner.name})` : "", `: ${verb}`, h("span", { class: "muted" }, ` · ${lim} · `), h("code", {}, `${st.var} ${op === "=" ? "=" : op + "="} ${v}`));
+        const relOwner = st.owner && P.characters.find(c => c.id === st.owner);
+        if (relOwner && st.notify !== false && op !== "=") summary.append(h("div", { class: "muted", style: "font-size:11px" }, `Игрок увидит уведомление «${relOwner.name}: … ${op === "-" ? "−" : "+"}${v}»${relLevelsOf(st).length ? " и новый уровень, если он сменится" : ""}.`));
       };
       updateSum();
       return [
@@ -1048,6 +1050,8 @@ function deleteMap(id) {
 const num0 = v => Number(v) || 0;
 // ================= команда «Условие» =================
 const IF_OP_NAMES = { ">": "больше", ">=": "не меньше", "<": "меньше", "<=": "не больше", "==": "равно", "!=": "не равно" };
+// уровни отношений стата в порядке возрастания порога (как в игре)
+const relLevelsOf = st => st ? (st.levels || []).filter(x => String(x.name || "").trim()).slice().sort((a, b) => (Number(a.from) || 0) - (Number(b.from) || 0)) : [];
 function ifSubject(w) {
   w = String(w || "");
   if (w.startsWith("s:")) { const st = P.stats.find(x => x.id === w.slice(2)); return st ? (st.name || st.var) : "⚠ удалённый стат"; }
@@ -1055,6 +1059,7 @@ function ifSubject(w) {
   if (w.startsWith("i:")) { const it = P.items.find(x => x.id === w.slice(2)); return it ? "предмет «" + it.name + "»" : "⚠ удалённый предмет"; }
   if (w.startsWith("q:")) { const q = P.quests.find(x => x.id === w.slice(2)); return q ? "задание «" + q.name + "»" : "⚠ удалённое задание"; }
   if (w.startsWith("n:")) { const x = P.notes.find(y => y.id === w.slice(2)); return x ? "запись «" + x.title + "»" : "⚠ удалённая запись"; }
+  if (w.startsWith("r:")) { const st = P.stats.find(x => x.id === w.slice(2)); const o = st && P.characters.find(x => x.id === st.owner); return st ? `${o ? o.name : st.name} — уровень` : "⚠ удалённый стат"; }
   return { day: "день", period: "часть дня", weekday: "день недели", code: "код", chance: "шанс" }[w] || "?";
 }
 function ifValText(c) {
@@ -1063,6 +1068,7 @@ function ifValText(c) {
   if (c.what === "weekday") return cal.weekdays[c.val] ?? c.val;
   if (String(c.what).startsWith("q:")) return VNGen.QUEST_STATES[c.val] || "взято";
   if (String(c.what).startsWith("n:")) return c.val === "no" ? "не записано" : "записано";
+  if (String(c.what).startsWith("r:")) { const st = P.stats.find(x => x.id === String(c.what).slice(2)); const lv = relLevelsOf(st); return lv[Number(c.val) || 0]?.name || "?"; }
   return c.val === "" || c.val == null ? "?" : c.val;
 }
 // короткая подпись для стрелки в графе
@@ -1097,6 +1103,8 @@ function ifEditor(l) {
         ...Object.entries(VNGen.QUEST_STATES).map(([k, t]) => h("option", { value: k, selected: (c.val || "active") === k }, t)))
       : String(c.what).startsWith("n:") ? h("select", { class: "if-val", onchange: e => { c.val = e.target.value; changed(false); updateSum(); } },
         h("option", { value: "yes", selected: c.val !== "no" }, "записано"), h("option", { value: "no", selected: c.val === "no" }, "не записано"))
+      : String(c.what).startsWith("r:") ? h("select", { class: "if-val", onchange: e => { c.val = e.target.value; changed(false); updateSum(); } },
+        ...relLevelsOf(P.stats.find(x => x.id === String(c.what).slice(2))).map((x, k) => h("option", { value: k, selected: String(Number(c.val) || 0) === String(k) }, `${x.name} (от ${x.from})`)))
       : inp(c, "val", { class: "if-val stat-val", placeholder: "10", after: updateSum });
     if ((c.what === "period" || c.what === "weekday") && (c.val === "" || c.val == null)) c.val = "0";
     return h("div", { class: "if-cond" }, h("div", { class: "if-row" },
@@ -1107,6 +1115,7 @@ function ifEditor(l) {
         if (c.what.startsWith("q:")) { c.val = "active"; c.op = "=="; }
         if (c.what.startsWith("n:")) { c.val = "yes"; c.op = "=="; }
         if (c.what.startsWith("i:")) { c.val = "1"; c.op = ">="; }
+        if (c.what.startsWith("r:")) { c.val = "1"; c.op = ">="; }
         if (c.what === "chance") c.val = "50";
         changed(true);
       } },
@@ -1120,6 +1129,10 @@ function ifEditor(l) {
           h("option", { value: "day", selected: c.what === "day" }, "день (номер)"),
           h("option", { value: "period", selected: c.what === "period" }, "часть дня"),
           h("option", { value: "weekday", selected: c.what === "weekday" }, "день недели")),
+        P.stats.some(st => relLevelsOf(st).length && P.characters.some(x => x.id === st.owner)) ? h("optgroup", { label: "Отношения (уровень)" }, ...P.stats.filter(st => relLevelsOf(st).length && P.characters.some(x => x.id === st.owner)).map(st => {
+          const o = P.characters.find(x => x.id === st.owner);
+          return h("option", { value: "r:" + st.id, selected: c.what === "r:" + st.id }, `${o.name} — уровень (${relLevelsOf(st).map(x => x.name).join(" → ")})`);
+        })) : null,
         moduleOn("items") && P.items.length ? h("optgroup", { label: "Предметы (сколько у игрока)" }, ...P.items.map(it =>
           h("option", { value: "i:" + it.id, selected: c.what === "i:" + it.id }, it.name))) : null,
         moduleOn("quests") && P.quests.length ? h("optgroup", { label: "Задания" }, ...P.quests.map(q =>

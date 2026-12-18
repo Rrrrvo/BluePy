@@ -253,20 +253,48 @@ function scheduleBlock(c) {
       inp(c, "avatar", { list: "dlImages", placeholder: `пусто — спрайт «${c.image || "тег"}»` }))));
 }
 
+// уровни по умолчанию: делят шкалу стата на 4 части
+function relDefaultLevels(s) {
+  const lo = Number(s.min) || 0, hi = s.max === "" || s.max == null ? lo + 100 : Number(s.max), st = (hi - lo) / 4;
+  return ["Незнакомец", "Знакомый", "Друг", "Близкий"].map((name, k) => ({ from: String(Math.round(lo + st * k)), name }));
+}
 function relationsBlock(c) {
   const rel = P.stats.filter(s => s.owner === c.id);
+  const card = s => {
+    s.levels ||= [];
+    const lv = h("div", { class: "rel-levels" },
+      ...s.levels.map((x, k) => h("div", { class: "row" },
+        h("span", { class: "fixed muted" }, "от"),
+        inp(x, "from", { type: "number", class: "stat-val fixed", placeholder: "0" }),
+        inp(x, "name", { placeholder: "название, напр. «Подруга»" }),
+        h("button", { class: "mini fixed danger", onclick: () => { s.levels.splice(k, 1); changed(true); renderChars(); } }, "✕"))),
+      h("div", { class: "row" },
+        h("button", { class: "mini fixed", onclick: () => { const last = s.levels.at(-1); s.levels.push({ from: last ? String((Number(last.from) || 0) + 10) : String(Number(s.min) || 0), name: "" }); changed(true); renderChars(); } }, "+ уровень"),
+        !s.levels.length ? h("button", { class: "mini fixed", onclick: () => { s.levels = relDefaultLevels(s); changed(true); renderChars(); } }, "Заполнить: незнакомец → близкий") : null));
+    return h("div", { class: "rel-card" },
+      h("div", { class: "row" },
+        inp(s, "name", { placeholder: "Симпатия", after: () => changed(false) }),
+        h("code", { class: "fixed" }, s.var),
+        h("span", { class: "muted fixed" }, `${s.min ?? ""}…${s.max ?? ""}, старт ${s.value}`)),
+      h("div", { class: "muted", style: "font-size:11px" }, "Уровни — как герой видит эти отношения. Уровень действует, пока значение не дорастёт до следующего."),
+      lv,
+      h("label", { class: "chk" }, h("input", { type: "checkbox", checked: s.notify !== false, onchange: e => { s.notify = e.target.checked; changed(false); } }),
+        h("span", {}, ` показывать уведомление при изменении — «${c.name || c.var}: ${(s.name || "").replace(c.name || "\u0000", "").replace(/^[\s:—–-]+|[\s:—–-]+$/g, "") || "Отношения"} +1»`)),
+      h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!s.relHidden, onchange: e => { s.relHidden = e.target.checked; changed(false); } }),
+        h("span", {}, " скрыть в окне «Отношения», пока не изменится в первый раз")));
+  };
   return h("div", {},
-    ...rel.map(s => h("div", { class: "row", style: "margin-bottom:4px" },
-      h("span", { style: "flex:1" }, `${s.name} `, h("code", {}, s.var)),
-      h("span", { class: "muted" }, `${s.min ?? ""}…${s.max ?? ""}, старт ${s.value}`))),
+    ...rel.map(card),
     h("button", { onclick: () => {
       const base = (c.var || "c") + "_love";
       let v = base, i = 2; while (P.stats.some(s => s.var === v)) v = base + "_" + i++;
-      P.stats.push({ id: uid("st"), var: v, name: "Симпатия: " + (c.name || c.var), min: 0, max: 100, value: 0, hud: "bar", color: c.color || "#ff9fc8", owner: c.id });
+      const st = { id: uid("st"), var: v, name: "Симпатия: " + (c.name || c.var), min: 0, max: 100, value: 0, hud: "none", color: c.color || "#ff9fc8", owner: c.id };
+      st.levels = relDefaultLevels(st);
+      P.stats.push(st);
       changed(true); renderChars(); toast(`Добавлен стат ${v} — его можно менять командой «Стат»`);
-    } }, "+ стат отношений"),
-    h("p", { class: "hint" }, "Статы отношений редактируются во вкладке «Статы и время», меняются командой «Стат» и проверяются в условиях: ",
-      h("code", {}, `${c.var || "e"}_love >= 30`), "."));
+    } }, rel.length ? "+ ещё шкала (доверие, страх…)" : "+ отношения с этим персонажем"),
+    h("p", { class: "hint" }, "Меняются командой «Стат» — игрок увидит уведомление. В «Условии» можно проверить число или уровень («Юна — уровень ≥ Друг»). В игре всё видно в окне «Отношения»."),
+    typeof panelButtonNote === "function" && P.stats.some(s => s.owner) ? panelButtonNote("relations", "Отношения") : null);
 }
 
 VIEWS.chars = { render: renderChars };
