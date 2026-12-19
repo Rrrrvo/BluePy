@@ -838,3 +838,7 @@ details.newproj label.chk { margin-top: 10px; }
 .poly-draft i { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--accent); border-radius: 50%; }
 .poly-draft i.first { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: #fff; border: 2px solid var(--accent); }
 .zone-box input[type=range] { width: 100%; }
+
+.map-canvas .map-tod { position:absolute; inset:0; mix-blend-mode:multiply; pointer-events:none; }
+.event .ev-cmds { border-left: 2px solid var(--accent, #6b8cff); padding-left: 8px; margin: 4px 0; }
+.event .ev-cmds .addbar { flex-wrap: wrap; }

@@ -710,6 +710,10 @@ function generate(project) {
       emit(2, "trans.matrixcolor = TintMatrix(Color(rgb=cur))");
       emit(2, "return 1.0 / 30 if max(abs(a - b) for a, b in zip(cur, tgt)) > 0.002 else 0.25");
       emit(1, "config.layer_transforms[\"master\"] = [Transform(function=vne_tod_fn)]");
+      // карты — это экраны (слой screens), их подкрашиваем отдельно, без плавного перехода
+      emit(1, "def vne_tod_now():");
+      emit(2, "p = getattr(store, \"vne_period\", 0)");
+      emit(2, "return VNE_TOD[p] if 0 <= p < len(VNE_TOD) else \"#ffffff\"");
     }
     if (kfxUsed) {
       emit(1, "class VneKChar(renpy.Displayable):");
@@ -3825,6 +3829,11 @@ function generate(project) {
     sceneLine[s.id] = out.length + 1;
     if (replayOn) emit(1, `if _in_replay and _in_replay != ${py(labelOf[s.id])}:`), emit(2, "$ renpy.end_replay()");
     if (flowOn && !s.flowHide) emit(1, `$ vne_fc(${py(labelOf[s.id])})`);
+    // событие карты «команды здесь»: реплики идут на фоне этой карты, а не прошлой сцены
+    if (s.mapEvent) {
+      const mm = maps.find(x => x.id === s.mapEvent);
+      if (mm && mm.bg && !((s.lines || [])[0]?.type === "bg")) emit(1, `scene expression Transform(${str(mm.bg)}, xysize=(${W}, ${H}))`);
+    }
     if (s.ending && s.ending.on) {
       const key = py(labelOf[s.id]);
       emit(1, `if ${key} not in persistent.vne_endings:`);
@@ -4258,7 +4267,10 @@ function generate(project) {
     const scr = labelOf[m.id];
     out.push(`screen ${scr}():`);
     emit(1, "modal True");
-    if (m.bg) emit(1, `add Transform(${str(m.bg)}, xysize=(${W}, ${H}))`);
+    // оттенок времени суток на карте: фон и локации-картинки (зоны, надписи и иконки — нет)
+    const todM = todOn && m.tod !== false;
+    const mc = extra => todM ? `, matrixcolor=TintMatrix(vne_tod_now())${extra ? " * " + extra : ""}` : extra ? `, matrixcolor=${extra}` : "";
+    if (m.bg) emit(1, `add Transform(${str(m.bg)}, xysize=(${W}, ${H})${mc()})`);
     else emit(1, 'add Solid("#1b1d24")');
     if (m.showTitle !== false) emit(1, `text ${label(m.name)} xalign 0.5 ypos 24 size ${num(WC.titleSize, 36)} color "${wc(WC.title, "#ffffff")}" outlines [(2, "#000000", 0, 0)]`);
     for (const loc of m.locations || []) {
@@ -4273,9 +4285,9 @@ function generate(project) {
         // локация-картинка: кликабельна только непрозрачная часть, при наведении подсвечивается
         emit(ind, "imagebutton:");
         emit(ind + 1, `pos ${pos}`);
-        emit(ind + 1, `idle Transform(${str(loc.image)}, xysize=${size})`);
-        if (loc.hoverImage) emit(ind + 1, `hover Transform(${str(loc.hoverImage)}, xysize=${size})`);
-        else emit(ind + 1, `hover Transform(${str(loc.image)}, xysize=${size}, matrixcolor=BrightnessMatrix(0.18))`);
+        emit(ind + 1, `idle Transform(${str(loc.image)}, xysize=${size}${mc()})`);
+        if (loc.hoverImage) emit(ind + 1, `hover Transform(${str(loc.hoverImage)}, xysize=${size}${mc()})`);
+        else emit(ind + 1, `hover Transform(${str(loc.image)}, xysize=${size}${mc("BrightnessMatrix(0.18)")})`);
         // маска клика — всегда по обычной картинке: иначе при другой форме hover-картинки
         // курсор «выпадает» из маски и кнопка мигает hover ↔ idle
         emit(ind + 1, `focus_mask Transform(${str(loc.image)}, xysize=${size})`);

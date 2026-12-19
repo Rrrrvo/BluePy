@@ -1059,7 +1059,13 @@ const CMD_HINT = {
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",
 };
 function addBar(s) {
-  const add = t => { closeCmdMenu(); s.lines.push(newLine(t)); changed(true); focusLine(s.lines.length - 1); };
+  // в сцене «команды здесь» (событие карты) новые команды встают перед возвратом на карту
+  const add = t => {
+    closeCmdMenu();
+    const tail = s.lines[s.lines.length - 1];
+    const at = s.mapEvent && tail && (tail.type === "map" || tail.type === "jump") && !tail.cond ? s.lines.length - 1 : s.lines.length;
+    s.lines.splice(at, 0, newLine(t)); changed(true); focusLine(at);
+  };
   const more = h("button", { class: "more", onclick: e => {
     e.stopPropagation();
     if ($("#cmdMenu")) return closeCmdMenu();
@@ -1228,6 +1234,9 @@ function deleteMap(id) {
   const m = mapOf(id);
   if (!confirm(`Удалить карту «${m.name}» со всеми локациями и событиями?`)) return;
   P.maps = P.maps.filter(x => x.id !== id);
+  // служебные сцены «команды здесь» этой карты уходят вместе с ней
+  P.scenes = P.scenes.filter(x => x.mapEvent !== id);
+  if (P.startScene && !scene(P.startScene)) P.startScene = P.scenes[0]?.id || "";
   for (const x of P.scenes) for (const l of x.lines) if (l.type === "map" && l.map === id) l.map = "";
   if (sel === id) sel = null;
   changed(true);

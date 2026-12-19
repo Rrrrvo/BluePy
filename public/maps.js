@@ -21,6 +21,7 @@ function deleteSelectedLocation() {
   if (!m || !l) return;
   if (((l.events || []).length || l.target) && !confirm(`Удалить локацию «${l.name}»?`)) return;
   m.locations = m.locations.filter(x => x !== l);
+  for (const ev of l.events || []) dropEvScene(ev);
   mapsState.loc = null;
   changed(true); renderMaps();
 }
@@ -36,16 +37,52 @@ function checkGroup(names, obj, key, hint) {
       } }), n)));
 }
 
-function eventEditor(ev, list, idx, onChange) {
+// «команды здесь»: событие ведёт в служебную сцену, которая в конце возвращает на карту
+const evScene = ev => { const s = scene(ev.target); return s && s.mapEvent ? s : null; };
+function dropEvScene(ev) {
+  const s = evScene(ev); if (!s) return;
+  P.scenes = P.scenes.filter(x => x.id !== s.id);
+  if (P.startScene === s.id) P.startScene = P.scenes[0]?.id || "";
+}
+function makeEvScene(ev, m, where) {
+  const ns = createScene((m.x || 0) + 340, (m.y || 0) + 60 + 50 * (P.scenes.filter(s => s.mapEvent).length % 6), `⚡ ${where}: ${ev.name || "событие"}`);
+  ns.mapEvent = m.id; ns.flowHide = true;
+  ns.lines = [{ type: "say", char: "", expr: "", text: "Вы что-то нашли!" }, { type: "map", map: m.id }];
+  ev.target = ns.id;
+}
+function evLinesEditor(s, rerender) {
+  const box = h("div", { class: "lines ev-lines" });
+  s.lines.forEach((l, i) => box.append(h("div", { class: "line", "data-type": l.type, "data-idx": i },
+    h("div", { class: "lh" },
+      h("span", { class: "t" }, l.type === "game" ? "Мини-игра · " + gameTitle(l) : TYPES[l.type] || l.type),
+      h("button", { title: "Вверх", disabled: i === 0, onclick: () => { s.lines.splice(i - 1, 0, s.lines.splice(i, 1)[0]); changed(true); rerender(); } }, "↑"),
+      h("button", { title: "Вниз", disabled: i === s.lines.length - 1, onclick: () => { s.lines.splice(i + 1, 0, s.lines.splice(i, 1)[0]); changed(true); rerender(); } }, "↓"),
+      h("button", { title: "Удалить", onclick: () => { s.lines.splice(i, 1); changed(true); rerender(); } }, "✕")),
+    ...lineBody(l, i, s))));
+  if (!s.lines.length) box.append(h("div", { class: "muted", style: "padding:6px 2px" }, "Пусто — добавьте команды кнопками ниже."));
+  const last = s.lines[s.lines.length - 1];
+  const back = last && (last.type === "map" || last.type === "jump");
+  return h("div", { class: "ev-cmds" }, box, addBar(s),
+    back ? null : h("div", { class: "hint", style: "margin:4px 0 0" }, "⚠ В конце нет команды «Карта» или «Переход» — после событий игра пойдёт дальше по сценам. Добавьте «Карта», чтобы вернуться на карту."));
+}
+
+function eventEditor(ev, list, idx, onChange, ctx) {
   const cal = calendarOf();
+  const evS = evScene(ev);
+  const mode = evS ? "here" : "go";
   return h("div", { class: "event" },
     h("div", { class: "lh" },
       h("span", { class: "t" }, "⚡ Событие " + (idx + 1)),
       h("button", { title: "Выше (раньше проверяется)", disabled: idx === 0, onclick: () => { list.splice(idx - 1, 0, list.splice(idx, 1)[0]); onChange(); } }, "↑"),
       h("button", { title: "Ниже", disabled: idx === list.length - 1, onclick: () => { list.splice(idx + 1, 0, list.splice(idx, 1)[0]); onChange(); } }, "↓"),
-      h("button", { title: "Удалить событие", onclick: () => { list.splice(idx, 1); onChange(); } }, "✕")),
-    inp(ev, "name", { placeholder: "Название (для себя)" }),
-    h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Куда:"), sceneSelect(ev, "target", undefined, true)),
+      h("button", { title: "Удалить событие", onclick: () => { dropEvScene(ev); list.splice(idx, 1); onChange(); } }, "✕")),
+    inp(ev, "name", { placeholder: "Название (для себя)", after: () => { const s = evScene(ev); if (s && ctx) s.title = `⚡ ${ctx.where}: ${ev.name || "событие"}`; } }),
+    ctx ? h("div", { class: "seg" },
+      h("button", { class: mode === "go" ? "on" : "", title: "Перейти в сцену или на другую карту", onclick: () => { if (mode === "go") return; dropEvScene(ev); ev.target = ""; onChange(); } }, "→ Перейти"),
+      h("button", { class: mode === "here" ? "on" : "", title: "Выполнить команды прямо здесь: реплика, статы, предметы, бой… и вернуться на карту", onclick: () => { if (mode === "here") return; makeEvScene(ev, ctx.m, ctx.where); onChange(); } }, "⚡ Команды здесь")) : null,
+    mode === "here"
+      ? evLinesEditor(evS, onChange)
+      : h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Куда:"), sceneSelect(ev, "target", undefined, true)),
     cal.periods.length ? h("div", {}, h("div", { class: "field-label" }, "Время суток (ничего не отмечено — любое)"), checkGroup(cal.periods, ev, "periods")) : null,
     cal.weekdays.length ? h("div", {}, h("div", { class: "field-label" }, "Дни недели"), checkGroup(cal.weekdays, ev, "weekdays")) : null,
     h("div", { class: "row" },
@@ -77,6 +114,26 @@ function newEvent() {
 
 // append без «null» в тексте: пустые элементы пропускаем
 const appendKids = (el, ...kids) => el.append(...kids.filter(k => k != null && k !== false));
+// оттенок времени суток на карте: включается в календаре, у каждой карты можно выключить
+function todCalOn() { const cal = calendarOf(); return !!(cal.enabled !== false && cal.tod && cal.tod.on); }
+function mapTodTint(m) {
+  if (!todCalOn() || m.tod === false || mapsState.todPrev == null || mapsState.todPrev < 0) return "";
+  const cal = calendarOf(), T = cal.tod, i = mapsState.todPrev, def = TOD_DEF[i] || ["#ffffff", 0];
+  const c = T.colors?.[i] ?? def[0], s = (T.strength?.[i] ?? def[1]) / 100;
+  const n = parseInt(String(c).slice(1), 16) || 0xffffff, mix = sh => Math.round(255 + (((n >> sh) & 255) - 255) * s);
+  return `rgb(${mix(16)},${mix(8)},${mix(0)})`;
+}
+function mapTodBlock(m) {
+  if (!todCalOn()) return h("p", { class: "hint", style: "margin:6px 0 0" }, "🌗 Оттенок времени суток выключен в календаре («Статы и время»). Включите его там — и карта тоже будет подкрашиваться.");
+  const cal = calendarOf();
+  return h("div", { style: "display:flex;flex-direction:column;gap:6px;margin-top:6px" },
+    h("label", { class: "chk", title: "Фон карты и локации-картинки подкрашиваются, как сцена. Зоны, надписи и иконки персонажей — нет." },
+      h("input", { type: "checkbox", checked: m.tod !== false, onchange: e => { m.tod = e.target.checked; changed(true); renderMaps(); } }), "🌗 Подкрашивать по времени суток"),
+    m.tod !== false ? h("label", { class: "row", style: "gap:6px;margin:0;flex:0 0 auto" }, h("span", { class: "muted" }, "посмотреть:"),
+      h("select", { onchange: e => { mapsState.todPrev = Number(e.target.value); renderMaps(); } },
+        h("option", { value: -1, selected: !(mapsState.todPrev >= 0) }, "без оттенка"),
+        ...cal.periods.map((p, i) => h("option", { value: i, selected: mapsState.todPrev === i }, p)))) : null);
+}
 function renderMaps() {
   const root = $("#view-maps");
   root.innerHTML = "";
@@ -99,6 +156,8 @@ function renderMaps() {
   // --- холст ---
   const bg = assets.images.find(i => i.name === m.bg);
   const canvas = h("div", { class: "map-canvas", style: bg ? `background-image:url("${assetUrl(bg.rel)}")` : "" });
+  const todTint = mapTodTint(m);
+  if (todTint) canvas.append(h("div", { class: "map-tod", style: `background:${todTint}` }));
   if (m.showTitle !== false) canvas.append(h("div", { class: "map-title" }, m.name));
   for (const loc of m.locations) canvas.append(locEl(loc));
   setupCanvas(canvas, m);
@@ -149,7 +208,8 @@ function renderMaps() {
         } }, "Загрузить…"))),
     h("div", { class: "row" },
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: m.showTitle !== false, onchange: e => { m.showTitle = e.target.checked; changed(true); } }), "Показывать название"),
-      h("button", { class: "fixed", onclick: () => { m.bg = m.bg; changed(true); renderMaps(); } }, "Обновить вид")));
+      h("button", { class: "fixed", onclick: () => { m.bg = m.bg; changed(true); renderMaps(); } }, "Обновить вид")),
+    mapTodBlock(m));
 
   const l = curLoc();
   if (l) {
@@ -177,14 +237,14 @@ function renderMaps() {
       h("label", {}, "Условие видимости", inp(l, "cond", { class: "mono", placeholder: "например: vne_day >= 2" })),
       h("h3", {}, "События локации", h("button", { class: "mini", onclick: () => { (l.events ||= []).push(newEvent()); changed(true); renderMaps(); } }, "+ событие")),
       h("p", { class: "hint" }, "При клике по локации срабатывает первое подходящее событие (сверху вниз) вместо сцены по умолчанию."),
-      ...(l.events || []).map((ev, i) => eventEditor(ev, l.events, i, () => { changed(true); renderMaps(); })));
+      ...(l.events || []).map((ev, i) => eventEditor(ev, l.events, i, () => { changed(true); renderMaps(); }, { m, where: l.name || "локация" })));
   } else {
     appendKids(side, h("p", { class: "hint", style: "margin-top:16px" }, "Выберите локацию на карте или нарисуйте новую мышью."));
   }
   appendKids(side, 
     h("h3", {}, "События при открытии карты", h("button", { class: "mini", onclick: () => { (m.events ||= []).push(newEvent()); changed(true); renderMaps(); } }, "+ событие")),
     h("p", { class: "hint" }, "Проверяются каждый раз, когда игрок попадает на карту: утренний будильник, звонок в 3-й день и т.п."),
-    ...(m.events || []).map((ev, i) => eventEditor(ev, m.events, i, () => { changed(true); renderMaps(); })));
+    ...(m.events || []).map((ev, i) => eventEditor(ev, m.events, i, () => { changed(true); renderMaps(); }, { m, where: m.name || "карта" })));
 
   root.append(center, side);
   const wrap = center.querySelector(".map-wrap");
