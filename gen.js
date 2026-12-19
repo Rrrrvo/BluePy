@@ -38,6 +38,29 @@ const VNE_NOTE_CAT_LIST = [["people", "Люди"], ["clues", "Улики"], ["pl
 const shopScreen = sh => "vne_shop_" + ident(sh.label || sh.id, "shop");
 const QUEST_STATES = { none: "не взято", active: "взято", done: "выполнено", failed: "провалено" };
 
+// --- условия, которые пишет автор: привычные &&, ||, ! и русские названия статов → Python ---
+let CONDX = null; // { names: [[название, переменная]], bad: Map(имя → условие) } — заполняется в generate()
+function fixCond(src) {
+  const s = String(src ?? "").trim();
+  if (!s) return s;
+  // строки в кавычках не трогаем
+  const parts = s.split(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/);
+  for (let i = 0; i < parts.length; i += 2) {
+    let t = parts[i]
+      .replace(/===/g, "==").replace(/!==/g, "!=")
+      .replace(/\s*&&\s*/g, " and ").replace(/\s*\|\|\s*/g, " or ")
+      .replace(/\s*!(?!=)\s*/g, " not ")
+      .replace(/\btrue\b/g, "True").replace(/\bfalse\b/g, "False").replace(/\bnull\b/g, "None");
+    for (const [name, v] of CONDX?.names || []) {
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${esc}(?![\\p{L}\\p{N}_])`, "gu"), v);
+    }
+    // что осталось кириллицей — Ren'Py не знает: запомним для предупреждения
+    for (const m of t.match(/[\p{L}_][\p{L}\p{N}_]*/gu) || []) if (/[^\x00-\x7f]/.test(m) && CONDX && !CONDX.bad.has(m)) CONDX.bad.set(m, s);
+    parts[i] = t;
+  }
+  return parts.join("").trim();
+}
 function eventCond(ev) {
   const parts = [];
   const ch = Number(ev.chance);
@@ -46,7 +69,7 @@ function eventCond(ev) {
   if (ev.weekdays && ev.weekdays.length) parts.push(`vne_weekday() in (${ev.weekdays.join(", ")},)`);
   if (ev.dayFrom !== "" && ev.dayFrom != null) parts.push(`vne_day >= ${num(ev.dayFrom)}`);
   if (ev.dayTo !== "" && ev.dayTo != null) parts.push(`vne_day <= ${num(ev.dayTo)}`);
-  if (ev.cond && ev.cond.trim()) parts.push(`(${ev.cond.trim()})`);
+  if (ev.cond && ev.cond.trim()) parts.push(`(${fixCond(ev.cond)})`);
   return parts.join(" and ") || "True";
 }
 
@@ -250,7 +273,7 @@ function ifCond(ln, project) {
     const op = IF_OPS.includes(c.op) ? c.op : ">=";
     const w = String(c.what || "");
     const v = c.val;
-    if (w === "code") { if (String(v || "").trim()) parts.push(`(${String(v).trim()})`); else problems.push("пустое условие-код"); continue; }
+    if (w === "code") { if (String(v || "").trim()) parts.push(`(${fixCond(v)})`); else problems.push("пустое условие-код"); continue; }
     if (w === "chance") { parts.push(`renpy.random.randint(1, 100) <= ${num(v, 50)}`); continue; }
     if (w.startsWith("q:")) {
       const q = (project.quests || []).find(x => x.id === w.slice(2));
@@ -328,6 +351,7 @@ function generate(project) {
   for (const c of chars) charVar[c.id] = ident(c.var || c.id, "c");
   const statVar = {};
   for (const s of stats) statVar[s.id] = ident(s.var || s.id, "stat");
+  CONDX = { names: stats.filter(s => String(s.name || "").trim()).map(s => [String(s.name).trim(), statVar[s.id]]).sort((a, b) => b[0].length - a[0].length), bad: new Map() };
   const relStats = stats.filter(s => s.owner && chars.some(c => c.id === s.owner));
   // оформление окон игры
   const WC = winConf(project);
@@ -2996,7 +3020,7 @@ function generate(project) {
         }
         shown++;
         let ind = grid ? 6 : 7;
-        const cond = String(a.cond || "").trim();
+        const cond = fixCond(a.cond);
         if (cond && a.condMode !== "dim") { emit(ind, `if (${cond}):`); ind++; }
         const glyph = String(a.glyph ?? "").trim() || PHONE_APP_GLYPH[a.action] || (String(a.name || "?").trim()[0] || "?");
         const color = /^#[0-9a-f]{6}$/i.test(a.color || "") ? a.color : "#3a6fd8";
@@ -3128,7 +3152,7 @@ function generate(project) {
           const showIcon = !!it.icon, showText = !(it.hideText && showIcon) && String(it.text || "").trim();
           const boxBg = it.box ? `Solid("${hex(it.bg, "#000000")}${aHex(it.alpha)}")` : "None";
           // условие доступности: кнопка серая (или спрятана), пока условие не выполнено
-          const cond = String(it.cond || "").trim();
+          const cond = fixCond(it.cond);
           if (cond && it.condMode === "hide") { emit(ind, `if (${cond}):`); ind++; }
           const dim = cond && it.condMode !== "hide";
           emit(ind, "button:");
@@ -3152,7 +3176,7 @@ function generate(project) {
       const offX = num(p.offX, 12), offY = num(p.offY, 12);
       out.push(`screen ${panelKey(p)}():`);
       emit(1, "zorder 50");
-      emit(1, `if vne_hud_visible and not vne_in_mg and ${py(p.id)} not in vne_hidden_panels${String(p.cond || "").trim() ? ` and (${p.cond})` : ""}:`);
+      emit(1, `if vne_hud_visible and not vne_in_mg and ${py(p.id)} not in vne_hidden_panels${String(p.cond || "").trim() ? ` and (${fixCond(p.cond)})` : ""}:`);
       emit(2, "frame:");
       // у края — отступ внутрь экрана, по центру — сдвиг со знаком
       emit(3, `xalign ${ax.toFixed(1)} yalign ${ay.toFixed(1)} xoffset ${ax === 1 ? -offX : offX} yoffset ${ay === 1 ? -offY : offY}`);
@@ -3857,7 +3881,13 @@ function generate(project) {
           if (!String(ln.text || "").trim()) { warnings.push(`${where}: пустая реплика пропущена.`); break; }
           const who = ln.char ? charVar[ln.char] : null;
           if (ln.char && !who) warnings.push(`${where}: персонаж удалён.`);
-          const expr = (ln.expr || "").trim();
+          let expr = (ln.expr || "").trim();
+          // эмоция работает только у персонажа со спрайтами (тег картинок), иначе Ren'Py падает
+          const chObj = ln.char && chars.find(c => c.id === ln.char);
+          if (expr && chObj && !String(chObj.image || "").trim()) {
+            warnings.push(`${where}: у персонажа «${chObj.name || chObj.var}» нет спрайтов (тега картинок) — эмоция «${expr}» пропущена. Задайте спрайты во вкладке «Персонажи» или уберите эмоцию.`);
+            expr = "";
+          }
           if (ln.voice) emit(1, `voice ${str(ln.voice)}`);
           const [txt, cxKeys] = cxLinkify(ln.text);
           for (const k of cxKeys) emit(1, `$ vne_cx_open(${py(k)}, ${CX.seenNotify !== false ? "True" : "False"})`);
@@ -4066,7 +4096,7 @@ function generate(project) {
             else { if (!o.code) emit(3, "pass"); allJump = false; }
           };
           for (const o of opts) {
-            emit(2, `${str(o.text || "…")}${o.cond ? " if " + o.cond : ""}:`);
+            emit(2, `${str(o.text || "…")}${String(o.cond || "").trim() ? " if " + fixCond(o.cond) : ""}:`);
             body(o);
           }
           if (secs > 0 && opts.length) {
@@ -4207,7 +4237,7 @@ function generate(project) {
         case "jump": {
           const t = target(ln.target, where);
           if (!t) break;
-          if (ln.cond) { emit(1, `if ${ln.cond}:`); emit(2, `jump ${t}`); }
+          if (String(ln.cond || "").trim()) { emit(1, `if ${fixCond(ln.cond)}:`); emit(2, `jump ${t}`); }
           else { emit(1, `jump ${t}`); terminated = true; }
           break;
         }
@@ -4283,7 +4313,7 @@ function generate(project) {
     for (const loc of m.locations || []) {
       const conds = [];
       if (loc.periods && loc.periods.length) conds.push(`vne_period in (${loc.periods.join(", ")},)`);
-      if (loc.cond && loc.cond.trim()) conds.push(`(${loc.cond.trim()})`);
+      if (loc.cond && loc.cond.trim()) conds.push(`(${fixCond(loc.cond)})`);
       let ind = 1;
       if (conds.length) { emit(1, `if ${conds.join(" and ")}:`); ind = 2; }
       const pos = `(int(${W} * ${pct(loc.x)}), int(${H} * ${pct(loc.y)}))`;
@@ -4381,6 +4411,8 @@ function generate(project) {
     out.push("");
   }
 
+  for (const [name, cond] of CONDX.bad) warnings.push(`Условие «${cond}»: неизвестное имя «${name}» — игра упадёт на этом месте. В условиях пишите латинское имя переменной (у статов — в «Статы и время»).`);
+  CONDX = null;
   return { code: out.join("\n"), warnings, sceneLine, file: OUT_FILE, labels: labelOf };
 }
 

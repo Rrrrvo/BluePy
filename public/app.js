@@ -590,6 +590,9 @@ function lineBody(l, idx, s) {
             placeholder: !ch.image ? "у персонажа нет тега картинок" : exprs.length ? "эмоция: " + exprs.slice(0, 3).join(", ") + "…" : "эмоций нет — загрузите в «Персонажи»",
             disabled: !ch.image }) : h("span"),
           h("datalist", { id: dlId }, ...exprs.map(x => h("option", { value: x })))),
+        ch && !ch.image && String(l.expr || "").trim() ? h("div", { class: "row" },
+          h("span", { class: "hint", style: "flex:1;margin:0;color:var(--warn, #e0b050)" }, `⚠ Эмоция «${l.expr}» не сработает: у персонажа нет спрайтов. В игре она будет пропущена.`),
+          h("button", { class: "mini fixed", onclick: () => { l.expr = ""; changed(true); } }, "убрать")) : null,
         fmtBar,
         ta,
         l.voice != null ? h("div", { class: "row voice-row" }, h("span", { class: "fixed muted" }, "🎤"), audioField(l, "voice", "voice/line_001.ogg", "voice"),
@@ -1752,6 +1755,9 @@ async function runGame(sceneId) {
   toast(sceneId ? `Ren'Py запускается со сцены «${scene(sceneId)?.title}»…` : "Ren'Py запускается…");
   log("Запуск Ren'Py: " + r.data.args.join(" "));
   for (const w of r.data.warnings || []) log("⚠ " + w);
+  // ошибки, на которых игра точно упадёт (неизвестное имя в условии), — показываем сразу, а не только в журнале
+  const crit = (r.data.warnings || []).filter(w => w.includes("игра упадёт"));
+  if (crit.length) setTimeout(() => toast("⚠ " + crit[0] + (crit.length > 1 ? ` (и ещё ${crit.length - 1} — см. «Предупреждения»)` : ""), true), 1200);
   for (const delay of [5000, 15000]) setTimeout(checkErrors, delay);
 }
 let shownError = "";
