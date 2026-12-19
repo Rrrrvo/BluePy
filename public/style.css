@@ -843,3 +843,4 @@ details.newproj label.chk { margin-top: 10px; }
 .event .ev-cmds { border-left: 2px solid var(--accent, #6b8cff); padding-left: 8px; margin: 4px 0; }
 .event .ev-cmds .addbar { flex-wrap: wrap; }
 .mg-obj label.chk input[type=checkbox] { flex: none; width: auto; }
+.pv-sprite.mid { bottom: auto; top: 50%; transform: translate(-50%, -50%); align-items: center; }

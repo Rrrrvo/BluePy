@@ -527,7 +527,7 @@ function audioField(obj, key, placeholder, folder = "audio") {
     } }, "📁"));
 }
 // готовые варианты для «Показать» / «Скрыть»
-const SHOW_POS = [["left", "слева"], ["center", "по центру"], ["right", "справа"]];
+const SHOW_POS = [["left", "слева"], ["center", "по центру"], ["right", "справа"], ["truecenter", "центр экрана"]];
 const SHOW_IN = [["", "сразу"], ["dissolve", "проявиться"], ["easeinleft", "выехать слева"], ["easeinright", "выехать справа"], ["easeinbottom", "снизу"], ["zoomin", "приблизиться"]];
 const HIDE_OUT = [["", "сразу"], ["dissolve", "раствориться"], ["easeoutleft", "уехать влево"], ["easeoutright", "уехать вправо"], ["zoomout", "отдалиться"]];
 function presetSeg(l, key, list, label) {

@@ -147,6 +147,8 @@ function pvShowSprite(image, at, trans) {
   sp.name = name;
   if (at && at in PV_POS) sp.pos = PV_POS[at];
   sp.el.style.left = sp.pos + "%";
+  // «центр экрана» — по середине и по вертикали (у остальных позиций спрайт стоит на нижнем крае)
+  if (at) sp.el.classList.toggle("mid", at === "truecenter");
   const img = sp.el.firstChild;
   if (url) {
     // как в Ren'Py: спрайт в родном размере относительно экрана игры (высота 720)
