@@ -86,7 +86,9 @@ function findFields(l, search = false) {
       itemsOn ? h("div", { class: "mg-obj-img" }, h("select", { onchange: e => { o.item = e.target.value; changed(true); } },
         h("option", { value: "" }, "— ничего не забрать —"),
         ...P.items.map(x => h("option", { value: x.id, selected: x.id === o.item }, "найти: " + x.name)))) : null,
-      h("div", { class: "mg-obj-img" }, ...imageField(o, "img", search ? "своя картинка в рамке (необяз.)" : "своя картинка — если её нет на фоне", stem => imgWord(stem))))));
+      h("div", { class: "mg-obj-img" }, ...imageField(o, "img", search ? "своя картинка в рамке (необяз.)" : "своя картинка — если её нет на фоне", stem => imgWord(stem))),
+      search ? h("label", { class: "chk mg-obj-img", title: "Когда игрок нашёл все главные места, обыск сразу заканчивается победой — остальное осматривать уже не нужно" },
+        h("input", { type: "checkbox", checked: !!o.key, onchange: e => { o.key = e.target.checked; changed(true); } }), " 🔑 главное — нашёл, и обыск окончен") : null)));
   };
   // рисование и перетаскивание рамок
   stage.addEventListener("mousedown", e => {
@@ -124,7 +126,7 @@ function findFields(l, search = false) {
     ...(search ? [
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: l.glow !== false, onchange: e => { l.glow = e.target.checked; changed(false); } }),
         " подсвечивать место при наведении мыши"),
-      h("div", { class: "muted", style: "font-size:11px" }, "Игрок кликает по местам в любом порядке. Каждое место показывает текст «что видит герой» и один раз отдаёт предмет. Кнопка «Закончить обыск»: если осмотрено всё — победа, иначе — проигрыш (его можно никуда не вести)."),
+      h("div", { class: "muted", style: "font-size:11px" }, "Игрок кликает по местам в любом порядке. Каждое место показывает текст «что видит герой» и один раз отдаёт предмет. Кнопка «Закончить обыск»: если осмотрено всё — победа, иначе — проигрыш (его можно никуда не вести). Если отметить места «🔑 главное», обыск заканчивается победой, как только все они найдены: остальное больше не кликается, а клик в любом месте закрывает обыск."),
     ] : [
     h("div", { class: "grid-fields", style: "grid-template-columns:110px" },
       h("label", {}, "Время, с", inp(l, "limit", { type: "number", min: "0", placeholder: "без лимита" }))),

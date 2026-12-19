@@ -1843,26 +1843,33 @@ function generate(project) {
       "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign (0.88 if showlist else 0.96)',
     ]) emit(1, l);
     out.push("");
-    // обыск: objs = [(имя, x, y, w, h, картинка, текст, предмет)]
+    // обыск: objs = [(имя, x, y, w, h, картинка, текст, предмет[, главное])]
+    // главное место: как только все главные найдены — обыск окончен (победа), остальное больше не осматривается
     out.push('screen vne_mg_search(bg, objs, title="", cancel=True, glow=True):');
     for (const l of [
       "modal True", "zorder 150",
       "default found = []", 'default msg = ""',
       `$ sw, sh = ${W}, ${H}`,
-      "$ done = len(found) >= len(objs)",
+      "$ keys = [i for i, o in enumerate(objs) if len(o) > 8 and o[8]]",
+      "$ done = all(i in found for i in keys) if keys else len(found) >= len(objs)",
+      "$ over = bool(keys) and done",
       "add Transform(bg, xysize=(sw, sh))",
       "for i, o in enumerate(objs):",
       "    $ ox, oy, ow, oh = int(o[1] * sw), int(o[2] * sh), max(10, int(o[3] * sw)), max(10, int(o[4] * sh))",
       "    button:",
       "        pos (ox, oy) xysize (ow, oh)",
       "        background None",
-      '        hover_foreground (Solid("#ffffff22") if glow and i not in found else None)',
-      '        action [SetScreenVariable("msg", o[6] or o[0]), If(i in found, NullAction(), [SetScreenVariable("found", found + [i]), Function(vne_search_take, o[7])])]',
+      '        hover_foreground (Solid("#ffffff22") if glow and i not in found and not over else None)',
+      '        action If(over, NullAction(), [SetScreenVariable("msg", o[6] or o[0]), If(i in found, NullAction(), [SetScreenVariable("found", found + [i]), Function(vne_search_take, o[7])])])',
       "        if o[5] and not (i in found and o[7]):",
       '            add Transform(o[5], fit="contain", xysize=(ow, oh)) align (0.5, 0.5)',
       "        else:",
       "            null",
       'use vne_mg_top(title, None, "Осмотрено: %d / %d" % (len(found), len(objs)))',
+      "if over:",
+      "    button:",
+      "        xysize (sw, sh) background None",
+      "        action Return(True)",
       "if msg:",
       "    frame:",
       "        xalign 0.42 yalign 0.96 padding (26, 14) xmaximum int(sw * 0.62)",
@@ -4120,7 +4127,7 @@ function generate(project) {
             const esc = t => py(String(t).replace(/\[/g, "[[").replace(/\{/g, "{{"));
             const list = objs.map((o, i) => {
               const it = o.item && items.find(x => x.id === o.item);
-              return `(${esc(o.name || "место " + (i + 1))}, ${f(o.x)}, ${f(o.y)}, ${f(o.w)}, ${f(o.h)}, ${o.img ? py(o.img) : "None"}, ${esc(o.say || "")}, ${it ? py(itemKey(it)) : "None"})`;
+              return `(${esc(o.name || "место " + (i + 1))}, ${f(o.x)}, ${f(o.y)}, ${f(o.w)}, ${f(o.h)}, ${o.img ? py(o.img) : "None"}, ${esc(o.say || "")}, ${it ? py(itemKey(it)) : "None"}${o.key ? ", True" : ""})`;
             });
             call = `call screen vne_mg_search(bg=${py(ln.bg)}, objs=[${list.join(", ")}], ${common}, glow=${ln.glow === false ? "False" : "True"})`;
           } else if (k === "find") {

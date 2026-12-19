@@ -842,3 +842,4 @@ details.newproj label.chk { margin-top: 10px; }
 .map-canvas .map-tod { position:absolute; inset:0; mix-blend-mode:multiply; pointer-events:none; }
 .event .ev-cmds { border-left: 2px solid var(--accent, #6b8cff); padding-left: 8px; margin: 4px 0; }
 .event .ev-cmds .addbar { flex-wrap: wrap; }
+.mg-obj label.chk input[type=checkbox] { flex: none; width: auto; }
