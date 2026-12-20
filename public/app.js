@@ -1749,12 +1749,12 @@ function openSettings() {
 $("#btnSettings").onclick = openSettings;
 
 // ================= запуск и проверка =================
-async function runGame(sceneId) {
+async function runGame(sceneId, test) {
   await saveNow();
-  const r = await api("/api/run", { project: P, sceneId });
+  const r = await api("/api/run", { project: P, sceneId, test });
   if (r.status === 409 && r.data.conflicts) return conflictDialog(r.data.conflicts, sceneId);
   if (!r.ok) { toast(r.data.error || "Не удалось запустить", true); log("Запуск: " + (r.data.error || r.status)); if (/путь|Ren'Py|проект/i.test(r.data.error || "")) openSettings(); return; }
-  toast(sceneId ? `Ren'Py запускается со сцены «${scene(sceneId)?.title}»…` : "Ren'Py запускается…");
+  toast(test ? "Тестовый запуск: свои значения" + (test.debug !== false ? ", отладка — F9" : "") + "…" : sceneId ? `Ren'Py запускается со сцены «${scene(sceneId)?.title}»…` : "Ren'Py запускается…");
   log("Запуск Ren'Py: " + r.data.args.join(" "));
   for (const w of r.data.warnings || []) log("⚠ " + w);
   // ошибки, на которых игра точно упадёт (неизвестное имя в условии), — показываем сразу, а не только в журнале
@@ -1796,6 +1796,7 @@ async function lint() {
 $("#btnRun").onclick = () => runGame(null);
 $("#btnRunScene").onclick = () => sel ? runGame(sel) : toast("Сначала выберите сцену на графе", true);
 $("#btnLint").onclick = lint;
+$("#btnTestRun").onclick = () => { $(".run-group").classList.remove("open"); openTestRun(); };
 $("#btnSearch").onclick = () => { $(".run-group").classList.remove("open"); openSearch(); };
 $("#btnScript").onclick = () => { $(".run-group").classList.remove("open"); openScriptStats(); };
 
@@ -1822,6 +1823,7 @@ window.addEventListener("keydown", e => {
     if (currentView === "story" && sel) { e.preventDefault(); scene(sel) ? deleteScene(sel) : deleteMap(sel); }
     else if (currentView === "maps") { e.preventDefault(); deleteSelectedLocation(); }
   }
+  if (e.key === "F5" && e.ctrlKey) { e.preventDefault(); openTestRun(); }
   if (e.key === "F5" && !e.ctrlKey) { e.preventDefault(); runGame(e.shiftKey && sel ? sel : null); }
 });
 

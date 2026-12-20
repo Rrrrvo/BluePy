@@ -340,3 +340,40 @@ function openScriptStats() {
       h("button", { onclick: () => exportScript("txt", stage.checked) }, "Скачать .txt"),
       h("button", { class: "primary", onclick: () => exportScript("doc", stage.checked) }, "Скачать для Word")));
 }
+
+// ---------- тестовый запуск: свои стартовые значения + отладочная панель ----------
+function openTestRun() {
+  const T = P.testRun ||= { scene: sel && (scene(sel) || mapOf(sel)) ? sel : P.startScene || "", day: "", period: "", stats: {}, items: {}, vars: {}, debug: true };
+  T.stats ||= {}; T.items ||= {}; T.vars ||= {};
+  const cal = calendarOf();
+  const save = () => scheduleSave();
+  const num = (obj, key, ph, title) => h("input", { type: "number", class: "stat-val", value: obj[key] ?? "", placeholder: ph, title: title || "", oninput: e => { obj[key] = e.target.value; save(); } });
+  const grid = (title, rows) => rows.length ? h("div", {}, h("div", { class: "field-label" }, title), h("div", { class: "tr-grid" }, ...rows.flat())) : null;
+  const sceneSel = sceneSelect(T, "scene", "— стартовая сцена —", true);
+  sceneSel.addEventListener("change", save);
+  const items = P.items || [];
+  modal(h("h2", {}, "🧪 Тестовый запуск"),
+    h("p", { class: "muted", style: "font-size:12px;margin:0 0 8px" }, "Игра начнётся сразу с выбранной сцены или карты с этими значениями. Пустое поле — значение как в начале игры. Настройки запоминаются; повторить — Ctrl+F5 → Enter."),
+    h("div", { class: "field-label" }, "Откуда начать"), sceneSel,
+    h("div", { class: "tr-grid", style: "margin-top:8px" },
+      h("span", {}, "День"), num(T, "day", String((P.calendar || {}).startDay || 1)),
+      cal.periods.length ? h("span", {}, "Время суток") : null,
+      cal.periods.length ? h("select", { onchange: e => { T.period = e.target.value; save(); } },
+        h("option", { value: "" }, "— как в начале —"), ...cal.periods.map((p, i) => h("option", { value: i, selected: String(T.period) === String(i) }, p))) : null),
+    grid("Статы", (P.stats || []).map(s => [h("span", {}, s.name || s.var), num(T.stats, s.id, String(s.value ?? 0))])),
+    grid("Предметы (сколько штук)", items.map(it => [h("span", {}, it.name || it.id), num(T.items, it.id, "—")])),
+    grid("Переменные (значение как в Python: 5, True, \"текст\")", (P.variables || []).filter(v => v.name).map(v => [h("span", { class: "mono" }, v.name),
+      h("input", { class: "mono", value: T.vars[v.name] ?? "", placeholder: String(v.value ?? ""), oninput: e => { T.vars[v.name] = e.target.value; save(); } })])),
+    h("label", { class: "chk", style: "margin-top:10px" }, h("input", { type: "checkbox", checked: T.debug !== false, onchange: e => { T.debug = e.target.checked; save(); } }),
+      " 🐞 отладочная панель в игре (F9): менять статы, день, время, предметы на ходу"),
+    h("div", { class: "actions" },
+      h("button", { onclick: () => { P.testRun = null; save(); closeModal(); } , title: "Очистить все значения" }, "Сбросить"),
+      h("button", { onclick: closeModal }, "Закрыть"),
+      h("button", { class: "primary", id: "trGo", onclick: () => { closeModal(); runGame(null, testPayload(T)); } }, "▶ Запустить")));
+  $("#modalBox").classList.add("wide");
+  setTimeout(() => $("#trGo")?.focus(), 30);
+}
+function testPayload(T) {
+  const clean = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== "" && v != null));
+  return { scene: T.scene || P.startScene || "", day: T.day, period: T.period, stats: clean(T.stats), items: clean(T.items), vars: clean(T.vars), debug: T.debug !== false };
+}

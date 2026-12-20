@@ -870,3 +870,6 @@ input.cond-ok { border-color: #4caf7a !important; }
 .stats-tbl { border-collapse: collapse; margin: 4px 0 10px; font-size: 13px; }
 .stats-tbl td { padding: 3px 18px 3px 0; }
 .stats-tbl td:first-child { color: var(--muted, #9aa0b4); }
+.tr-grid { display: grid; grid-template-columns: 1fr 150px 1fr 150px; gap: 4px 10px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.tr-grid input, .tr-grid select, .tr-grid .stat-val { width: 100%; min-width: 0; }
+.ev-pick { margin: 4px 0 8px; }

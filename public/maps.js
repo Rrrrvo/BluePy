@@ -66,7 +66,20 @@ function evLinesEditor(s, rerender) {
     back ? null : h("div", { class: "hint", style: "margin:4px 0 0" }, "⚠ В конце нет команды «Карта» или «Переход» — после событий игра пойдёт дальше по сценам. Добавьте «Карта», чтобы вернуться на карту."));
 }
 
-function eventEditor(ev, list, idx, onChange, ctx) {
+// как выбирается событие: первое подходящее сверху вниз или случайно по весам
+function evPickBlock(o) {
+  const w = o.evPick === "weight";
+  if (!(o.events || []).length) return null;
+  return h("div", { class: "ev-pick" },
+    h("div", { class: "seg" },
+      h("button", { class: w ? "" : "on", title: "Срабатывает первое подходящее событие сверху вниз (с учётом шанса)", onclick: () => { o.evPick = ""; changed(true); renderMaps(); } }, "↓ по порядку"),
+      h("button", { class: w ? "on" : "", title: "Из подходящих событий выбирается одно случайно — чем больше вес, тем чаще", onclick: () => { o.evPick = "weight"; changed(true); renderMaps(); } }, "🎲 случайно, по весам")),
+    w ? h("div", { class: "row" },
+      h("span", { class: "fixed muted" }, "Вес «ничего не случилось»"),
+      inp(o, "evNone", { type: "number", min: "0", class: "stat-val", placeholder: "0", title: "0 — какое-то событие случится всегда (если есть подходящие). Например 3 при весах событий 1 и 1: в 3 случаях из 5 ничего не произойдёт" })) : null,
+    w ? h("div", { class: "hint", style: "margin:2px 0 0" }, "Из событий, у которых подходят условия, выбирается одно: событие с весом 3 случается в 3 раза чаще, чем с весом 1. «Ничего не случилось» — обычная сцена локации.") : null);
+}
+function eventEditor(ev, list, idx, onChange, ctx, weighted) {
   const cal = calendarOf();
   const evS = evScene(ev);
   const mode = evS ? "here" : "go";
@@ -89,6 +102,11 @@ function eventEditor(ev, list, idx, onChange, ctx) {
       h("span", { class: "fixed muted" }, "День с"), inp(ev, "dayFrom", { type: "number", min: "1", placeholder: "—" }),
       h("span", { class: "fixed muted" }, "по"), inp(ev, "dayTo", { type: "number", min: "1", placeholder: "—" })),
     inp(ev, "cond", { class: "mono", placeholder: "доп. условие: e_love >= 30 and money > 10" }),
+    weighted ? h("div", { class: "row" },
+      h("span", { class: "fixed muted" }, "⚖ Вес"),
+      inp(ev, "weight", { type: "number", min: "0", class: "stat-val", placeholder: "1", title: "Чем больше, тем чаще выпадает это событие. 0 — не выпадает" }),
+      h("label", { class: "chk fixed" }, h("input", { type: "checkbox", checked: !!ev.once, onchange: e => { ev.once = e.target.checked; changed(false); } }),
+        "только один раз")) :
     h("div", { class: "row" },
       h("span", { class: "fixed muted" }, "🎲 Шанс"),
       inp(ev, "chance", { type: "number", min: "1", max: "100", class: "stat-val", placeholder: "100", title: "Вероятность в процентах. Пусто или 100 — срабатывает всегда" }),
@@ -252,15 +270,17 @@ function renderMaps() {
       h("label", {}, "Условие видимости", inp(l, "cond", { class: "mono", placeholder: "например: vne_day >= 2" })),
       lockBlock(l),
       h("h3", {}, "События локации", h("button", { class: "mini", onclick: () => { (l.events ||= []).push(newEvent()); changed(true); renderMaps(); } }, "+ событие")),
-      h("p", { class: "hint" }, "При клике по локации срабатывает первое подходящее событие (сверху вниз) вместо сцены по умолчанию."),
-      ...(l.events || []).map((ev, i) => eventEditor(ev, l.events, i, () => { changed(true); renderMaps(); }, { m, where: l.name || "локация" })));
+      h("p", { class: "hint" }, l.evPick === "weight" ? "При клике по локации выбирается случайное подходящее событие вместо сцены по умолчанию." : "При клике по локации срабатывает первое подходящее событие (сверху вниз) вместо сцены по умолчанию."),
+      evPickBlock(l),
+      ...(l.events || []).map((ev, i) => eventEditor(ev, l.events, i, () => { changed(true); renderMaps(); }, { m, where: l.name || "локация" }, l.evPick === "weight")));
   } else {
     appendKids(side, h("p", { class: "hint", style: "margin-top:16px" }, "Выберите локацию на карте или нарисуйте новую мышью."));
   }
   appendKids(side, 
     h("h3", {}, "События при открытии карты", h("button", { class: "mini", onclick: () => { (m.events ||= []).push(newEvent()); changed(true); renderMaps(); } }, "+ событие")),
     h("p", { class: "hint" }, "Проверяются каждый раз, когда игрок попадает на карту: утренний будильник, звонок в 3-й день и т.п."),
-    ...(m.events || []).map((ev, i) => eventEditor(ev, m.events, i, () => { changed(true); renderMaps(); }, { m, where: m.name || "карта" })));
+    evPickBlock(m),
+    ...(m.events || []).map((ev, i) => eventEditor(ev, m.events, i, () => { changed(true); renderMaps(); }, { m, where: m.name || "карта" }, m.evPick === "weight")));
 
   root.append(center, side);
   const wrap = center.querySelector(".map-wrap");

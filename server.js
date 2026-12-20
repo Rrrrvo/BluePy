@@ -10,7 +10,7 @@ const { generate, OUT_FILE } = require("./gen");
 const PORT = Number(process.env.PORT) || 4317;
 // Версия программы. Новую версию выкладывают в GitHub Releases с тегом vX.Y.Z и файлом BluePy.exe —
 // при запуске редактор сам её найдёт и предложит обновиться.
-const APP_VERSION = "1.9.19";
+const APP_VERSION = "1.9.20";
 const UPDATE_API = process.env.VNE_UPDATE_API || "https://api.github.com/repos/Rrrrvo/BluePy/releases/latest";
 // Запуск из собранного BluePy.exe: интерфейс лежит внутри exe, настройки и данные — рядом с ним
 let SEA = null;
@@ -565,10 +565,12 @@ const server = http.createServer(async (req, res) => {
       let prepared = [];
       try { prepared = prepareProject(s); } catch (e) { console.error("Подготовка проекта:", e.message); }
       saveProject(s, b.project);
-      const { gen, conflicts } = writeScript(s, b.project);
+      // тестовый запуск: в скрипт попадают свои стартовые значения и отладочная панель (только в этот запуск)
+      const { gen, conflicts } = writeScript(s, b.test ? { ...b.project, _test: b.test } : b.project);
       if (conflicts.length) return send(res, 409, { error: "conflict", conflicts, warnings: gen.warnings });
       const args = [s.projectDir];
-      if (b.sceneId && gen.sceneLine[b.sceneId]) args.push("--warp", `${OUT_FILE}:${gen.sceneLine[b.sceneId]}`);
+      if (b.test && gen.sceneLine.__test) args.push("--warp", `${OUT_FILE}:${gen.sceneLine.__test}`);
+      else if (b.sceneId && gen.sceneLine[b.sceneId]) args.push("--warp", `${OUT_FILE}:${gen.sceneLine[b.sceneId]}`);
       lastRunAt = Date.now();
       const child = renpySpawn(s, args, { detached: true, stdio: "ignore" });
       child.on("error", e => console.error("Ren'Py:", e.message));

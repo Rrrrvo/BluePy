@@ -881,9 +881,15 @@ function generate(project) {
   // --- события (собираем из карт) ---
   const events = [];
   for (const m of maps) {
-    for (const ev of m.events || []) events.push({ ev, where: "map:" + m.id, place: `Карта «${m.name}»` });
+    for (const ev of m.events || []) events.push({ ev, where: "map:" + m.id, place: `Карта «${m.name}»`, w: m.evPick === "weight" });
     for (const loc of m.locations || [])
-      for (const ev of loc.events || []) events.push({ ev, where: loc.id, place: `Локация «${loc.name}»` });
+      for (const ev of loc.events || []) events.push({ ev, where: loc.id, place: `Локация «${loc.name}»`, w: loc.evPick === "weight" });
+  }
+  // места, где событие выбирается случайно по весам: where -> вес «ничего не случилось»
+  const evWeighted = [];
+  for (const m of maps) {
+    if (m.evPick === "weight" && (m.events || []).length) evWeighted.push(["map:" + m.id, Math.max(0, num(m.evNone))]);
+    for (const loc of m.locations || []) if (loc.evPick === "weight" && (loc.events || []).length) evWeighted.push([loc.id, Math.max(0, num(loc.evNone))]);
   }
 
   // --- рантайм симуляции ---
@@ -982,12 +988,14 @@ function generate(project) {
   emit(1, "");
   emit(1, "");
   emit(1, "VNE_EVENTS = [");
-  events.forEach(({ ev, where, place }, i) => {
+  events.forEach(({ ev, where, place, w }, i) => {
     const t = ev.target && labelOf[ev.target];
     if (!t) { warnings.push(`${place}: событие «${ev.name || i + 1}» без сцены — пропущено.`); return; }
-    emit(2, `(${py(ev.id || "ev" + i)}, ${py(where)}, lambda: ${eventCond(ev)}, ${ev.once ? "True" : "False"}, ${py(t)}),`);
+    const wt = w ? `, ${Math.max(0, ev.weight === "" || ev.weight == null ? 1 : num(ev.weight))}` : "";
+    emit(2, `(${py(ev.id || "ev" + i)}, ${py(where)}, lambda: ${eventCond(ev, w)}, ${ev.once ? "True" : "False"}, ${py(t)}${wt}),`);
   });
   emit(1, "]");
+  if (evWeighted.length) emit(1, `VNE_EV_WEIGHTED = {${evWeighted.map(([k, n]) => `${py(k)}: ${n}`).join(", ")}}`);
   emit(1, "");
   // «!» на карте: есть ли в локации событие, которое сейчас может сработать (шанс не учитываем)
   if (maps.some(m => m.markEvents)) {
@@ -1009,7 +1017,32 @@ function generate(project) {
     emit(1, "");
   }
   emit(1, "def vne_pick_event(where):");
-  emit(2, "for eid, ewhere, test, once, lbl in VNE_EVENTS:");
+  if (evWeighted.length) {
+    // случайный выбор по весам среди подходящих событий (и «ничего не случилось»)
+    emit(2, "if where in VNE_EV_WEIGHTED:");
+    emit(3, "pool = []");
+    emit(3, "for e in VNE_EVENTS:");
+    emit(4, "if e[1] != where or (e[3] and e[0] in store.vne_seen):");
+    emit(5, "continue");
+    emit(4, "try:");
+    emit(5, "ok = e[2]()");
+    emit(4, "except Exception:");
+    emit(5, "ok = False");
+    emit(4, "if ok and len(e) > 5 and e[5] > 0:");
+    emit(5, "pool.append(e)");
+    emit(3, "total = sum(e[5] for e in pool) + VNE_EV_WEIGHTED[where]");
+    emit(3, "if not pool or total <= 0:");
+    emit(4, "return None");
+    emit(3, "r = renpy.random.random() * total");
+    emit(3, "for e in pool:");
+    emit(4, "r -= e[5]");
+    emit(4, "if r < 0:");
+    emit(5, "if e[3]:");
+    emit(6, "store.vne_seen.add(e[0])");
+    emit(5, "return e[4]");
+    emit(3, "return None");
+  }
+  emit(2, evWeighted.length ? "for eid, ewhere, test, once, lbl, *_w in VNE_EVENTS:" : "for eid, ewhere, test, once, lbl in VNE_EVENTS:");
   emit(3, "if ewhere != where or (once and eid in store.vne_seen):");
   emit(4, "continue");
   emit(3, "try:");
@@ -4297,6 +4330,64 @@ function generate(project) {
   }
   mark(null);
 
+  // --- тестовый запуск из редактора: свои значения + отладочная панель (F9) ---
+  const T = project._test;
+  if (T) {
+    const tgt = T.scene && labelOf[T.scene];
+    // подпись с подстановкой значения: имя экранируем, [выражение] — нет
+    const lv = (name, expr) => `(${py(String(name ?? "") + ": ")} + str(${expr}))`;
+    if (T.debug !== false) {
+      out.push("default vne_dbg = False");
+      out.push("init python:");
+      emit(1, "def vne_dbg_add(v, n):");
+      emit(2, "setattr(store, v, getattr(store, v, 0) + n)");
+      emit(1, "def vne_dbg_item(i, n):");
+      emit(2, "store.vne_inv[i] = max(0, store.vne_inv.get(i, 0) + n)");
+      emit(2, "if not store.vne_inv[i]:");
+      emit(3, "del store.vne_inv[i]");
+      emit(1, "def vne_dbg_period():");
+      emit(2, "if VNE_PERIODS:");
+      emit(3, "store.vne_period = (store.vne_period + 1) % len(VNE_PERIODS)");
+      emit(1, "config.overlay_screens.append(\"vne_debug\")");
+      out.push("");
+      out.push("screen vne_debug():");
+      emit(1, "zorder 300");
+      emit(1, 'key "K_F9" action ToggleVariable("vne_dbg")');
+      emit(1, "if not vne_dbg:");
+      emit(2, 'textbutton "🐞 F9" action SetVariable("vne_dbg", True) xalign 0.0 yalign 1.0 text_size 16 text_color "#ffd27a99" text_hover_color "#ffd27a"');
+      emit(1, "else:");
+      emit(2, "frame:");
+      emit(3, 'xalign 1.0 yalign 0.5 xmaximum 620 padding (18, 14) background Solid("#101218e8")');
+      emit(3, "viewport:");
+      emit(4, "ymaximum 900 scrollbars \"vertical\" mousewheel True draggable True");
+      emit(4, "vbox:");
+      emit(5, "spacing 4");
+      emit(5, 'text "🐞 Отладка (F9 — скрыть)" size 24 color "#ffd27a"');
+      const btn = (act, t) => `textbutton ${py(t)} action ${act} text_size 22 padding (8, 0)`;
+      const row = (label_, btns) => { emit(5, "hbox:"); emit(6, "spacing 6"); emit(6, `text ${label_} size 22 min_width 300 substitute False`); for (const b of btns) emit(6, b); };
+      row(lv("День", "vne_day"), [btn('Function(vne_dbg_add, "vne_day", -1)', "−1"), btn('Function(vne_dbg_add, "vne_day", 1)', "+1")]);
+      row("(VNE_PERIODS[vne_period] if VNE_PERIODS else str(vne_period))", [btn("Function(vne_dbg_period)", "дальше →")]);
+      if (stats.length) emit(5, 'text "Статы" size 18 color "#9aa0b4"');
+      for (const st of stats) { const v = statVar[st.id]; row(lv(st.name || v, v), [-10, -1, 1, 10].map(n => btn(`Function(vne_dbg_add, ${py(v)}, ${n})`, (n > 0 ? "+" : "−") + Math.abs(n)))); }
+      const nums = (project.variables || []).filter(v => v.name && /^-?\d+(\.\d+)?$/.test(String(v.value ?? "").trim()));
+      if (nums.length) emit(5, 'text "Переменные" size 18 color "#9aa0b4"');
+      for (const v of nums) { const n_ = ident(v.name); row(lv(v.name, n_), [btn(`Function(vne_dbg_add, ${py(n_)}, -1)`, "−1"), btn(`Function(vne_dbg_add, ${py(n_)}, 1)`, "+1")]); }
+      const its = project.items || [];
+      if (its.length) emit(5, 'text "Предметы" size 18 color "#9aa0b4"');
+      for (const it of its) { const k = itemKey(it); row(lv(it.name || k, `vne_inv.get(${py(k)}, 0)`), [btn(`Function(vne_dbg_item, ${py(k)}, -1)`, "−1"), btn(`Function(vne_dbg_item, ${py(k)}, 1)`, "+1")]); }
+      out.push("");
+    }
+    out.push("label vne_testrun:");
+    sceneLine.__test = out.length + 1;
+    if (T.day !== "" && T.day != null) emit(1, `$ vne_day = ${Math.max(1, num(T.day, 1))}`);
+    if (T.period !== "" && T.period != null && num(T.period, -1) >= 0) emit(1, `$ vne_period = ${num(T.period)}`);
+    for (const st of stats) { const v = (T.stats || {})[st.id]; if (v !== "" && v != null) emit(1, `$ ${statVar[st.id]} = ${num(v)}`); }
+    for (const it of project.items || []) { const v = (T.items || {})[it.id]; if (v !== "" && v != null) emit(1, num(v) > 0 ? `$ vne_inv[${py(itemKey(it))}] = ${num(v)}` : `$ vne_inv.pop(${py(itemKey(it))}, None)`); }
+    for (const v of project.variables || []) { const x = (T.vars || {})[v.name]; if (v.name && x !== "" && x != null) emit(1, `$ ${ident(v.name)} = ${x}`); }
+    emit(1, tgt ? `jump ${tgt}` : "jump start");
+    out.push("");
+  }
+
   // --- карты ---
   const pct = v => (num(v) / 100).toFixed(4);
   // записи расписания персонажей (модуль карт)
@@ -4508,6 +4599,15 @@ function generate(project) {
   for (const [name, cond] of CONDX.bad) warnings.push(`Условие «${cond}»: неизвестное имя «${name}» — игра упадёт на этом месте. В условиях пишите латинское имя переменной (у статов — в «Статы и время»).`);
   CONDX = null;
   mark(null);
+  // некоторые куски кода — несколько строк в одном элементе: пересчитываем номера строк в настоящие
+  {
+    const real = new Array(out.length + 2); let line = 1;
+    for (let i = 0; i < out.length; i++) { real[i + 1] = line; line += 1 + (out[i].match(/\n/g) || []).length; }
+    real[out.length + 1] = line;
+    const fix = n => real[n] ?? n;
+    for (const k of Object.keys(sceneLine)) sceneLine[k] = fix(sceneLine[k]);
+    for (const o of origin) o[0] = fix(o[0]);
+  }
   return { code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf };
 }
 
