@@ -454,11 +454,21 @@ function relationsBlock(c) {
       h("div", { class: "row" },
         h("button", { class: "mini fixed", onclick: () => { const last = s.levels.at(-1); s.levels.push({ from: last ? String((Number(last.from) || 0) + 10) : String(Number(s.min) || 0), name: "" }); changed(true); renderChars(); } }, "+ уровень"),
         !s.levels.length ? h("button", { class: "mini fixed", onclick: () => { s.levels = relDefaultLevels(s); changed(true); renderChars(); } }, "Заполнить: незнакомец → близкий") : null));
+    const fromName = s.from ? (P.characters.find(x => x.id === s.from)?.name || "?") : null;
     return h("div", { class: "rel-card" },
       h("div", { class: "row" },
         inp(s, "name", { placeholder: "Симпатия", after: () => changed(false) }),
         h("code", { class: "fixed" }, s.var),
-        h("span", { class: "muted fixed" }, `${s.min ?? ""}…${s.max ?? ""}, старт ${s.value}`)),
+        h("span", { class: "muted fixed" }, `${s.min ?? ""}…${s.max ?? ""}, старт ${s.value}`),
+        h("button", { class: "mini fixed", title: "Перестать считать это отношениями: стат останется обычным (вкладка «Статы и время»), команды и условия продолжат работать", onclick: () => {
+          delete s.owner; delete s.from; changed(true); renderChars(); toast(`${s.var} теперь обычный стат — он в «Мир → Статы и время»`);
+        } }, "↩ в обычный стат"),
+        h("button", { class: "mini fixed danger", title: "Удалить стат совсем", onclick: () => {
+          const uses = P.scenes.reduce((n, sc) => n + (sc.lines || []).filter(l => l.stat === s.id || JSON.stringify(l).includes(s.var)).length, 0);
+          if (!confirm(`Удалить отношение «${s.name}» (${s.var})?` + (uses ? `\n\nОно используется в командах и условиях: ${uses} шт. — они перестанут работать.` : ""))) return;
+          P.stats = P.stats.filter(x => x !== s); changed(true); renderChars();
+        } }, "✕ удалить")),
+      fromName ? h("div", { class: "muted", style: "font-size:11px" }, `Отношение ${fromName} → ${c.name} (не к герою)`) : null,
       h("div", { class: "muted", style: "font-size:11px" }, "Уровни — как герой видит эти отношения. Уровень действует, пока значение не дорастёт до следующего."),
       lv,
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: s.notify !== false, onchange: e => { s.notify = e.target.checked; changed(false); } }),
@@ -466,9 +476,11 @@ function relationsBlock(c) {
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!s.relHidden, onchange: e => { s.relHidden = e.target.checked; changed(false); } }),
         h("span", {}, " скрыть в окне «Отношения», пока не изменится в первый раз")));
   };
+  const hero = P.hero === c.id;
   return h("div", {},
+    hero ? h("p", { class: "hint" }, "Это главный герой (выбран в «Мир → 💞 Отношения»). Отношения других персонажей к герою настраиваются у них, а с самим собой отношения не нужны.") : null,
     ...rel.map(card),
-    h("button", { onclick: () => {
+    hero ? null : h("button", { onclick: () => {
       const base = (c.var || "c") + "_love";
       let v = base, i = 2; while (P.stats.some(s => s.var === v)) v = base + "_" + i++;
       const st = { id: uid("st"), var: v, name: "Симпатия: " + (c.name || c.var), min: 0, max: 100, value: 0, hud: "none", color: c.color || "#ff9fc8", owner: c.id };

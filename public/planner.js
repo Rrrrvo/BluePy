@@ -85,11 +85,16 @@ function renderCalendar() {
 VIEWS.calendar = { render: renderCalendar };
 
 // ---------- 💞 карта отношений ----------
-const relState = { sel: null, drag: null, link: null };
+const relState = { sel: null, drag: null, link: null, vb: null };
+// главный герой: его кружок и есть «Игрок» (отношений с самим собой не бывает)
+const heroId = () => (P.characters.some(c => c.id === P.hero) ? P.hero : null);
+const isHero = id => !!id && id === heroId();
 function relNodes() {
   P.relMap ||= { pos: {} };
   const pos = P.relMap.pos;
-  const list = [{ id: "__player", name: "Игрок", color: "#ffd27a" }, ...P.characters.filter(c => !/^\[.*\]$/.test(c.var || "")).map(c => ({ id: c.id, name: c.name, color: c.color || "#9aa0b4" }))];
+  const hero = P.characters.find(c => c.id === heroId());
+  const list = [{ id: "__player", name: hero ? `${hero.name} (герой)` : "Игрок", color: "#ffd27a", av: hero && (hero.avatar || hero.profile?.image) },
+    ...P.characters.filter(c => c.id !== heroId() && !/^\[.*\]$/.test(c.var || "")).map(c => ({ id: c.id, name: c.name, color: c.color || "#9aa0b4" }))];
   const others = list.filter(n => n.id !== "__player");
   others.forEach((n, i) => {
     if (!pos[n.id]) { const a = others.length === 2 ? [-5 * Math.PI / 6, -Math.PI / 6][i] : (i / Math.max(1, others.length)) * Math.PI * 2 - Math.PI / 2 + Math.PI / Math.max(2, others.length); pos[n.id] = [Math.round(500 + Math.cos(a) * 300), Math.round(330 + Math.sin(a) * 240)]; }
@@ -98,13 +103,16 @@ function relNodes() {
   return list.map(n => ({ ...n, x: pos[n.id][0], y: pos[n.id][1] }));
 }
 // связь — это стат-отношение: owner — к кому, from — от кого (пусто = от игрока)
-const relLinks = () => P.stats.filter(s => s.owner).map(s => ({ s, a: s.from || "__player", b: s.owner }));
+const relLinks = () => P.stats.filter(s => s.owner).map(s => ({ s, a: s.from && !isHero(s.from) ? s.from : "__player", b: isHero(s.owner) ? "__player" : s.owner })).filter(l => l.a !== l.b);
 function relLevel(s) {
   const v = Number(s.value) || 0; let name = "";
   for (const l of s.levels || []) if (v >= Number(l.from) && l.name) name = l.name;
   return name;
 }
 function addRelStat(fromId, toId) {
+  if (isHero(fromId)) fromId = null;
+  if (toId === "__player" || isHero(toId)) return toast("Отношение тянется от героя к персонажу: тяните жёлтую точку героя к нужному персонажу", true);
+  if (fromId && fromId === toId) return toast("Отношение с самим собой не нужно", true);
   const to = P.characters.find(c => c.id === toId), fr = P.characters.find(c => c.id === fromId);
   if (!to) return toast("Отношение тянется к персонажу, а не к игроку", true);
   const base = (fr ? (fr.var || "c") + "_to_" : "") + (to.var || "c") + "_love";
@@ -123,7 +131,8 @@ function renderRels() {
   const W = 1000, H = 680;
   const svgNS = "http://www.w3.org/2000/svg";
   const S = (tag, attrs, ...kids) => { const e = document.createElementNS(svgNS, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v); e.append(...kids.filter(x => x != null)); return e; };
-  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, class: "rel-svg" });
+  const vb = relState.vb ||= { x: 0, y: 0, w: W, h: H };
+  const svg = S("svg", { viewBox: `${vb.x} ${vb.y} ${vb.w} ${vb.h}`, class: "rel-svg" });
   svg.append(S("defs", {}, S("marker", { id: "relArrow", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, S("path", { d: "M0,0 L10,5 L0,10 z", fill: "#9aa0b4" }))));
   // пары с двумя связями (A→B и B→A) — разводим дугами
   const pairCount = {};
@@ -155,7 +164,7 @@ function renderRels() {
     const g = S("g", { class: "rel-node", style: "cursor:grab" });
     g.append(S("circle", { cx: n.x, cy: n.y, r: 46, fill: "#1d2030", stroke: n.color, "stroke-width": n.id === "__player" ? "4" : "3" }));
     const c = P.characters.find(x => x.id === n.id);
-    const av = c && (c.avatar || c.profile?.image);
+    const av = n.av || (c && (c.avatar || c.profile?.image));
     if (av) { const cp = "cp_" + n.id; svg.append(S("clipPath", { id: cp }, S("circle", { cx: n.x, cy: n.y, r: 39 }))); g.append(S("image", { href: assetUrl(av), x: n.x - 39, y: n.y - 39, width: 78, height: 78, "clip-path": `url(#${cp})`, preserveAspectRatio: "xMidYMid slice" })); }
     else g.append(S("text", { x: n.x, y: n.y + 7, "text-anchor": "middle", fill: n.color, "font-size": "30", "font-weight": "700" }, n.id === "__player" ? "🙂" : (n.name || "?").slice(0, 1)));
     g.append(S("text", { x: n.x, y: n.y + 72, "text-anchor": "middle", fill: "#e6e8f0", "font-size": "20", "font-weight": "600" }, n.name));
@@ -176,16 +185,41 @@ function renderRels() {
       window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
     });
     g.addEventListener("mousedown", e => {
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       const [x0, y0] = toSvg(e), p = P.relMap.pos[n.id], px = p[0], py = p[1];
       let moved = false;
-      const mv = ev => { const [x, y] = toSvg(ev); moved = true; p[0] = Math.round(Math.max(50, Math.min(W - 50, px + x - x0))); p[1] = Math.round(Math.max(50, Math.min(H - 70, py + y - y0))); renderRels(); };
+      const mv = ev => { const [x, y] = toSvg(ev); moved = true; p[0] = Math.round(px + x - x0); p[1] = Math.round(py + y - y0); renderRels(); };
       const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); if (moved) scheduleSave(); else if (n.id !== "__player") { relState.selChar = n.id; renderRels(); } };
       window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
     });
     svg.append(g);
   }
-  svg.addEventListener("mousedown", () => { if (relState.sel || relState.selChar) { relState.sel = null; relState.selChar = null; renderRels(); } });
+  svg.addEventListener("mousedown", e => {
+    if (e.button !== 0 && e.button !== 1) return;
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY, ox = vb.x, oy = vb.y;
+    const k = vb.w / (svg.getBoundingClientRect().width || 1);
+    let moved = false;
+    const mv = ev => { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 3) moved = true; vb.x = ox - (ev.clientX - sx) * k; vb.y = oy - (ev.clientY - sy) * k; const cur = document.querySelector("#view-rels .rel-svg"); cur && cur.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); };
+    const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); if (!moved && (relState.sel || relState.selChar)) { relState.sel = null; relState.selChar = null; renderRels(); } };
+    window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
+  });
+  svg.addEventListener("wheel", e => {
+    e.preventDefault();
+    const [mx, my] = toSvg(e), f = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+    const nw = Math.max(250, Math.min(6000, vb.w * f)), r = nw / vb.w;
+    vb.x = mx - (mx - vb.x) * r; vb.y = my - (my - vb.y) * r; vb.w = nw; vb.h = vb.h * r;
+    svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    const z = document.querySelector("#view-rels .rel-zoom"); if (z) z.textContent = Math.round(W / vb.w * 100) + "%";
+  }, { passive: false });
+  const zoomBy = f => { const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2; vb.w = Math.max(250, Math.min(6000, vb.w * f)); vb.h = vb.w * H / W; vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2; renderRels(); };
+  const fit = () => {
+    const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
+    const x0 = Math.min(...xs) - 120, x1 = Math.max(...xs) + 120, y0 = Math.min(...ys) - 110, y1 = Math.max(...ys) + 130;
+    let w = Math.max(400, x1 - x0), hh = Math.max(270, y1 - y0);
+    if (w / hh > W / H) hh = w * H / W; else w = hh * W / H;
+    relState.vb = { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - hh / 2, w, h: hh }; renderRels();
+  };
   // панель выбранной связи
   const s = P.stats.find(x => x.id === relState.sel);
   let side;
@@ -216,6 +250,18 @@ function renderRels() {
       h("p", { class: "hint" }, "Менять отношения по ходу игры — командой «Стат» в сцене; проверять — в условиях (переменная видна на стрелке)."),
       h("button", { onclick: () => { P.relMap = { pos: {} }; changed(false); renderRels(); } }, "Расставить кружки заново"));
   }
-  root.append(h("div", { class: "rel-page" }, h("div", { class: "rel-canvas" }, svg), side));
+  const tools = h("div", { class: "rel-tools" },
+    h("span", { class: "muted" }, "Главный герой:"),
+    h("select", { title: "Кто герой игры — его кружок и есть «Игрок». Отношения с самим собой не создаются", onchange: e => { P.hero = e.target.value || null; changed(false); renderRels(); } },
+      h("option", { value: "" }, "— просто «Игрок» —"), ...P.characters.map(c => h("option", { value: c.id, selected: c.id === heroId() }, c.name))),
+    h("span", { style: "flex:1" }),
+    h("button", { class: "mini", title: "Отдалить (колесо мыши)", onclick: () => zoomBy(1.25) }, "−"),
+    h("span", { class: "muted rel-zoom", style: "min-width:44px;text-align:center" }, Math.round(W / vb.w * 100) + "%"),
+    h("button", { class: "mini", title: "Приблизить (колесо мыши)", onclick: () => zoomBy(0.8) }, "+"),
+    h("button", { class: "mini", title: "Показать всех", onclick: fit }, "⤢ все"));
+  const selfRel = P.stats.filter(s => s.owner && isHero(s.owner) && (!s.from || isHero(s.from)));
+  root.append(h("div", { class: "rel-page" }, h("div", { class: "rel-col" }, tools,
+    selfRel.length ? h("div", { class: "rel-warn" }, `⚠ Отношение героя к самому себе: ${selfRel.map(s => s.var).join(", ")} — на схеме не показано, удалить можно во вкладке героя «💞 Отношения».`) : null,
+    h("div", { class: "rel-canvas" }, svg)), side));
 }
 VIEWS.rels = { render: renderRels };
