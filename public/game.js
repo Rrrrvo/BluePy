@@ -45,7 +45,7 @@ function renderGame() {
     h("p", { class: "hint" }, "Пустое поле — остаётся как в options.rpy проекта. Название и версия попадают и в имя архива при сборке, например ",
       h("code", {}, `${(g.buildName || "MyNovel")}-${g.version || "1.0"}-pc.zip`), ". Разрешение экрана меняется в ⚙ Настройках."));
 
-  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, endingsSection(), profilesSection(), replaySection())));
+  root.append(h("div", { class: "game-cols" }, checkSection(), h("div", {}, modules, about, textSpeedSection(), endingsSection(), profilesSection(), replaySection())));
 }
 
 VIEWS.game = { render: renderGame };

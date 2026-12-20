@@ -377,3 +377,100 @@ function testPayload(T) {
   const clean = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== "" && v != null));
   return { scene: T.scene || P.startScene || "", day: T.day, period: T.period, stats: clean(T.stats), items: clean(T.items), vars: clean(T.vars), debug: T.debug !== false };
 }
+
+// ---------- скорость печати и звук печати ----------
+const BLIP_TONES = [["", "по умолчанию проекта"], ["off", "без звука"], ["1100", "очень высокий"], ["820", "высокий"], ["600", "средний"], ["420", "низкий"], ["260", "очень низкий"], ["custom", "свой, Гц…"]];
+const CPS_PRESETS = [["", "как в Ren'Py (обычно мгновенно)"], ["0", "мгновенно"], ["15", "медленно — 15 знаков/с"], ["30", "спокойно — 30 знаков/с"], ["50", "обычно — 50 знаков/с"], ["90", "быстро — 90 знаков/с"]];
+let blipCtx = null;
+function playBlip(hz, n = 10, cps = 12) {
+  hz = Number(hz); if (!(hz >= 60)) return;
+  blipCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  const vol = Math.max(0, Math.min(100, Number((P.game || {}).blipVol ?? 60))) / 100;
+  const t0 = blipCtx.currentTime + 0.02;
+  for (let i = 0; i < n; i++) {
+    const o = blipCtx.createOscillator(), g = blipCtx.createGain(), t = t0 + i / cps;
+    o.frequency.value = hz; o.type = "sine";
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25 * vol, t + 0.003); g.gain.linearRampToValueAtTime(0, t + 0.035);
+    o.connect(g).connect(blipCtx.destination); o.start(t); o.stop(t + 0.04);
+  }
+}
+function toneSelect(obj, key, hzKey, withDefault, rerender) {
+  const opts = withDefault ? BLIP_TONES : BLIP_TONES.filter(([k]) => k !== "");
+  const sel = h("select", { onchange: e => { obj[key] = e.target.value; changed(true); rerender(); } },
+    ...opts.map(([k, t]) => h("option", { value: k, selected: String(obj[key] ?? "") === k }, t)));
+  const hzOf = () => obj[key] === "custom" ? obj[hzKey] : obj[key] === "off" ? 0 : obj[key] || (withDefault ? (P.game || {}).blip : 0);
+  return h("div", { class: "row" }, sel,
+    obj[key] === "custom" ? inp(obj, hzKey, { type: "number", min: "60", max: "4000", class: "stat-val", placeholder: "500" }) : null,
+    h("button", { class: "fixed", title: "Послушать", onclick: () => { const hz = hzOf(); hz ? playBlip(hz) : toast("Звук выключен"); } }, "▶ послушать"));
+}
+function textSpeedSection() {
+  const G = P.game ||= {};
+  const rerender = () => renderGame();
+  return h("section", { class: "v-form" },
+    h("h2", {}, "⌨ Печать текста"),
+    h("label", {}, "Скорость появления текста (для всего проекта)",
+      h("select", { onchange: e => { G.cps = e.target.value; changed(true); } },
+        ...CPS_PRESETS.map(([k, t]) => h("option", { value: k, selected: String(G.cps ?? "") === k }, t)),
+        !CPS_PRESETS.some(([k]) => k === String(G.cps ?? "")) ? h("option", { value: G.cps, selected: true }, `${G.cps} знаков/с`) : null)),
+    h("div", { class: "row" }, h("span", { class: "fixed muted" }, "или своё число:"), inp(G, "cps", { type: "number", min: "0", class: "stat-val", placeholder: "40" }), h("span", { class: "muted" }, "знаков в секунду, 0 — мгновенно")),
+    h("p", { class: "hint" }, "Игрок всё равно может поменять скорость в «Настройках» игры. Отдельным персонажам можно сделать речь медленнее или быстрее — «Персонажи» → «🗣 Голос». Замедлить кусок фразы: кнопка 🐢 в тексте реплики."),
+    h("div", { class: "field-label" }, "🔊 Звук печати — тон для всех персонажей"),
+    toneSelect(G, "blip", "blipHz", false, rerender),
+    h("div", { class: "field-label" }, "Звук печати у рассказчика"),
+    h("select", { onchange: e => { G.narratorBlip = e.target.value; changed(true); } },
+      ...[["", "без звука"], ["same", "как у всех"], ["1100", "очень высокий"], ["820", "высокий"], ["600", "средний"], ["420", "низкий"], ["260", "очень низкий"]]
+        .map(([k, t]) => h("option", { value: k, selected: String(G.narratorBlip ?? "") === k }, t))),
+    h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "fixed muted" }, "Громкость"),
+      h("input", { type: "range", min: "0", max: "100", value: G.blipVol ?? 60, oninput: e => { G.blipVol = e.target.value; changed(false); } }),
+      h("button", { class: "fixed", onclick: () => playBlip(G.blip === "custom" ? G.blipHz : G.blip || 600) }, "▶")),
+    h("p", { class: "hint" }, "Тихий «бип» звучит, пока печатается текст реплики. У каждого персонажа можно задать свой тон («Персонажи» → «🗣 Голос»). При мгновенной печати звука нет. Громкость для игрока — ползунок «Звуки» в настройках игры."));
+}
+function voiceBlock(c) {
+  const v = c.voice ||= {};
+  const rerender = () => renderChars();
+  return h("div", { class: "v-form" },
+    h("div", { class: "field-label" }, "Скорость речи"),
+    h("select", { onchange: e => { v.speed = e.target.value; changed(true); } },
+      ...[["", "обычная"], ["0.5", "медленная (×0.5)"], ["0.75", "чуть медленнее (×0.75)"], ["1.5", "быстрее (×1.5)"], ["2", "быстрая (×2)"]]
+        .map(([k, t]) => h("option", { value: k, selected: String(v.speed ?? "") === k }, t))),
+    h("div", { class: "field-label" }, "🔊 Звук печати"),
+    toneSelect(v, "blip", "hz", true, rerender),
+    h("p", { class: "hint" }, "Скорость умножает общую скорость проекта («Игра» → «⌨ Печать текста»). Тон «по умолчанию» берётся оттуда же."));
+}
+
+// ---------- орфография в репликах (словари браузера: русский, украинский, английский) ----------
+const SPELL_LANGS = [["ru", "русский"], ["uk", "украинский"], ["en", "английский"]];
+function spellConf() { try { return Object.assign({ on: true, langs: ["ru", "uk", "en"] }, JSON.parse(localStorage.getItem("vne_spell") || "{}")); } catch { return { on: true, langs: ["ru", "uk", "en"] }; } }
+function applySpell(root = document) {
+  const c = spellConf();
+  for (const el of root.querySelectorAll("textarea.say, input.spell, textarea.spell")) {
+    el.spellcheck = !!c.on;
+    el.lang = c.langs[0] || "ru";
+  }
+}
+new MutationObserver(muts => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) applySpell(n); }).observe(document.body, { childList: true, subtree: true });
+applySpell();
+function browserName() {
+  const u = navigator.userAgent;
+  return /YaBrowser/.test(u) ? "yandex" : /Edg\//.test(u) ? "edge" : /OPR\//.test(u) ? "opera" : /Firefox\//.test(u) ? "firefox" : /Chrome\//.test(u) ? "chrome" : "other";
+}
+function spellBlock() {
+  const c = spellConf();
+  const save = () => { localStorage.setItem("vne_spell", JSON.stringify(c)); applySpell(); };
+  const b = browserName();
+  const how = {
+    chrome: "Chrome: откройте адрес chrome://settings/languages → «Проверка правописания» → включите и добавьте нужные языки (русский, украинский, английский) кнопкой «Добавить языки».",
+    edge: "Edge: откройте адрес edge://settings/languages → добавьте языки (русский, украинский, английский) → включите «Проверка правописания» для каждого.",
+    yandex: "Яндекс Браузер: browser://settings/languages → добавьте языки и включите для них проверку правописания.",
+    opera: "Opera: opera://settings/languages → «Проверка правописания» → включите нужные языки.",
+    firefox: "Firefox: щёлкните правой кнопкой в поле реплики → «Языки» → «Добавить словари…» и установите русский, украинский и английский. Firefox проверяет одним словарём за раз — выбирается там же.",
+    other: "Включите проверку правописания и словари нужных языков в настройках браузера." }[b];
+  return h("details", { class: "newproj" },
+    h("summary", {}, "✍ Проверка орфографии в репликах" + (c.on ? " — включена" : " — выключена")),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: c.on, onchange: e => { c.on = e.target.checked; save(); } }), " подчёркивать ошибки в тексте реплик и вариантов выбора"),
+    h("div", { class: "row" }, h("span", { class: "fixed muted" }, "Основной язык текста:"),
+      h("select", { onchange: e => { c.langs = [e.target.value, ...SPELL_LANGS.map(x => x[0]).filter(x => x !== e.target.value)]; save(); } },
+        ...SPELL_LANGS.map(([k, t]) => h("option", { value: k, selected: c.langs[0] === k }, t)))),
+    h("p", { class: "hint" }, "Подчёркивает сам браузер своими словарями — несколько языков сразу (русский + украинский + английский), если они в нём включены. Правый клик по подчёркнутому слову — варианты исправления или «Добавить в словарь»."),
+    h("p", { class: "hint" }, "Если подчёркиваний нет — включите словари: ", how));
+}

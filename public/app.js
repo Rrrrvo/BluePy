@@ -154,9 +154,9 @@ function changed(structural = false) {
   }
 }
 
-const VIEW_MODULE = { maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle", phone: "phone", codex: "codex", chapters: "chapters", flow: "flow", extras: "extras" };
+const VIEW_MODULE = { calendar: "sim", maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle", phone: "phone", codex: "codex", chapters: "chapters", flow: "flow", extras: "extras" };
 // вкладки «Мир»: карты, предметы, задания, статы — во второй строке
-const WORLD_VIEWS = ["maps", "items", "quests", "sim", "battle", "phone", "codex", "chapters", "flow", "extras"];
+const WORLD_VIEWS = ["maps", "items", "quests", "sim", "calendar", "rels", "battle", "phone", "codex", "chapters", "flow", "extras"];
 function worldViews() { return WORLD_VIEWS.filter(v => moduleOn(VIEW_MODULE[v])); }
 function applyModules() {
   document.querySelectorAll("#viewTabs [data-view], #subnav [data-view]").forEach(b => {
@@ -179,7 +179,7 @@ function setView(v) {
   $("#subnav").classList.toggle("hidden", !inWorld);
   document.body.classList.toggle("has-sub", inWorld);
   $("#layout").classList.toggle("hidden", v !== "story");
-  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle", "phone", "codex", "chapters", "flow", "extras"]) $("#view-" + k).classList.toggle("hidden", v !== k);
+  for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle", "phone", "codex", "chapters", "flow", "extras", "calendar", "rels"]) $("#view-" + k).classList.toggle("hidden", v !== k);
   $("#btnRunScene").classList.toggle("hidden", v !== "story");
   if (v === "story") { renderSidebar(); renderGraph(); renderInspector(); }
   else VIEWS[v].render();
@@ -888,7 +888,7 @@ function lineBody(l, idx, s) {
       return [
         inp(l, "prompt", { placeholder: "вопрос над вариантами (необязательно)" }),
         ...l.options.map((o, oi) => h("div", { class: "opt" },
-          h("div", { class: "row" }, inp(o, "text", { placeholder: `Вариант ${oi + 1}` }),
+          h("div", { class: "row" }, inp(o, "text", { placeholder: `Вариант ${oi + 1}`, class: "spell" }),
             h("button", { class: "mini fixed danger", title: "Удалить вариант", onclick: () => { l.options.splice(oi, 1); changed(true); } }, "✕")),
           h("div", { class: "row" }, sceneSelect(o, "target")),
           h("div", { class: "row" },
@@ -1742,9 +1742,36 @@ function openSettings() {
       h("p", { class: "hint" }, "Проект создаёт сам Ren'Py, как «Создать проект» в лаунчере. Без галочки проект будет чистым — одна пустая сцена. Картинки из старого проекта не копируются."),
       h("button", { onclick: createProject }, "Создать проект")),
     st,
+    spellBlock(),
+    versionBlock(),
     h("div", { class: "actions" },
       h("button", { onclick: closeModal }, "Закрыть"),
       h("button", { class: "primary", onclick: save }, "Сохранить")));
+}
+// версия редактора и обновление вручную (на случай, если плашка не появилась)
+function versionBlock() {
+  const info = h("span", { class: "muted" }, "");
+  const acts = h("span", { class: "row", style: "gap:6px;flex-wrap:wrap" });
+  const box = h("div", { class: "ver-box" }, h("div", {}, h("b", {}, "BluePy "), h("b", { id: "verCur" }, "…"), " ", info), acts);
+  api("/api/update-check").then(r => { if (r.ok) $("#verCur") && ($("#verCur").textContent = r.data.current); });
+  const check = async btn => {
+    btn.disabled = true; btn.textContent = "Проверяю…";
+    const r = await api("/api/update-check?force=1");
+    btn.disabled = false; btn.textContent = "🔄 Проверить обновления";
+    const u = r.data || {};
+    acts.querySelectorAll(".dyn").forEach(x => x.remove());
+    if (!r.ok || u.error) { info.textContent = "— " + (u.error || "не удалось проверить"); return; }
+    if (u.update) {
+      info.textContent = `— доступна ${u.latest}`;
+      acts.append(u.canApply ? h("button", { class: "primary dyn", onclick: e => applyUpdate(e.target, u) }, `⬇ Обновить до ${u.latest}`)
+        : h("a", { class: "dyn", href: u.page, target: "_blank" }, "Открыть страницу релиза"));
+    } else {
+      info.textContent = u.latest ? `— это последняя версия (на GitHub ${u.latest})` : "— " + (u.note || "обновлений нет");
+      if (u.url && u.canApply) acts.append(h("button", { class: "dyn", title: "Скачать последнюю версию с GitHub заново и перезапустить — если что-то сломалось", onclick: e => applyUpdate(e.target, u, true) }, `⟳ Переустановить ${u.latest}`));
+    }
+  };
+  acts.append(h("button", { onclick: e => check(e.currentTarget) }, "🔄 Проверить обновления"));
+  return box;
 }
 $("#btnSettings").onclick = openSettings;
 
@@ -1912,11 +1939,11 @@ async function checkUpdates() {
     h("button", { title: "Напомнить при следующем запуске", onclick: () => { sessionStorage.setItem("vne_skip_update", u.latest); bar.remove(); } }, "Позже"));
   document.body.prepend(bar);
 }
-async function applyUpdate(btn, u) {
+async function applyUpdate(btn, u, force = false) {
   if (!confirm(`Скачать BluePy ${u.latest} (${Math.round((u.size || 0) / 1048576)} МБ) и перезапустить редактор?\n\nПроект сохранится. Старая версия останется рядом как BluePy.old.exe.`)) return;
   try { await saveNow(); } catch {}
   btn.disabled = true; btn.textContent = "Скачиваю…";
-  const r = await api("/api/update-apply", {});
+  const r = await api("/api/update-apply", { force });
   if (!r.ok) { btn.disabled = false; btn.textContent = "Обновить"; return toast(r.data.error || "Не удалось обновить", true); }
   btn.textContent = "Перезапуск…";
   // ждём, пока новая версия поднимется на том же адресе, и перезагружаем страницу

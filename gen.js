@@ -831,12 +831,50 @@ function generate(project) {
     }
   }
 
+  // --- скорость печати и звук печати («бипы») ---
+  const G = project.game || {};
+  const blipHz = v => { const n = Math.round(num(v)); return n >= 60 && n <= 4000 ? n : 0; };
+  const charBlip = c => { const v = c.voice || {}; if (v.blip === "off") return 0; return v.blip === "custom" ? blipHz(v.hz) : v.blip ? blipHz(v.blip) : blipHz(G.blip); };
+  const narrBlip = G.narratorBlip === "same" ? blipHz(G.blip) : blipHz(G.narratorBlip);
+  const blips = [...new Set([...chars.map(charBlip), narrBlip].filter(Boolean))];
+  const cpsSet = G.cps !== "" && G.cps != null && !isNaN(Number(G.cps));
+  if (cpsSet || blips.length) {
+    out.push("init -1 python:");
+    if (cpsSet) {
+      // скорость по умолчанию; если автор поменял её в редакторе — применяем и к уже сохранённым настройкам игрока
+      const cps = Math.max(0, Math.round(num(G.cps)));
+      emit(1, `config.default_text_cps = ${cps}`);
+      emit(1, `if persistent._vne_cps != ${cps}:`);
+      emit(2, `persistent._vne_cps = ${cps}`);
+      emit(2, `_preferences.text_cps = ${cps}`);
+    }
+    if (blips.length) {
+      emit(1, 'renpy.music.register_channel("vne_blip", "sfx", loop=True, tight=True)');
+      emit(1, "def vne_blip_cb(f):");
+      emit(2, "def cb(event, interact=True, **kwargs):");
+      emit(3, "if not interact:");
+      emit(4, "return");
+      emit(3, 'if event == "show":');
+      emit(4, `renpy.music.set_volume(${(Math.max(0, Math.min(100, num(G.blipVol, 60))) / 100).toFixed(2)}, channel="vne_blip")`);
+      emit(4, 'renpy.music.play(f, channel="vne_blip", loop=True)');
+      emit(3, 'elif event in ("slow_done", "end"):');
+      emit(4, 'renpy.music.stop(channel="vne_blip")');
+      emit(2, "return cb");
+    }
+    out.push("");
+  }
+  const blipFile = hz => `audio/vne_blip_${hz}.wav`;
+  const speedMul = c => { const m = num((c.voice || {}).speed, 1); return m > 0 && m !== 1 ? m : 0; };
+  if (narrBlip) out.push(`define narrator = Character(None, callback=vne_blip_cb(${py(blipFile(narrBlip))}))`);
+
   // --- персонажи ---
   for (const c of chars) {
     const args = [str(c.name || c.id)];
     if (c.color) args.push(`color=${str(c.color)}`);
     if (c.image) args.push(`image=${str(c.image)}`);
+    if (speedMul(c)) args.push(`what_slow_cps_multiplier=${speedMul(c)}`);
     const cbs = [];
+    if (charBlip(c)) cbs.push(`vne_blip_cb(${py(blipFile(charBlip(c)))})`);
     if (c.image && liveChars.length) cbs.push(`vne_live_cb(${str(String(c.image).trim().toLowerCase())})`);
     if (pfOn && c.profile && c.profile.on && (c.profile.open || "talk") === "talk") cbs.push(`vne_pf_cb(${py(pfKey(c))})`);
     if (cbs.length) args.push(`callback=${cbs.length === 1 ? cbs[0] : "[" + cbs.join(", ") + "]"}`);
@@ -4608,7 +4646,7 @@ function generate(project) {
     for (const k of Object.keys(sceneLine)) sceneLine[k] = fix(sceneLine[k]);
     for (const o of origin) o[0] = fix(o[0]);
   }
-  return { code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf };
+  return { blips, code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf };
 }
 
 const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,

@@ -10,7 +10,7 @@ const { generate, OUT_FILE } = require("./gen");
 const PORT = Number(process.env.PORT) || 4317;
 // Версия программы. Новую версию выкладывают в GitHub Releases с тегом vX.Y.Z и файлом BluePy.exe —
 // при запуске редактор сам её найдёт и предложит обновиться.
-const APP_VERSION = "1.9.20";
+const APP_VERSION = "1.9.21";
 const UPDATE_API = process.env.VNE_UPDATE_API || "https://api.github.com/repos/Rrrrvo/BluePy/releases/latest";
 // Запуск из собранного BluePy.exe: интерфейс лежит внутри exe, настройки и данные — рядом с ним
 let SEA = null;
@@ -453,7 +453,27 @@ function writeScript(s, proj) {
   if (!st.projectOk) throw new Error(st.notes.join(" "));
   const gen = generate(proj);
   fs.writeFileSync(path.join(st.gameDir, OUT_FILE), gen.code, "utf8");
+  for (const hz of gen.blips || []) {
+    const f = path.join(st.gameDir, "audio", `vne_blip_${hz}.wav`);
+    if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, blipWav(hz)); }
+  }
   return { gen, conflicts: findStartConflicts(st.gameDir), gameDir: st.gameDir };
+}
+
+// звук печати: короткий мягкий «бип» + тишина (ритм при зацикливании ~12 раз в секунду)
+function blipWav(hz) {
+  const rate = 22050, on = Math.round(rate * 0.035), total = Math.round(rate * 0.08);
+  const data = Buffer.alloc(total * 2);
+  for (let i = 0; i < on; i++) {
+    const t = i / rate, env = Math.min(1, i / (rate * 0.003)) * Math.min(1, (on - i) / (rate * 0.012));
+    const v = (Math.sin(2 * Math.PI * hz * t) * 0.75 + Math.sin(4 * Math.PI * hz * t) * 0.2 + Math.sin(6 * Math.PI * hz * t) * 0.05) * env * 0.55;
+    data.writeInt16LE(Math.round(v * 32767), i * 2);
+  }
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0); head.writeUInt32LE(36 + data.length, 4); head.write("WAVE", 8); head.write("fmt ", 12);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(rate, 24);
+  head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
 }
 
 function runLint(s) {
@@ -509,8 +529,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/update-apply" && req.method === "POST") {
       if (!SEA) return send(res, 400, { error: "Обновление работает только в собранном BluePy.exe." });
+      const b = await readBody(req).catch(() => ({}));
       const u = await checkUpdate(true);
-      if (!u.update) return send(res, 400, { error: u.error || "Новой версии нет." });
+      // force — переустановить последнюю версию, даже если она такая же
+      if (!(u.update || (b && b.force && u.url))) return send(res, 400, { error: u.error || "Новой версии нет." });
       try { await applyUpdate(u); }
       catch (e) { return send(res, 500, { error: "Не удалось скачать обновление: " + e.message }); }
       send(res, 200, { ok: true, version: u.latest });

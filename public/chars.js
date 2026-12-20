@@ -114,7 +114,7 @@ function renderChars() {
   // разделы персонажа: показываем один за раз
   const TABS = [["sprites", "🖼 Спрайты", charImages(c).filter(i => !liveFrameOf(i.emo)).length || ""], ["outfits", "👕 Одежда", (c.outfits || []).length || ""],
     ["live", "✨ Живой спрайт", c.live?.on ? "вкл" : ""], ["profile", "👤 Профиль", c.profile?.on ? "вкл" : ""],
-    ["rel", "💞 Отношения", P.stats.filter(s => s.owner === c.id).length || ""], ...(moduleOn("maps") ? [["sched", "🗺 Где бывает", (c.schedule || []).length || ""]] : [])];
+    ["rel", "💞 Отношения", P.stats.filter(s => s.owner === c.id).length || ""], ["voice", "🗣 Голос", c.voice && (c.voice.blip || c.voice.speed) ? "✓" : ""], ...(moduleOn("maps") ? [["sched", "🗺 Где бывает", (c.schedule || []).length || ""]] : [])];
   if (!TABS.some(t => t[0] === charsState.tab)) charsState.tab = "sprites";
   const tab = charsState.tab;
   const outfit = tab === "outfits" ? (c.outfits || []).find(o => o.id === charsState.outfit && o.code) : null;
@@ -179,6 +179,7 @@ function renderChars() {
     : tab === "live" ? [liveBlock(c)]
     : tab === "profile" ? [profileBlock(c)]
     : tab === "rel" ? [h("h3", {}, "Отношения"), relationsBlock(c)]
+    : tab === "voice" ? [h("h3", {}, "Голос"), voiceBlock(c)]
     : [scheduleBlock(c)]));
 
   root.append(form, preview);
