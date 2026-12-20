@@ -8,6 +8,10 @@ const GAME_KINDS = {
   present: { name: "Предъявить улику", icon: "🗂", hint: "Допрос: игрок открывает сумку и выбирает предмет, который докажет его правоту. Поставьте команду сразу после реплики вроде «Докажи!»." },
   pipes: { name: "Трубы и провода", icon: "🔧", hint: "Поле из кусков трубы или провода: клик поворачивает кусок. Нужно провести воду (или ток) от входа слева до выхода справа. Каждый раз поле новое и всегда решаемое." },
   board: { name: "Доска улик", icon: "📌", hint: "Карточки с фактами на доске: игрок соединяет нитками те, что связаны. Все правильные связи найдены — победа." },
+  timing: { name: "Шкала-тайминг", icon: "⏱", hint: "По полоске бегает бегунок — нужно остановить его в зелёной зоне. Взлом отмычкой, рыбалка, точный удар, готовка." },
+  qte: { name: "Быстрые нажатия", icon: "⚡", hint: "На экране появляются клавиши или кружки — их надо успеть нажать. Погоня, драка, «поймать падающую чашку»." },
+  memory: { name: "Мемори", icon: "🃏", hint: "Карточки рубашкой вверх: игрок открывает по две и ищет пары. Картинки — ваши или готовые значки." },
+  cipher: { name: "Шифр", icon: "🔤", hint: "Записка зашифрована заменой букв — игрок подбирает буквы, пока текст не станет читаемым." },
 };
 const PUZZLE_MODES = [
   ["torn", "порванные куски", "Картинка рвётся на неровные куски, они разбросаны по экрану. Игрок перетаскивает их мышкой на место — кусок защёлкивается, если поставить его рядом со своим местом."],
@@ -34,6 +38,10 @@ function gameEditor(l) {
   if (kind === "search") out.push(...findFields(l, true));
   if (kind === "puzzle") out.push(...puzzleFields(l));
   if (kind === "pipes") out.push(...pipesFields(l));
+  if (kind === "timing") out.push(...timingFields(l));
+  if (kind === "qte") out.push(...qteFields(l));
+  if (kind === "memory") out.push(...memoryFields(l));
+  if (kind === "cipher") out.push(...cipherFields(l));
   out.push(...resultFields(l));
   return out;
 }
@@ -442,5 +450,99 @@ function pipesFields(l) {
       h("label", {}, "Рядов", inp(l, "prows", { type: "number", min: "3", max: "7", placeholder: "4", after: () => changed(true) })),
       h("label", {}, "Время, с", inp(l, "limit", { type: "number", min: "0", placeholder: "без лимита" }))),
     h("div", { class: "muted", style: "font-size:11px" }, `Поле ${cols}×${rows}. Выше — пример собранного поля; в игре куски перемешаны, а лишние куски сбивают с толку. Чем больше поле, тем сложнее.`),
+  ];
+}
+
+// ---- общее: картинка за игрой ----
+const mgBgField = l => h("label", { class: "field-label" }, "Картинка за игрой (необязательно — иначе видна текущая сцена)",
+  h("div", { class: "row" }, ...imageField(l, "bg", "напр. bg street", stem => "bg " + imgWord(stem), "bg", true)));
+const mgNote = t => h("div", { class: "muted", style: "font-size:11px" }, t);
+
+// ---- шкала-тайминг ----
+const TM_SPEEDS = [["2.2", "медленно"], ["1.5", "средне"], ["1", "быстро"], ["0.6", "очень быстро"]];
+function timingFields(l) {
+  const zone = Math.max(3, Math.min(60, Number(l.zone) || 15)), spd = String(l.speed || "1.5");
+  const bar = h("div", { class: "mg-tm" }, h("div", { class: "mg-tm-zone", style: `left:${(100 - zone) / 2}%;width:${zone}%` }), h("div", { class: "mg-tm-cur", style: `animation-duration:${Number(spd) || 1.5}s` }));
+  return [
+    bar,
+    h("label", { class: "field-label" }, "Скорость бегунка",
+      h("div", { class: "seg wrap" }, ...TM_SPEEDS.map(([v, t]) => h("button", { class: (TM_SPEEDS.some(x => x[0] === spd) ? spd : "") === v ? "on" : "", onclick: () => { l.speed = v; changed(true); } }, t)),
+        inp(l, "speed", { type: "number", min: "0.3", max: "5", step: "0.1", class: "stat-val", title: "Секунд на один проход полоски", after: () => changed(true) }))),
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr 1fr" },
+      h("label", {}, "Зелёная зона, % полоски", inp(l, "zone", { type: "number", min: "3", max: "60", placeholder: "15", after: () => changed(true) })),
+      h("label", {}, "Нужно попаданий", inp(l, "hits", { type: "number", min: "1", max: "20", placeholder: "1" })),
+      h("label", {}, "Промахов можно", inp(l, "tries", { type: "number", min: "0", placeholder: "3", title: "0 — сколько угодно" }))),
+    mgBgField(l),
+    mgNote("Бегунок ходит туда-обратно; игрок останавливает его пробелом, Enter или кнопкой «Стоп!». После каждого попадания зона прыгает в новое место. Подходит для взлома, рыбалки, точного удара, готовки."),
+  ];
+}
+
+// ---- быстрые нажатия ----
+const QTE_MODES = [["arrows", "⬆ стрелки"], ["letters", "🔤 буквы W A S D Q E"], ["click", "🖱 клики по кружкам"]];
+const QTE_TIMES = [["2.5", "спокойно"], ["1.5", "средне"], ["1", "быстро"], ["0.7", "очень быстро"]];
+function qteFields(l) {
+  const mode = QTE_MODES.some(m => m[0] === l.mode) ? l.mode : "arrows", tm = String(l.time || "1.5");
+  return [
+    h("div", { class: "seg wrap" }, ...QTE_MODES.map(([v, t]) => h("button", { class: mode === v ? "on" : "", onclick: () => { l.mode = v; changed(true); } }, t))),
+    h("label", { class: "field-label" }, "Время на одно нажатие",
+      h("div", { class: "seg wrap" }, ...QTE_TIMES.map(([v, t]) => h("button", { class: (QTE_TIMES.some(x => x[0] === tm) ? tm : "") === v ? "on" : "", onclick: () => { l.time = v; changed(true); } }, `${t} (${v} с)`)),
+        inp(l, "time", { type: "number", min: "0.3", max: "10", step: "0.1", class: "stat-val", title: "Секунд на одно нажатие", after: () => changed(true) }))),
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr" },
+      h("label", {}, "Сколько нажатий", inp(l, "n", { type: "number", min: "1", max: "30", placeholder: "5" })),
+      h("label", {}, "Ошибок можно", inp(l, "mistakes", { type: "number", min: "0", placeholder: "0", title: "0 — любая ошибка = проигрыш" }))),
+    mgBgField(l),
+    mgNote(mode === "click" ? "Кружок появляется в случайном месте экрана — по нему надо успеть кликнуть. Не успел — ошибка." :
+      "В центре экрана появляется клавиша — её надо успеть нажать. Не та клавиша или не успел — ошибка. Последовательность каждый раз новая. Для погони, драки, «поймать падающую чашку»."),
+  ];
+}
+
+// ---- мемори ----
+function memoryFields(l) {
+  l.imgs ||= [];
+  const useImgs = l.imgs.filter(x => String(x || "").trim()).length >= 2;
+  const pairs = useImgs ? Math.min(12, l.imgs.filter(x => String(x || "").trim()).length) : Math.max(2, Math.min(12, Number(l.pairs) || 6));
+  const SYM = ["🍎", "⭐", "🔑", "🎵", "🌸", "💎", "🔥", "🍀", "🌙", "🎲", "👑", "🐱"].map(e => [e, "#fff"]);
+  const prev = h("div", { class: "mg-mem" }, ...Array.from({ length: pairs }, (_, i) => {
+    const url = useImgs && gameImgUrl(l.imgs.filter(x => String(x || "").trim())[i]);
+    return h("div", { class: "mg-mem-card", title: useImgs && !url ? "Картинка не найдена в проекте" : "", style: url ? `background-image:url("${url}")` : `color:${SYM[i][1]}` }, url ? "" : useImgs ? "?" : SYM[i][0]);
+  }));
+  return [
+    prev,
+    h("div", { class: "field-label" }, "Картинки карточек (пары сделаются сами; если меньше двух — будут значки 🍎 ⭐ 🔑…)"),
+    ...l.imgs.map((x, i) => h("div", { class: "row" }, ...imageField(l.imgs, i, "напр. face yuna", stem => imgWord(stem), "sprite", true),
+      h("button", { class: "mini fixed danger", onclick: () => { l.imgs.splice(i, 1); changed(true); } }, "✕"))),
+    l.imgs.length < 12 ? h("button", { class: "mini", onclick: () => { l.imgs.push(""); changed(true); } }, "+ картинка") : null,
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr 1fr" },
+      useImgs ? h("label", {}, "Пар", h("div", { class: "muted", style: "padding:6px 0" }, `${pairs} (по картинкам)`)) :
+        h("label", {}, "Пар значков", inp(l, "pairs", { type: "number", min: "2", max: "12", placeholder: "6", after: () => changed(true) })),
+      h("label", {}, "Ошибок можно", inp(l, "mistakes", { type: "number", min: "0", placeholder: "∞", title: "Пусто — сколько угодно" })),
+      h("label", {}, "Время, с", inp(l, "limit", { type: "number", min: "0", placeholder: "без лимита" }))),
+    h("label", { class: "field-label" }, "Рубашка карточек (необязательно)", h("div", { class: "row" }, ...imageField(l, "back", "напр. card back", stem => imgWord(stem), "sprite", true))),
+    mgBgField(l),
+    mgNote(`Карточек: ${pairs * 2}. Игрок открывает по две — одинаковые остаются открытыми. Расклад каждый раз новый.`),
+  ];
+}
+
+// ---- шифр ----
+function cipherFields(l) {
+  const text = String(l.text || "");
+  const letters = new Set(text.toUpperCase().replace(/[^\p{L}]/gu, ""));
+  const long = text.length > 140;
+  // пример того, как выглядит шифр (в игре замена каждый раз своя)
+  const abc = /[ҐЄІЇґєії]/.test(text) ? "АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ" : /[А-Яа-яЁё]/.test(text) ? "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const sample = text.toUpperCase().split("").map(c => { const i = abc.indexOf(c); return i < 0 ? c : abc[(i * 7 + 3) % abc.length]; }).join("");
+  return [
+    h("label", { class: "field-label" }, "Текст записки (его игрок расшифрует)",
+      h("textarea", { rows: 2, class: "spell" + (text.length > 200 ? " bad" : ""), placeholder: "напр. Встретимся у старой мельницы в полночь",
+        oninput: e => { l.text = e.target.value; e.target.classList.toggle("bad", e.target.value.length > 200); changed(false); }, onchange: () => renderInspector() }, text)),
+    text.trim() ? h("div", { class: "mg-cipher" }, sample) : null,
+    h("div", { class: long ? "warn" : "muted", style: "font-size:11px" }, `Букв в шифре: ${letters.size}. ${long ? "Длинный текст — расшифровывать будет долго и он может не влезть на экран (лучше до 140 знаков)." : "Лучше 30–120 знаков: короче — слишком просто, длиннее — утомительно."}`),
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr" },
+      h("label", {}, "Букв открыто сразу", inp(l, "hints", { type: "number", min: "0", placeholder: "3" })),
+      h("label", {}, "Кнопок «Подсказка»", inp(l, "helps", { type: "number", min: "0", placeholder: "2" }))),
+    h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!l.showWrong, onchange: e => { l.showWrong = e.target.checked; changed(false); } }),
+      h("span", {}, " подсвечивать неверные буквы красным (проще)")),
+    mgBgField(l),
+    mgNote("Каждая буква записки заменена другой — по всему тексту одинаково. Игрок выбирает букву шифра и нажимает, какая это буква на самом деле. Замена каждый раз новая. Язык (русский, украинский, английский) определяется по тексту."),
   ];
 }

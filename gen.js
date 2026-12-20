@@ -145,9 +145,9 @@ const MG_DEFAULTS = { back: "#15161c", backAlpha: 96, backImage: "", dim: 67, im
   btn: "#2a2d38", btnHover: "#3d4256", btnImage: "", btnHoverImage: "", btnBorder: 12, btnText: "#ffffff", btnTextHover: "#ffd27a", btnSize: 28,
   quit: "Уйти", finish: "Закончить обыск", quitPos: "br",
   display: "#0b0c10", boardBg: "#6b4c33", card: "#f3ead2", thread: "#d33a2c" };
-const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"]];
+const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"]];
 // все игры с собственным видом (у поиска и обыска фон — картинка сцены)
-const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"]];
+const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"]];
 // вид конкретной игры: общий вид + её собственные настройки, если включено «Свой вид»
 function mgLook(MG, kind) {
   const own = (MG.kinds || {})[kind];
@@ -2243,6 +2243,329 @@ function generate(project) {
       "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
     ]) emit(1, l);
     out.push("");
+    // ---- шкала-тайминг, быстрые нажатия, мемори, шифр: логика ----
+    out.push("init python:");
+    for (const l of [
+      "def vne_tm_new(zone, speed, hits, tries):",
+      "    import random, time",
+      "    return {'p': 0.0, 't0': time.time(), 'dur': max(0.3, speed), 'zw': zone, 'z0': random.uniform(0.08, 0.92 - zone), 'hits': 0, 'need': max(1, hits), 'miss': 0, 'tries': tries, 'flash': None, 'hold': 0.0, 'done': False, 'lost': False}",
+      "def vne_tm_tick(st):",
+      "    import time",
+      "    now = time.time()",
+      "    if st['done'] or st['lost'] or now < st['hold']: return",
+      "    st['flash'] = None",
+      "    if st.get('nz') is not None:",
+      "        st['z0'] = st['nz']",
+      "        st['nz'] = None",
+      "    ph = ((now - st['t0']) / st['dur']) % 2.0",
+      "    st['p'] = ph if ph < 1.0 else 2.0 - ph",
+      "def vne_tm_press(st):",
+      "    import random, time",
+      "    now = time.time()",
+      "    if st['done'] or st['lost'] or now < st['hold']: return",
+      "    if st['z0'] - 0.01 <= st['p'] <= st['z0'] + st['zw'] + 0.01:",
+      "        st['hits'] += 1",
+      "        st['flash'] = 'ok'",
+      "        if st['hits'] >= st['need']: st['done'] = True",
+      "        else: st['nz'] = random.uniform(0.05, 0.95 - st['zw'])",
+      "    else:",
+      "        st['miss'] += 1",
+      "        st['flash'] = 'bad'",
+      "        if st['tries'] and st['miss'] >= st['tries']: st['lost'] = True",
+      "    st['hold'] = now + 0.45",
+      "    st['t0'] += 0.45",
+      "    renpy.restart_interaction()",
+      "VNE_QTE_SETS = {'arrows': [('K_UP', '↑'), ('K_DOWN', '↓'), ('K_LEFT', '←'), ('K_RIGHT', '→')], 'letters': [('K_w', 'W'), ('K_a', 'A'), ('K_s', 'S'), ('K_d', 'D'), ('K_q', 'Q'), ('K_e', 'E')], 'click': [('', '●')]}",
+      "def vne_qte_new(n, t, mistakes, mode):",
+      "    import random, time",
+      "    keys = VNE_QTE_SETS.get(mode, VNE_QTE_SETS['arrows'])",
+      "    seq = []",
+      "    for i in range(max(1, n)):",
+      "        k = random.randrange(len(keys))",
+      "        if len(keys) > 1 and seq and k == seq[-1]: k = (k + random.randrange(1, len(keys))) % len(keys)",
+      "        seq.append(k)",
+      "    pts = [(random.uniform(0.12, 0.88), random.uniform(0.22, 0.82)) for i in seq]",
+      "    return {'mode': mode, 'seq': seq, 'pts': pts, 'i': 0, 't': max(0.3, t), 'dead': time.time() + t + 1.0, 'left': 1.0, 'errs': 0, 'max': mistakes, 'flash': None, 'hold': 0.0, 'done': False, 'lost': False}",
+      "def vne_qte_next(st, ok):",
+      "    import time",
+      "    now = time.time()",
+      "    if st['done'] or st['lost'] or now < st['hold']: return",
+      "    st['flash'] = 'ok' if ok else 'bad'",
+      "    if not ok:",
+      "        st['errs'] += 1",
+      "        if st['errs'] > st['max']: st['lost'] = True",
+      "    st['i'] += 1",
+      "    if not st['lost'] and st['i'] >= len(st['seq']): st['done'] = True",
+      "    st['hold'] = now + 0.35",
+      "    st['dead'] = now + 0.35 + st['t']",
+      "    st['left'] = 1.0",
+      "    renpy.restart_interaction()",
+      "def vne_qte_tick(st):",
+      "    import time",
+      "    now = time.time()",
+      "    if st['done'] or st['lost'] or now < st['hold']: return",
+      "    st['flash'] = None",
+      "    st['left'] = max(0.0, min(1.0, (st['dead'] - now) / st['t']))",
+      "    if now >= st['dead']: vne_qte_next(st, False)",
+      "def vne_qte_key(st, k):",
+      "    if st['i'] < len(st['seq']): vne_qte_next(st, st['seq'][st['i']] == k)",
+      "VNE_MEM_SYM = [(e, '#ffffff') for e in ['🍎', '⭐', '🔑', '🎵', '🌸', '💎', '🔥', '🍀', '🌙', '🎲', '👑', '🐱']]",
+      "def vne_mem_new(n, mistakes):",
+      "    import random",
+      "    order = list(range(n)) * 2",
+      "    random.shuffle(order)",
+      "    return {'order': order, 'open': [], 'sel': [], 'errs': 0, 'max': mistakes, 'busy': False, 'lost': False}",
+      "def vne_mem_grid(n, w, h):",
+      "    best = None",
+      "    for cols in range(2, 9):",
+      "        rows = (n + cols - 1) // cols",
+      "        ch = min((h * 0.72 - 14 * (rows - 1)) / rows, (w * 0.88 - 14 * (cols - 1)) / cols / 0.8)",
+      "        if best is None or ch > best[3]: best = (cols, rows, int(ch * 0.8), int(ch))",
+      "    return best",
+      "def vne_mem_click(st, i):",
+      "    if st['busy'] or st['lost'] or i in st['sel'] or st['order'][i] in st['open']: return",
+      "    st['sel'].append(i)",
+      "    if len(st['sel']) == 2:",
+      "        a, b = st['sel']",
+      "        if st['order'][a] == st['order'][b]:",
+      "            st['open'].append(st['order'][a])",
+      "            st['sel'] = []",
+      "        else:",
+      "            st['busy'] = True",
+      "            st['errs'] += 1",
+      "            if st['max'] and st['errs'] >= st['max']: st['lost'] = True",
+      "    renpy.restart_interaction()",
+      "def vne_mem_hide(st):",
+      "    st['sel'] = []",
+      "    st['busy'] = False",
+      "    renpy.restart_interaction()",
+      "VNE_ABC = ['АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ', 'АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ']",
+      "def vne_cf_new(text, hints, helps):",
+      "    import random",
+      "    t = text.upper()",
+      "    if any(c in 'ҐЄІЇ' for c in t): abc = VNE_ABC[1]",
+      "    elif any(c in VNE_ABC[0] for c in t): abc = VNE_ABC[0]",
+      "    else: abc = VNE_ABC[2]",
+      "    used = [c for c in abc if c in t]",
+      "    perm = list(abc)",
+      "    while True:",
+      "        random.shuffle(perm)",
+      "        if all(a != b for a, b in zip(abc, perm)): break",
+      "    enc = dict(zip(abc, perm))",
+      "    g = {}",
+      "    for p in random.sample(used, max(0, min(hints, len(used) - 1))): g[enc[p]] = p",
+      "    words = [[(enc[c] if c in abc else c, c in abc) for c in w] for w in t.split()]",
+      "    st = {'abc': abc, 'enc': enc, 'used': used, 'words': words, 'g': g, 'fixed': list(g.keys()), 'sel': None, 'help': helps, 'done': False}",
+      "    vne_cf_pick(st)",
+      "    return st",
+      "def vne_cf_order(st):",
+      "    r = []",
+      "    for w in st['words']:",
+      "        for c, ok in w:",
+      "            if ok and c not in r: r.append(c)",
+      "    return r",
+      "def vne_cf_pick(st):",
+      "    for c in vne_cf_order(st):",
+      "        if c not in st['g']:",
+      "            st['sel'] = c",
+      "            return",
+      "    st['sel'] = None",
+      "def vne_cf_check(st):",
+      "    st['done'] = all(st['g'].get(st['enc'][p]) == p for p in st['used'])",
+      "def vne_cf_sel(st, c):",
+      "    if st['done'] or c in st['fixed']: return",
+      "    st['sel'] = c",
+      "    renpy.restart_interaction()",
+      "def vne_cf_put(st, p):",
+      "    c = st['sel']",
+      "    if st['done'] or c is None or c in st['fixed']: return",
+      "    for k in list(st['g'].keys()):",
+      "        if st['g'][k] == p and k not in st['fixed']: del st['g'][k]",
+      "    st['g'][c] = p",
+      "    vne_cf_check(st)",
+      "    if not st['done']: vne_cf_pick(st)",
+      "    renpy.restart_interaction()",
+      "def vne_cf_erase(st):",
+      "    c = st['sel']",
+      "    if c is not None and c not in st['fixed'] and c in st['g']: del st['g'][c]",
+      "    renpy.restart_interaction()",
+      "def vne_cf_help(st):",
+      "    if st['done'] or st['help'] <= 0: return",
+      "    dec = dict((v, k) for k, v in st['enc'].items())",
+      "    todo = [c for c in vne_cf_order(st) if st['g'].get(c) != dec[c]]",
+      "    if not todo: return",
+      "    c = st['sel'] if st['sel'] in todo else todo[0]",
+      "    for k in list(st['g'].keys()):",
+      "        if st['g'][k] == dec[c]: del st['g'][k]",
+      "    st['g'][c] = dec[c]",
+      "    st['fixed'].append(c)",
+      "    st['help'] -= 1",
+      "    vne_cf_check(st)",
+      "    if not st['done']: vne_cf_pick(st)",
+      "    renpy.restart_interaction()",
+      "def vne_cf_wrong(st, c):",
+      "    dec = dict((v, k) for k, v in st['enc'].items())",
+      "    return c in st['g'] and st['g'][c] != dec[c]",
+    ]) emit(1, l);
+    out.push("");
+    const BW = `int(${W} * 0.55)`;
+    // шкала-тайминг
+    out.push('screen vne_mg_timing(zone=0.15, speed=1.5, hits=1, tries=3, title="", cancel=True, bg=None):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default st = vne_tm_new(zone, speed, hits, tries)",
+      "if bg:", `    add Transform(bg, xysize=(${W}, ${H}))`,
+      'add Solid("#000000aa")',
+      'use vne_mg_top(title, None, ("Попаданий: %d / %d" % (st["hits"], st["need"])) if st["need"] > 1 else "")',
+      "frame:",
+      "    xalign 0.5 yalign 0.55 padding (40, 32)",
+      '    background Solid("#1e2026f2")',
+      "    vbox:",
+      "        spacing 22",
+      "        fixed:",
+      `            xysize (${BW}, 60)`,
+      `            add Solid("#0b0c10", xysize=(${BW}, 60))`,
+      `            add Solid(("#7affb0" if st["flash"] == "ok" else "#ffd27a"), xysize=(max(6, int(st["zw"] * ${BW})), 60)) xpos int(st["z0"] * ${BW})`,
+      `            add Solid(("#ff7a7a" if st["flash"] == "bad" else "#f4f4f4"), xysize=(8, 76)) xpos int(st["p"] * ${BW}) - 4 ypos -8`,
+      '        text ("Есть!" if st["flash"] == "ok" else "Мимо!" if st["flash"] == "bad" else ("Промахов можно: %d" % (st["tries"] - st["miss"])) if st["tries"] else "Пробел или клик — остановить") size 24 color ("#7affb0" if st["flash"] == "ok" else "#ff7a7a" if st["flash"] == "bad" else "#c8ccd8") xalign 0.5',
+      '        textbutton "Стоп!" style "vne_mg_btn" xalign 0.5 action Function(vne_tm_press, st) sensitive not (st["done"] or st["lost"])',
+      'if not (st["done"] or st["lost"]):',
+      "    timer 0.02 repeat True action Function(vne_tm_tick, st)",
+      '    key "K_SPACE" action Function(vne_tm_press, st)',
+      '    key "K_RETURN" action Function(vne_tm_press, st)',
+      'if st["done"]:', "    timer 1.0 action Return(True)",
+      'if st["lost"]:', "    timer 1.0 action Return(False)",
+      'if cancel and not st["done"]:', '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
+    // быстрые нажатия
+    out.push('screen vne_mg_qte(n=5, t=1.5, mistakes=0, mode="arrows", title="", cancel=True, bg=None):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default st = vne_qte_new(n, t, mistakes, mode)",
+      '$ ks = VNE_QTE_SETS.get(st["mode"], VNE_QTE_SETS["arrows"])',
+      '$ cur = st["seq"][st["i"]] if st["i"] < len(st["seq"]) else None',
+      "if bg:", `    add Transform(bg, xysize=(${W}, ${H}))`,
+      'add Solid("#000000aa")',
+      'use vne_mg_top(title, None, "%d / %d" % (min(st["i"], len(st["seq"])), len(st["seq"])) + (("   Ошибок: %d / %d" % (st["errs"], st["max"])) if st["max"] else ""))',
+      'if st["mode"] == "click":',
+      '    if cur is not None and not st["flash"]:',
+      "        vbox:",
+      '            pos (st["pts"][st["i"]][0], st["pts"][st["i"]][1]) anchor (0.5, 0.5) spacing 8',
+      '            textbutton "●" xysize (130, 130) padding (0, 0) background None text_size 120 text_font "DejaVuSans.ttf" text_xalign 0.5 text_yalign 0.5 text_color "#ffd27a" text_hover_color "#ffffff" text_outlines [(4, "#000000aa", 0, 0)] action Function(vne_qte_next, st, True)',
+      "            fixed:",
+      "                xysize (130, 10)",
+      '                add Solid("#0b0c10", xysize=(130, 10))',
+      '                add Solid("#ffd27a", xysize=(max(1, int(130 * st["left"])), 10))',
+      'else:',
+      "    frame:",
+      "        xalign 0.5 yalign 0.5 padding (50, 36)",
+      '        background Solid("#1e2026f2")',
+      "        vbox:",
+      "            spacing 20",
+      '            text (ks[cur][1] if cur is not None else ("✔" if st["done"] else "✘")) size 150 font "DejaVuSans.ttf" xalign 0.5 color ("#7affb0" if st["flash"] == "ok" or st["done"] else "#ff7a7a" if st["flash"] == "bad" or st["lost"] else "#ffd27a")',
+      "            fixed:",
+      "                xysize (360, 14)",
+      '                add Solid("#0b0c10", xysize=(360, 14))',
+      '                add Solid(("#ff7a7a" if st["left"] < 0.3 else "#ffd27a"), xysize=(max(1, int(360 * st["left"])), 14))',
+      '            text ("Жмите клавишу на экране" if not (st["done"] or st["lost"]) else "Получилось!" if st["done"] else "Не успели") size 22 color "#c8ccd8" xalign 0.5',
+      '    if not (st["done"] or st["lost"]):',
+      "        for j, kk in enumerate(ks):",
+      "            key kk[0] action Function(vne_qte_key, st, j)",
+      'if not (st["done"] or st["lost"]):',
+      "    timer 0.03 repeat True action Function(vne_qte_tick, st)",
+      'if st["done"]:', "    timer 1.0 action Return(True)",
+      'if st["lost"]:', "    timer 1.0 action Return(False)",
+      'if cancel and not st["done"]:', '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
+    // мемори: faces = [(картинка или None, символ, цвет)]
+    out.push('screen vne_mg_memory(faces, mistakes=0, limit=0, back=None, title="", cancel=True, bg=None):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default st = vne_mem_new(len(faces), mistakes)",
+      `default g = vne_mem_grid(len(faces) * 2, ${W}, ${H})`,
+      "default t = limit",
+      '$ done = len(st["open"]) == len(faces)',
+      "if bg:", `    add Transform(bg, xysize=(${W}, ${H}))`,
+      'add Solid("#000000aa")',
+      'use vne_mg_top(title, t if limit and not done else None, ("Ошибок: %d / %d" % (st["errs"], mistakes)) if mistakes else ("Пар: %d / %d" % (len(st["open"]), len(faces))))',
+      "grid g[0] g[1]:",
+      "    xalign 0.5 yalign 0.58 spacing 14",
+      "    for i in range(g[0] * g[1]):",
+      '        if i < len(st["order"]):',
+      '            $ f = faces[st["order"][i]]',
+      '            $ up = i in st["sel"] or st["order"][i] in st["open"]',
+      "            button:",
+      "                xysize (g[2], g[3]) padding (0, 0)",
+      '                background Solid("#2a2d38" if not up else "#3a3f4f" if st["order"][i] not in st["open"] else "#24382e")',
+      '                hover_background Solid("#3d4256" if not up else "#3a3f4f" if st["order"][i] not in st["open"] else "#24382e")',
+      "                action Function(vne_mem_click, st, i)",
+      "                if up:",
+      "                    if f[0]:",
+      '                        add Transform(f[0], fit="contain", xysize=(g[2] - 14, g[3] - 14)) align (0.5, 0.5)',
+      "                    else:",
+      '                        text f[1] size int(min(g[2], g[3]) * 0.6) color f[2] align (0.5, 0.5)',
+      "                elif back:",
+      "                    add Transform(back, xysize=(g[2], g[3]))",
+      "                else:",
+      '                    text "?" size int(g[3] * 0.4) color "#ffd27a" align (0.5, 0.5)',
+      "        else:",
+      "            null",
+      'if st["busy"]:', '    timer 0.8 action Function(vne_mem_hide, st)',
+      'elif st["lost"]:', "    timer 0.4 action Return(False)",
+      "if limit and not done:",
+      '    timer 1.0 repeat True action If(t > 1, SetScreenVariable("t", t - 1), Return(False))',
+      "if done:", "    timer 1.0 action Return(True)",
+      "if cancel and not done:", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
+    // шифр: замена букв
+    out.push('screen vne_mg_cipher(text, hints=3, helps=2, wrong=False, title="", cancel=True, bg=None):');
+    for (const l of [
+      "modal True", "zorder 150",
+      "default st = vne_cf_new(text, hints, helps)",
+      "if bg:", `    add Transform(bg, xysize=(${W}, ${H}))`,
+      'add Solid("#000000aa")',
+      "use vne_mg_top(title)",
+      "frame:",
+      `    xalign 0.5 yalign 0.55 padding (36, 28) xmaximum int(${W} * 0.92)`,
+      '    background Solid("#1e2026f2")',
+      "    vbox:",
+      "        spacing 22",
+      "        hbox:",
+      `            box_wrap True spacing 30 xalign 0.5 xmaximum int(${W} * 0.86)`,
+      '            for w in st["words"]:',
+      "                hbox:",
+      "                    spacing 4",
+      "                    for c, ok in w:",
+      "                        if ok:",
+      "                            vbox:",
+      "                                spacing 2",
+      '                                text (st["g"].get(c, "_")) size 36 xalign 0.5 substitute False color ("#7affb0" if st["done"] else "#ff7a7a" if wrong and vne_cf_wrong(st, c) else "#ffffff" if c in st["fixed"] else "#ffd27a")',
+      "                                button:",
+      "                                    xsize 34 padding (0, 2) xalign 0.5",
+      '                                    background Solid("#ffd27a" if c == st["sel"] else "#2a2d38")',
+      '                                    hover_background Solid("#3d4256")',
+      "                                    action Function(vne_cf_sel, st, c)",
+      '                                    text c size 20 xalign 0.5 substitute False color ("#0b0c10" if c == st["sel"] else "#c8ccd8")',
+      "                        else:",
+      '                            text c size 36 substitute False color "#c8ccd8" yalign 0.0',
+      '        text ("Расшифровано!" if st["done"] else "Нижние буквы — шифр. Выберите букву шифра и нажмите, какая это буква на самом деле.") size 22 xalign 0.5 text_align 0.5 color ("#7affb0" if st["done"] else "#c8ccd8")',
+      '        if not st["done"]:',
+      "            vpgrid:",
+      `                cols (11 if len(st["abc"]) > 26 else 13) spacing 6 xalign 0.5`,
+      '                for p in st["abc"]:',
+      '                    textbutton p style "vne_mg_btn" xysize (56, 52) padding (0, 0) text_size 26 action Function(vne_cf_put, st, p) sensitive (st["sel"] is not None)',
+      "            hbox:",
+      "                spacing 16 xalign 0.5",
+      '                textbutton "Стереть" style "vne_mg_btn" action Function(vne_cf_erase, st) sensitive (st["sel"] in st["g"] and st["sel"] not in st["fixed"])',
+      '                if st["help"] > 0:',
+      '                    textbutton ("Подсказка (%d)" % st["help"]) style "vne_mg_btn" action Function(vne_cf_help, st)',
+      'if st["done"]:', "    timer 1.6 action Return(True)",
+      'if cancel and not st["done"]:', '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96',
+    ]) emit(1, l);
+    out.push("");
     // оформление из «Интерфейс → Мини-игры»: подменяем цвета и фоны в экранах выше
     let kind = "", MG0 = MG;
     for (let i = mgFrom; i < out.length; i++) {
@@ -2267,7 +2590,7 @@ function generate(project) {
         l = l.replace(/^(\s*use vne_mg_top\(.*)\)\s*$/, (_, a) => `${a}, tc="${mc("title")}", ts=${Math.max(10, Math.floor(num(MG.titleSize, 40)))}, tx="${mc("text")}", tb="${mc("bad")}")`);
       }
       if (["torn", "pipes", "puzzle"].includes(kind)) l = l.replace('add Solid("#15161cf4")', `add ${backOf(kind)}`);
-      if (kind === "code") l = l.replace('add Solid("#000000aa")', (MG.images || {}).code || MG.backImage ? `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${backOf("code")})\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")`);
+      if (["code", "timing", "qte", "memory", "cipher"].includes(kind)) l = l.replace('add Solid("#000000aa")', (MG.images || {})[kind] || MG.backImage ? `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${backOf(kind)})\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")`);
       if (kind === "present") l = l.replace('add Solid("#000000c0")', (MG.images || {}).present || MG.backImage ? `add ${backOf("present")}\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), 75)}")`);
       if (kind === "code") l = l.replace(/"#0b0c10"/, `"${mc("display")}"`);
       if (kind === "board") l = l.replace('"#6b4c33"', `"${mc("boardBg")}"`).replace(/"#f3ead2"|"#fff8e4"/g, `"${mc("card")}"`).replace(/"#d33a2c"|"#b52a1f"/g, `"${mc("thread")}"`);
@@ -4228,7 +4551,7 @@ function generate(project) {
           break;
         }
         case "game": {
-          const k = ["code", "find", "puzzle", "present", "board", "search", "pipes"].includes(ln.kind) ? ln.kind : "code";
+          const k = ["code", "find", "puzzle", "present", "board", "search", "pipes", "timing", "qte", "memory", "cipher"].includes(ln.kind) ? ln.kind : "code";
           const common = `title=${py(ln.title || "")}, cancel=${ln.cancel === false ? "False" : "True"}`;
           let call = null;
           // мини-игра не настроена: предупреждение в редакторе и подсказка в самой игре, чтобы не проходила молча
@@ -4236,7 +4559,22 @@ function generate(project) {
             warnings.push(`${where}: ${why} — игра пропущена.`);
             emit(1, `$ renpy.notify(${py("Мини-игра пропущена: " + why)})`);
           };
-          if (k === "present") {
+          const bgArg = `bg=${ln.bg ? py(ln.bg) : "None"}`;
+          const N = (v, d, lo, hi) => Math.max(lo, Math.min(hi, num(v === "" || v == null ? d : v, d)));
+          if (k === "timing") {
+            call = `call screen vne_mg_timing(zone=${(N(ln.zone, 15, 3, 60) / 100).toFixed(3)}, speed=${N(ln.speed, 1.5, 0.3, 5)}, hits=${Math.floor(N(ln.hits, 1, 1, 20))}, tries=${Math.floor(N(ln.tries, 3, 0, 99))}, ${common}, ${bgArg})`;
+          } else if (k === "qte") {
+            const mode = ["arrows", "letters", "click"].includes(ln.mode) ? ln.mode : "arrows";
+            call = `call screen vne_mg_qte(n=${Math.floor(N(ln.n, 5, 1, 30))}, t=${N(ln.time, 1.5, 0.3, 10)}, mistakes=${Math.floor(N(ln.mistakes, 0, 0, 30))}, mode=${py(mode)}, ${common}, ${bgArg})`;
+          } else if (k === "memory") {
+            const imgs = (ln.imgs || []).map(x => String(x || "").trim()).filter(Boolean).slice(0, 12);
+            const faces = imgs.length >= 2 ? imgs.map(x => `(${py(x)}, "", "#ffffff")`) : Array.from({ length: Math.floor(N(ln.pairs, 6, 2, 12)) }, (_, i) => `(None, VNE_MEM_SYM[${i}][0], VNE_MEM_SYM[${i}][1])`);
+            call = `call screen vne_mg_memory(faces=[${faces.join(", ")}], mistakes=${Math.floor(N(ln.mistakes, 0, 0, 99))}, limit=${Math.floor(N(ln.limit, 0, 0, 3600))}, back=${ln.back ? py(ln.back) : "None"}, ${common}, ${bgArg})`;
+          } else if (k === "cipher") {
+            const text = String(ln.text || "").replace(/[\[\]{}]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
+            if (!/\p{L}/u.test(text)) { skipGame(`в «Шифре» нет текста`); break; }
+            call = `call screen vne_mg_cipher(text=${py(text)}, hints=${Math.floor(N(ln.hints, 3, 0, 30))}, helps=${Math.floor(N(ln.helps, 2, 0, 30))}, wrong=${ln.showWrong ? "True" : "False"}, ${common}, ${bgArg})`;
+          } else if (k === "present") {
             const right = (ln.right || []).map(id => items.find(x => x.id === id)).filter(Boolean);
             if (!right.length) { skipGame(`в «Предъявить улику» не отмечена верная улика`); break; }
             call = `call screen vne_mg_present(right=[${right.map(it => py(itemKey(it))).join(", ")}], tries=${Math.max(0, Math.floor(num(ln.tries)))}, wrong=${py(ln.wrong || "")}, ${common})`;

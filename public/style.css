@@ -901,3 +901,10 @@ input.cond-ok { border-color: #4caf7a !important; }
 .rel-tools select { width: auto; }
 .rel-warn { color: #e8c060; font-size: 12px; }
 .rel-svg { cursor: grab; }
+.mg-tm { position: relative; height: 26px; background: #0b0c10; border-radius: 4px; margin: 4px 0 8px; overflow: hidden; }
+.mg-tm-zone { position: absolute; top: 0; bottom: 0; background: #ffd27a; }
+.mg-tm-cur { position: absolute; top: -2px; bottom: -2px; width: 5px; margin-left: -2px; background: #f4f4f4; animation: mgtm 1.5s linear infinite alternate; }
+@keyframes mgtm { from { left: 0; } to { left: 100%; } }
+.mg-mem { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.mg-mem-card { width: 44px; height: 56px; border-radius: 5px; background: #2a2d38 center/contain no-repeat; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.mg-cipher { font-family: monospace; font-size: 15px; letter-spacing: 2px; color: #ffd27a; background: #0b0c10; padding: 8px 10px; border-radius: 4px; word-break: break-word; }

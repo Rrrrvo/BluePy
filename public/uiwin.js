@@ -697,6 +697,33 @@ function mgPreview() {
     stage.append(abs(grid, "left:50%;top:55%;transform:translate(-50%,-50%)"));
     stage.append(abs(T("Время: 42", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;left:3%"));
   }
+  const panel = (kids, css = "") => stage.append(abs(h("div", { style: panelCss() + `padding:${px(28)} ${px(36)};display:flex;flex-direction:column;gap:${px(18)};align-items:center;` + css }, ...kids), "left:50%;top:55%;transform:translate(-50%,-50%)"));
+  if (kind === "timing") {
+    const bw = GW() * 0.55;
+    panel([h("div", { style: `position:relative;width:${px(bw)};height:${px(60)};background:${v("display")}` },
+        h("div", { style: `position:absolute;left:${px(bw * 0.55)};width:${px(bw * 0.15)};top:0;bottom:0;background:${v("accent")}` }),
+        h("div", { style: `position:absolute;left:${px(bw * 0.3)};width:${px(8)};top:-${px(8)};bottom:-${px(8)};background:#f4f4f4` })),
+      T("Промахов можно: 3", 24, v("muted")), h("div", { style: btnCss(false) }, "Стоп!")]);
+  }
+  if (kind === "qte") {
+    panel([T("→", 150, v("accent"), "line-height:1"), h("div", { style: `width:${px(360)};height:${px(14)};background:${v("display")}` }, h("div", { style: `width:60%;height:100%;background:${v("accent")}` })),
+      T("Жмите клавишу на экране", 22, v("muted"))], `padding:${px(36)} ${px(50)}`);
+    stage.append(abs(T("2 / 5", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;right:3%"));
+  }
+  if (kind === "memory") {
+    const cw = 110, ch = 138;
+    stage.append(abs(h("div", { style: `display:grid;grid-template-columns:repeat(4,${px(cw)});gap:${px(14)}` },
+      ...Array.from({ length: 8 }, (_, i) => h("div", { style: `height:${px(ch)};background:${i === 2 || i === 5 ? "#24382e" : v("btn")};display:flex;align-items:center;justify-content:center;font-size:${px(i === 2 || i === 5 ? 60 : 44)};color:${v("accent")}` }, i === 2 || i === 5 ? "🍎" : "?"))),
+      "left:50%;top:58%;transform:translate(-50%,-50%)"));
+    stage.append(abs(T("Пар: 1 / 4", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;right:3%"));
+  }
+  if (kind === "cipher") {
+    const L = (g, c, sel) => h("div", { style: `display:flex;flex-direction:column;align-items:center;gap:${px(2)}` }, T(g, 36, g === "_" ? v("accent") : v("text")),
+      h("div", { style: `width:${px(34)};text-align:center;background:${sel ? v("accent") : v("btn")};font-size:${px(20)};color:${sel ? v("display") : v("muted")}` }, c));
+    panel([h("div", { style: `display:flex;gap:${px(4)}` }, L("Н", "Щ"), L("О", "Д"), L("_", "К", true), L("Ь", "Ж")),
+      T("Выберите букву шифра и нажмите, какая это буква", 22, v("muted")),
+      h("div", { style: `display:grid;grid-template-columns:repeat(11,${px(56)});gap:${px(6)}` }, ..."АБВГДЕЁЖЗИЙ".split("").map((c, i) => h("div", { style: btnCss(i === 3) + `;padding:0;height:${px(52)};display:flex;align-items:center;justify-content:center;font-size:${px(26)}` }, c)))]);
+  }
   if (onScene) {
     const box = (x, y, w, hh, done) => stage.append(abs(h("div", { style: `border:2px ${done ? "solid" : "dashed"} ${done ? v("ok") : "#ffffff55"}` }), `left:${x}%;top:${y}%;width:${w}%;height:${hh}%`));
     box(14, 40, 14, 22, true); box(55, 52, 12, 18, false);
