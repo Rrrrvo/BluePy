@@ -61,10 +61,20 @@ function fixCond(src) {
   }
   return parts.join("").trim();
 }
-function eventCond(ev) {
+// проверка условия для подсказок в редакторе: что получится и какие имена неизвестны
+function checkCond(src, project) {
+  const stats = (project && project.stats) || [];
+  const prev = CONDX;
+  CONDX = { names: stats.filter(x => String(x.name || "").trim()).map(x => [String(x.name).trim(), ident(x.var || x.id, "stat")]).sort((a, b) => b[0].length - a[0].length), bad: new Map() };
+  const fixed = fixCond(src);
+  const bad = [...CONDX.bad.keys()];
+  CONDX = prev;
+  return { fixed, bad };
+}
+function eventCond(ev, noChance = false) {
   const parts = [];
   const ch = Number(ev.chance);
-  if (ev.chance !== "" && ev.chance != null && !isNaN(ch) && ch < 100) parts.push(`renpy.random.randint(1, 100) <= ${Math.max(0, ch)}`);
+  if (!noChance && ev.chance !== "" && ev.chance != null && !isNaN(ch) && ch < 100) parts.push(`renpy.random.randint(1, 100) <= ${Math.max(0, ch)}`);
   if (ev.periods && ev.periods.length) parts.push(`vne_period in (${ev.periods.join(", ")},)`);
   if (ev.weekdays && ev.weekdays.length) parts.push(`vne_weekday() in (${ev.weekdays.join(", ")},)`);
   if (ev.dayFrom !== "" && ev.dayFrom != null) parts.push(`vne_day >= ${num(ev.dayFrom)}`);
@@ -382,6 +392,9 @@ function generate(project) {
     return labelOf[id];
   };
   const emit = (indent, text) => out.push("    ".repeat(indent) + text);
+  // откуда взялась строка кода: для перехода от ошибки Ren'Py к месту в редакторе
+  const origin = [];
+  const mark = o => origin.push([out.length + 1, o]);
 
   out.push("# Сгенерировано визуальным редактором. Не правьте вручную — изменения перезапишутся.");
   out.push("# Свой код держите в отдельных .rpy-файлах или в блоках «Код» внутри редактора.");
@@ -840,6 +853,7 @@ function generate(project) {
   out.push(`default vne_day = ${num(cal.startDay, 1)}`);
   out.push(`default vne_period = ${Math.min(num(cal.startPeriod), Math.max(0, cal.periods.length - 1))}`);
   out.push("default vne_seen = set()");
+  if (maps.some(m => m.markHere)) out.push("default vne_here = {}");
   out.push("default vne_hud_visible = True");
   out.push("default vne_in_mg = False");
   const items = project.items || [], quests = project.quests || [], shops = project.shops || [], notes = project.notes || [];
@@ -975,6 +989,25 @@ function generate(project) {
   });
   emit(1, "]");
   emit(1, "");
+  // «!» на карте: есть ли в локации событие, которое сейчас может сработать (шанс не учитываем)
+  if (maps.some(m => m.markEvents)) {
+    emit(1, "VNE_EV_PEEK = [");
+    events.forEach(({ ev, where }, i) => {
+      if (!(ev.target && labelOf[ev.target])) return;
+      emit(2, `(${py(ev.id || "ev" + i)}, ${py(where)}, lambda: ${eventCond(ev, true)}, ${ev.once ? "True" : "False"}),`);
+    });
+    emit(1, "]");
+    emit(1, "def vne_ev_peek(where):");
+    emit(2, "for eid, ewhere, test, once in VNE_EV_PEEK:");
+    emit(3, "if ewhere != where or (once and eid in store.vne_seen):");
+    emit(4, "continue");
+    emit(3, "try:");
+    emit(4, "if test(): return True");
+    emit(3, "except Exception:");
+    emit(4, "pass");
+    emit(2, "return False");
+    emit(1, "");
+  }
   emit(1, "def vne_pick_event(where):");
   emit(2, "for eid, ewhere, test, once, lbl in VNE_EVENTS:");
   emit(3, "if ewhere != where or (once and eid in store.vne_seen):");
@@ -3855,6 +3888,7 @@ function generate(project) {
 
   // --- сцены ---
   for (const s of scenes) {
+    mark({ scene: s.id, line: -1 });
     const where = `Сцена «${s.title || labelOf[s.id]}»`;
     out.push(`label ${labelOf[s.id]}:`);
     sceneLine[s.id] = out.length + 1;
@@ -3873,7 +3907,8 @@ function generate(project) {
     }
     let terminated = false, count = 0;
 
-    for (const ln of s.lines || []) {
+    for (const [lnIdx, ln] of (s.lines || []).entries()) {
+      mark({ scene: s.id, line: lnIdx });
       const before = out.length;
       terminated = false;
       switch (ln.type) {
@@ -4260,6 +4295,7 @@ function generate(project) {
     if (!terminated) emit(1, "return");
     out.push("");
   }
+  mark(null);
 
   // --- карты ---
   const pct = v => (num(v) / 100).toFixed(4);
@@ -4299,7 +4335,9 @@ function generate(project) {
       idle: c || loc.hlIdle != null ? a(loc.hlIdle, 9) : old(loc.idle) || "#ffffff18",
       hover: c || loc.hlHover != null ? a(loc.hlHover, 31) : old(loc.hover) || "#ffffff50" };
   };
+  mark(null);
   for (const m of maps) {
+    mark({ map: m.id });
     const where = `Карта «${m.name}»`;
     const scr = labelOf[m.id];
     out.push(`screen ${scr}():`);
@@ -4311,6 +4349,7 @@ function generate(project) {
     else emit(1, 'add Solid("#1b1d24")');
     if (m.showTitle !== false) emit(1, `text ${label(m.name)} xalign 0.5 ypos 24 size ${num(WC.titleSize, 36)} color "${wc(WC.title, "#ffffff")}" outlines [(2, "#000000", 0, 0)]`);
     for (const loc of m.locations || []) {
+      mark({ map: m.id, loc: loc.id });
       const conds = [];
       if (loc.periods && loc.periods.length) conds.push(`vne_period in (${loc.periods.join(", ")},)`);
       if (loc.cond && loc.cond.trim()) conds.push(`(${fixCond(loc.cond)})`);
@@ -4374,6 +4413,59 @@ function generate(project) {
           emit(ind + 4, `text ${label(e.c.name)} size 18 xalign 0.5 color ${str(e.c.color || "#ffffff")} outlines [(2, "#000000", 0, 0)]`);
         }
       }
+      // отметки: «!» — здесь ждёт событие, «вы здесь» — где игрок был последний раз
+      const bx = num(loc.x), by = num(loc.y), bw = num(loc.w), bh = num(loc.h);
+      if (m.markEvents && (loc.events || []).length) {
+        emit(ind, `if vne_ev_peek(${py(loc.id)}):`);
+        emit(ind + 1, "frame:");
+        emit(ind + 2, `xpos int(${W} * ${pct(bx + bw)}) ypos int(${H} * ${pct(by)}) anchor (0.5, 0.5) padding (13, 1) background Solid("#ffd27a")`);
+        emit(ind + 2, 'text "!" size 30 bold True color "#1d2030"');
+      }
+      if (m.markHere) {
+        emit(ind, `if vne_here.get(${py(m.id)}) == ${py(loc.id)}:`);
+        emit(ind + 1, "frame:");
+        emit(ind + 2, `xpos int(${W} * ${pct(bx + bw / 2)}) ypos int(${H} * ${pct(by)}) anchor (0.5, 1.0) padding (10, 4) background Solid("#000000b0")`);
+        emit(ind + 2, `text ${label(String(m.hereText || "").trim() || "вы здесь")} size 18 color "#ffd27a"`);
+      }
+      // закрытая локация (не то время или не выполнено условие): серая, с подписью, клик — подсказка
+      if (conds.length && loc.lockMode === "show") {
+        const cap = String(loc.lockText || "").trim() || "Закрыто";
+        const pos = `(int(${W} * ${pct(loc.x)}), int(${H} * ${pct(loc.y)}))`;
+        const size = `(int(${W} * ${pct(loc.w)}), int(${H} * ${pct(loc.h)}))`;
+        emit(1, "else:");
+        let cx = bx + bw / 2, cy = by + bh / 2;
+        if (loc.kind === "image" && loc.image) {
+          const grey = `Transform(${str(loc.image)}, xysize=${size}, matrixcolor=SaturationMatrix(0.0) * BrightnessMatrix(-0.25))`;
+          emit(2, "imagebutton:");
+          emit(3, `pos ${pos}`);
+          emit(3, `idle ${grey}`);
+          emit(3, `hover ${grey}`);
+          emit(3, `focus_mask Transform(${str(loc.image)}, xysize=${size})`);
+          emit(3, `action Notify(${label(cap)})`);
+          cy = by + bh;
+        } else if (isPoly(loc)) {
+          const w = bw || 1, hh = bh || 1;
+          const rel = `[${loc.pts.map(([x, y]) => `(${((num(x) - bx) / w).toFixed(4)}, ${((num(y) - by) / hh).toFixed(4)})`).join(", ")}]`;
+          emit(2, "imagebutton:");
+          emit(3, `pos ${pos}`);
+          emit(3, `idle Transform(VnePoly(${rel}, "#505050", ${size}), alpha=0.45)`);
+          emit(3, `hover Transform(VnePoly(${rel}, "#505050", ${size}), alpha=0.55)`);
+          emit(3, `focus_mask VnePoly(${rel}, "#ffffff", ${size})`);
+          emit(3, `action Notify(${label(cap)})`);
+          cx = loc.pts.reduce((a, p) => a + num(p[0]), 0) / loc.pts.length; cy = loc.pts.reduce((a, p) => a + num(p[1]), 0) / loc.pts.length;
+        } else {
+          emit(2, "button:");
+          emit(3, `pos ${pos}`);
+          emit(3, `xysize ${size}`);
+          emit(3, 'background Solid("#20202099")');
+          emit(3, 'hover_background Solid("#202020b0")');
+          emit(3, `action Notify(${label(cap)})`);
+        }
+        emit(2, "vbox:");
+        emit(3, `xpos int(${W} * ${pct(cx)}) ypos int(${H} * ${pct(cy)}) anchor (0.5, ${loc.kind === "image" && loc.image ? "1.0" : "0.5"}) spacing 2`);
+        if (loc.showName !== false) emit(3, `text ${label(loc.name)} size 22 xalign 0.5 color "#c8c8c8" outlines [(2, "#000000", 0, 0)]`);
+        emit(3, `text ${label(cap)} size 18 xalign 0.5 color "#ffd27a" outlines [(2, "#000000", 0, 0)]`);
+      }
     }
     out.push("");
 
@@ -4386,6 +4478,7 @@ function generate(project) {
     emit(2, "jump expression _vne_ev");
     emit(1, `call screen ${scr}`);
     emit(1, "$ _vne_loc = _return");
+    if (m.markHere) emit(1, `$ vne_here[${py(m.id)}] = _vne_loc`);
     emit(1, "$ _vne_ev = vne_pick_event(_vne_loc)");
     if (!(m.locations || []).length) warnings.push(`${where}: нет ни одной локации.`);
     for (const e of npcEntries.filter(e => e.s.map === m.id)) {
@@ -4396,6 +4489,7 @@ function generate(project) {
       else { warnings.push(`Персонаж «${e.c.name}»: в расписании не выбрана сцена разговора.`); emit(2, str(e.c.name + ": ...")); }
     }
     for (const loc of m.locations || []) {
+      mark({ map: m.id, loc: loc.id });
       emit(1, `if _vne_loc == ${py(loc.id)}:`);
       if (num(loc.time) > 0) emit(2, `$ vne_advance(${num(loc.time)})`);
       emit(2, "if _vne_ev:");
@@ -4413,10 +4507,11 @@ function generate(project) {
 
   for (const [name, cond] of CONDX.bad) warnings.push(`Условие «${cond}»: неизвестное имя «${name}» — игра упадёт на этом месте. В условиях пишите латинское имя переменной (у статов — в «Статы и время»).`);
   CONDX = null;
-  return { code: out.join("\n"), warnings, sceneLine, file: OUT_FILE, labels: labelOf };
+  mark(null);
+  return { code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf };
 }
 
-const API = { BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
+const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
   SAY_DEFAULTS, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;

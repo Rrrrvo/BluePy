@@ -426,6 +426,8 @@ graph.addEventListener("wheel", e => {
 // ================= инспектор сцены =================
 function inp(obj, key, attrs = {}, structural = false) {
   const { after, ...rest } = attrs;
+  // поля условий получают подсказки и проверку (tools.js)
+  if (key === "cond") rest["data-cond"] = "1";
   return h("input", { value: obj[key] ?? "", ...rest,
     oninput: e => { obj[key] = e.target.value; after?.(e); changed(false); },
     onchange: structural ? () => renderInspector() : null });
@@ -1295,7 +1297,7 @@ function ifEditor(l, opts = {}) {
         ...cal.periods.map((p, i) => h("option", { value: i, selected: String(c.val) === String(i) }, p)))
       : c.what === "weekday" ? h("select", { class: "if-val", onchange: e => { c.val = e.target.value; changed(false); updateSum(); } },
         ...cal.weekdays.map((p, i) => h("option", { value: i, selected: String(c.val) === String(i) }, p)))
-      : c.what === "code" ? inp(c, "val", { placeholder: "напр. money >= 50 and not met_boss", style: "font-family:var(--mono)", after: updateSum })
+      : c.what === "code" ? inp(c, "val", { placeholder: "напр. money >= 50 and not met_boss", style: "font-family:var(--mono)", after: updateSum, "data-cond": "1" })
       : c.what === "chance" ? h("span", { class: "row fixed" }, inp(c, "val", { type: "number", min: "1", max: "100", class: "if-val stat-val", placeholder: "50", after: updateSum }), h("span", { class: "muted" }, "% — случайно"))
       : String(c.what).startsWith("q:") ? h("select", { class: "if-val", onchange: e => { c.val = e.target.value; changed(false); updateSum(); } },
         ...Object.entries(VNGen.QUEST_STATES).map(([k, t]) => h("option", { value: k, selected: (c.val || "active") === k }, t)))
@@ -1767,8 +1769,7 @@ async function checkErrors() {
   if (!e || e.text === shownError) return;
   shownError = e.text;
   log(`Ren'Py сообщил об ошибке (${e.file})`);
-  modal(h("h2", {}, `Ошибка Ren'Py (${e.file})`), h("pre", {}, e.text),
-    h("div", { class: "actions" }, h("button", { class: "primary", onclick: closeModal }, "Понятно")));
+  showRenpyError(e);
 }
 function conflictDialog(files, sceneId, then) {
   modal(h("h2", {}, "В проекте уже есть label start"),
@@ -1795,6 +1796,8 @@ async function lint() {
 $("#btnRun").onclick = () => runGame(null);
 $("#btnRunScene").onclick = () => sel ? runGame(sel) : toast("Сначала выберите сцену на графе", true);
 $("#btnLint").onclick = lint;
+$("#btnSearch").onclick = () => { $(".run-group").classList.remove("open"); openSearch(); };
+$("#btnScript").onclick = () => { $(".run-group").classList.remove("open"); openScriptStats(); };
 
 $("#addChar").onclick = () => { setView("chars"); newCharacter(); };
 $("#addMapSide").onclick = () => { setView("maps"); newMap(); };

@@ -134,6 +134,16 @@ function mapTodBlock(m) {
         h("option", { value: -1, selected: !(mapsState.todPrev >= 0) }, "без оттенка"),
         ...cal.periods.map((p, i) => h("option", { value: i, selected: mapsState.todPrev === i }, p)))) : null);
 }
+// локация недоступна (не то время суток или не выполнено условие): спрятать или показать серой с подписью
+function lockBlock(l) {
+  const mode = l.lockMode === "show" ? "show" : "hide";
+  return h("div", { class: "lock-box" },
+    h("div", { class: "field-label" }, "Когда недоступна (по времени суток или условию)"),
+    h("div", { class: "seg" }, ...[["hide", "спрятать"], ["show", "показать серой"]].map(([k, t]) =>
+      h("button", { class: mode === k ? "on" : "", onclick: () => { l.lockMode = k; changed(true); renderMaps(); } }, t))),
+    mode === "show" ? inp(l, "lockText", { placeholder: "подпись, напр. «Откроется вечером» или «Нужен ключ»" }) : null,
+    mode === "show" ? h("div", { class: "hint", style: "margin:2px 0 0" }, "Игрок видит локацию серой с этой подписью; клик по ней показывает подпись всплывающим сообщением.") : null);
+}
 function renderMaps() {
   const root = $("#view-maps");
   root.innerHTML = "";
@@ -209,7 +219,12 @@ function renderMaps() {
     h("div", { class: "row" },
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: m.showTitle !== false, onchange: e => { m.showTitle = e.target.checked; changed(true); } }), "Показывать название"),
       h("button", { class: "fixed", onclick: () => { m.bg = m.bg; changed(true); renderMaps(); } }, "Обновить вид")),
-    mapTodBlock(m));
+    mapTodBlock(m),
+    h("label", { class: "chk", title: "Жёлтый «!» у локации, где сейчас может сработать событие (без учёта шанса)" },
+      h("input", { type: "checkbox", checked: !!m.markEvents, onchange: e => { m.markEvents = e.target.checked; changed(true); } }), " ❗ отмечать локации, где ждёт событие"),
+    h("label", { class: "chk", title: "Над локацией, которую игрок открывал последней, — подпись «вы здесь»" },
+      h("input", { type: "checkbox", checked: !!m.markHere, onchange: e => { m.markHere = e.target.checked; changed(true); renderMaps(); } }), " 📍 «вы здесь» — где игрок был последний раз"),
+    m.markHere ? inp(m, "hereText", { placeholder: "подпись: вы здесь" }) : null);
 
   const l = curLoc();
   if (l) {
@@ -235,6 +250,7 @@ function renderMaps() {
         h("label", {}, "Если сцены нет", inp(l, "empty", { placeholder: "Здесь пока ничего не происходит." }))),
       cal.periods.length ? h("div", {}, h("div", { class: "field-label" }, "Доступна (ничего не отмечено — всегда)"), checkGroup(cal.periods, l, "periods")) : null,
       h("label", {}, "Условие видимости", inp(l, "cond", { class: "mono", placeholder: "например: vne_day >= 2" })),
+      lockBlock(l),
       h("h3", {}, "События локации", h("button", { class: "mini", onclick: () => { (l.events ||= []).push(newEvent()); changed(true); renderMaps(); } }, "+ событие")),
       h("p", { class: "hint" }, "При клике по локации срабатывает первое подходящее событие (сверху вниз) вместо сцены по умолчанию."),
       ...(l.events || []).map((ev, i) => eventEditor(ev, l.events, i, () => { changed(true); renderMaps(); }, { m, where: l.name || "локация" })));

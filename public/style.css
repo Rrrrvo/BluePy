@@ -844,3 +844,29 @@ details.newproj label.chk { margin-top: 10px; }
 .event .ev-cmds .addbar { flex-wrap: wrap; }
 .mg-obj label.chk input[type=checkbox] { flex: none; width: auto; }
 .pv-sprite.mid { bottom: auto; top: 50%; transform: translate(-50%, -50%); align-items: center; }
+
+/* подсказки в условиях */
+input.cond-bad { border-color: #e05555 !important; box-shadow: 0 0 0 1px #e0555566; }
+input.cond-warn { border-color: #d9a640 !important; }
+input.cond-ok { border-color: #4caf7a !important; }
+.cond-pop { position: fixed; z-index: 3000; background: var(--panel, #1d2030); border: 1px solid var(--line, #3a3f55); border-radius: 8px; box-shadow: 0 8px 24px #0008; padding: 4px; font-size: 12px; max-height: 320px; overflow: auto; }
+.cond-item { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 5px; cursor: pointer; }
+.cond-item span { color: var(--muted, #9aa0b4); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cond-item:hover, .cond-item.on { background: #ffffff14; }
+.cond-status { padding: 6px 8px 4px; border-top: 1px solid var(--line, #3a3f55); margin-top: 2px; line-height: 1.35; }
+.cond-status.bad { color: #ff8080; } .cond-status.warn { color: #e8c060; } .cond-status.ok { color: #7fd39e; }
+/* ошибки, поиск, статистика */
+.err-raw summary { cursor: pointer; color: var(--muted, #9aa0b4); margin: 8px 0 4px; }
+.err-raw pre { max-height: 260px; overflow: auto; font-size: 11px; }
+.line.flash-hit { outline: 2px solid #ffd27a; outline-offset: 2px; transition: outline-color .3s; }
+.modal-box.wide { width: min(860px, 94vw); }
+.search-q { width: 100%; font-size: 15px; padding: 8px 10px; margin: 6px 0 8px; }
+.search-res { max-height: 58vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.search-grp { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, #9aa0b4); margin: 10px 0 2px; }
+.search-item { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.search-item:hover { background: #ffffff10; }
+.search-item .muted { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-item mark { background: #ffd27a55; color: inherit; border-radius: 2px; }
+.stats-tbl { border-collapse: collapse; margin: 4px 0 10px; font-size: 13px; }
+.stats-tbl td { padding: 3px 18px 3px 0; }
+.stats-tbl td:first-child { color: var(--muted, #9aa0b4); }

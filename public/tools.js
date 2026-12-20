@@ -1,0 +1,342 @@
+// ================= инструменты: понятные ошибки, подсказки в условиях, поиск, сценарий и статистика =================
+
+// ---------- понятные ошибки Ren'Py ----------
+const ERR_RULES = [
+  [/NameError: name '([^']+)' is not defined/, m => `Ren'Py не знает имени «${m[1]}». Обычно это условие или код, где переменная написана по-русски, с опечаткой или ещё не объявлена. В условиях пишите латинское имя переменной — из «Статы и время» или из «Переменных» слева.`],
+  [/Say has image attributes \(([^)]*)\)/, m => `У реплики стоит эмоция (${m[1].replace(/[',]/g, " ").trim()}), а у персонажа нет спрайтов. Уберите эмоцию у реплики или задайте персонажу спрайты во вкладке «Персонажи».`],
+  [/Image '([^']+)' does not accept attributes '([^']*)'/, m => `У картинки «${m[1]}» нет варианта «${m[2]}». Скорее всего, нет файла с такой эмоцией или одеждой — проверьте имя эмоции или загрузите картинку.`],
+  [/Image '([^']+)' not found/, m => `Картинка «${m[1]}» не найдена. Проверьте имя в команде или загрузите файл в «Ресурсы».`],
+  [/Couldn't find file '([^']+)'/, m => `Файл «${m[1]}» не найден. Его удалили или переименовали — выберите файл заново.`],
+  [/could not find label '([^']+)'/i, m => `Переход ведёт в сцену «${m[1]}», которой нет. Её удалили или переименовали метку — выберите сцену заново.`],
+  [/not supported between instances of '(\w+)' and '(\w+)'/, m => `Сравниваются разные типы (${m[1]} и ${m[2]}): например, текст с числом. Проверьте условие — у переменной, видимо, текстовое значение.`],
+  [/SyntaxError|invalid syntax|unexpected EOF|was never closed/, () => `Ошибка в записи условия или кода: лишний или пропущенный символ, незакрытая скобка или кавычка. Условия пишутся как «money >= 10 and vne_day == 2».`],
+  [/ZeroDivisionError/, () => `Деление на ноль в коде или условии.`],
+];
+function errLoc(text) {
+  const top = String(text).split(/-- Full Traceback/)[0];
+  const re = /File "game\/vne_script\.rpy", line (\d+)[^\n]*\n\s*([^\n]*)/g;
+  let m, last = null;
+  while ((m = re.exec(top))) last = { line: Number(m[1]), code: m[2].trim() };
+  return last;
+}
+function originAt(line) {
+  let o = null;
+  for (const [n, x] of gen.origin || []) { if (n > line) break; o = x; }
+  return o;
+}
+function placeName(o) {
+  if (!o) return "";
+  if (o.scene) {
+    const s = scene(o.scene); if (!s) return "";
+    const l = s.lines[o.line];
+    return `Сцена «${s.title || s.label}»` + (l ? ` → команда №${o.line + 1} (${TYPES[l.type] || l.type})` : "");
+  }
+  const m = mapOf(o.map); if (!m) return "";
+  const loc = o.loc && (m.locations || []).find(x => x.id === o.loc);
+  return `Карта «${m.name}»` + (loc ? ` → локация «${loc.name}»` : "");
+}
+function openPlace(o) {
+  if (!o) return;
+  if (o.scene && scene(o.scene)) {
+    setView("story"); select(o.scene);
+    if (o.line >= 0) requestAnimationFrame(() => {
+      const el = $(`#inspector .line[data-idx="${o.line}"]`);
+      if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash-hit"); setTimeout(() => el.classList.remove("flash-hit"), 2200); }
+    });
+  } else if (o.map && mapOf(o.map)) {
+    mapsState.sel = o.map; mapsState.loc = o.loc || null; setView("maps");
+  }
+}
+function showRenpyError(e) {
+  const text = String(e.text || "");
+  let why = "";
+  for (const [re, f] of ERR_RULES) { const m = text.match(re); if (m) { why = f(m); break; } }
+  const at = errLoc(text);
+  const o = at && originAt(at.line);
+  const where = placeName(o);
+  modal(h("h2", {}, "Игра остановилась с ошибкой"),
+    why ? h("p", {}, why) : h("p", { class: "muted" }, "Ren'Py сообщил об ошибке. Полный текст — ниже."),
+    where ? h("p", {}, h("b", {}, "Где: "), where) : null,
+    at && at.code ? h("p", {}, h("span", { class: "muted" }, "Строка: "), h("code", {}, at.code)) : null,
+    h("details", { class: "err-raw" }, h("summary", {}, `Полный текст ошибки (${e.file})`), h("pre", {}, text)),
+    h("div", { class: "actions" },
+      h("button", { onclick: closeModal }, "Понятно"),
+      where ? h("button", { class: "primary", onclick: () => { closeModal(); openPlace(o); } }, "Открыть это место →") : null));
+}
+
+// ---------- подсказки в полях условий ----------
+const COND_KW = new Set(["and", "or", "not", "in", "is", "True", "False", "None", "if", "else"]);
+const COND_FN = new Set(["renpy", "len", "min", "max", "abs", "int", "str", "float", "round", "store", "persistent", "config",
+  "vne_day", "vne_period", "vne_weekday", "vne_inv", "vne_won", "vne_has", "vne_count", "vne_qstate", "vne_seen", "vne_bres", "_return", "_vne_loc"]);
+function condSuggestions() {
+  const out = [];
+  for (const s of P.stats || []) {
+    const v = VNGen.ident(s.var || s.id, "stat");
+    out.push({ label: s.name || v, ins: v, hint: "стат · " + v });
+  }
+  for (const v of P.variables || []) if (v.name) out.push({ label: v.name, ins: v.name, hint: "переменная" });
+  out.push({ label: "vne_day", ins: "vne_day", hint: "номер дня" }, { label: "vne_period", ins: "vne_period", hint: "часть дня, с 0" },
+    { label: "vne_weekday()", ins: "vne_weekday()", hint: "день недели, с 0" }, { label: "vne_won", ins: "vne_won", hint: "победа в последней игре/бою" });
+  for (const it of P.items || []) out.push({ label: it.name || it.id, ins: `vne_has(${JSON.stringify(VNGen.itemKey(it))})`, hint: "есть предмет" });
+  for (const q of P.quests || []) out.push({ label: q.name || q.id, ins: `vne_qstate(${JSON.stringify(VNGen.questKey(q))}) == "done"`, hint: "задание выполнено" });
+  out.push({ label: "and", ins: "and", hint: "и" }, { label: "or", ins: "or", hint: "или" }, { label: "not", ins: "not", hint: "не" });
+  return out;
+}
+function condCheck(text) {
+  const src = String(text || "").trim();
+  if (!src) return { level: "", msg: "" };
+  const { fixed, bad } = VNGen.checkCond(src, P);
+  if (bad.length) return { level: "bad", msg: `✕ Неизвестно: ${bad.map(b => "«" + b + "»").join(", ")} — игра упадёт. Пишите латинское имя переменной.`, fixed };
+  // скобки и кавычки
+  const bare = fixed.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "\"\"");
+  if (/["']/.test(bare)) return { level: "bad", msg: "✕ Незакрытая кавычка.", fixed };
+  let depth = 0; for (const ch of bare) { if (ch === "(") depth++; if (ch === ")") depth--; if (depth < 0) break; }
+  if (depth !== 0) return { level: "bad", msg: "✕ Не хватает скобки ( или ).", fixed };
+  // латинские имена, которых редактор не знает — может быть опечатка (или ваша переменная из своего .rpy)
+  const known = new Set([...COND_KW, ...COND_FN, ...(P.stats || []).map(s => VNGen.ident(s.var || s.id, "stat")), ...(P.variables || []).map(v => v.name)]);
+  const unknown = [];
+  for (const m of bare.matchAll(/(^|[^\w.])([A-Za-z_]\w*)/g)) if (!known.has(m[2]) && !unknown.includes(m[2])) unknown.push(m[2]);
+  const note = fixed !== src ? ` В игре будет: ${fixed}` : "";
+  if (unknown.length) return { level: "warn", msg: `⚠ Редактор не знает: ${unknown.join(", ")} — проверьте, нет ли опечатки.${note}`, fixed };
+  return { level: "ok", msg: "✓ Условие понятно" + (note ? "." + note : ""), fixed };
+}
+let condPop = null;
+function condPopClose() { condPop?.el.remove(); condPop = null; }
+function condWord(inp) {
+  const pos = inp.selectionStart ?? inp.value.length;
+  const m = inp.value.slice(0, pos).match(/(?<![\p{L}\p{N}_])[\p{L}_][\p{L}\p{N}_]*$/u);
+  return { word: m ? m[0] : "", start: m ? pos - m[0].length : pos, end: pos };
+}
+function condRender(inp) {
+  let st = condCheck(inp.value);
+  // слово, которое ещё печатается, не ругаем — пока для него есть подсказки
+  { const cw = condWord(inp).word; if (st.level === "warn" && cw && st.msg.includes(": " + cw + " —") && condSuggestions().some(x => x.ins.startsWith(cw))) st = { level: "", msg: "" }; }
+  inp.classList.toggle("cond-bad", st.level === "bad");
+  inp.classList.toggle("cond-warn", st.level === "warn");
+  inp.classList.toggle("cond-ok", st.level === "ok");
+  inp.title = st.msg || "";
+  const { word } = condWord(inp);
+  const w = word.toLowerCase();
+  const all = condSuggestions();
+  const list = (w ? all.filter(s => s.label.toLowerCase().includes(w) || s.ins.toLowerCase().startsWith(w)) : inp.value.trim() ? [] : all)
+    .filter(s => !(w && s.ins.toLowerCase() === w)).slice(0, 8);
+  if (!list.length && !st.msg) return condPopClose();
+  if (!condPop || condPop.inp !== inp) { condPopClose(); condPop = { inp, el: h("div", { class: "cond-pop" }), idx: -1 }; document.body.append(condPop.el); }
+  condPop.list = list; if (condPop.idx >= list.length) condPop.idx = -1;
+  const el = condPop.el; el.innerHTML = "";
+  list.forEach((s, i) => el.append(h("div", { class: "cond-item" + (i === condPop.idx ? " on" : ""), onmousedown: ev => { ev.preventDefault(); condInsert(inp, s); } },
+    h("b", {}, s.label), h("span", {}, s.label === s.ins ? s.hint : `${s.hint} → ${s.ins}`))));
+  if (st.msg) el.append(h("div", { class: "cond-status " + st.level }, st.msg));
+  const r = inp.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(innerWidth - 380, r.left)) + "px";
+  el.style.width = Math.max(260, Math.min(420, r.width)) + "px";
+  const below = r.bottom + 4, hgt = el.offsetHeight;
+  el.style.top = (below + hgt > innerHeight - 8 ? Math.max(8, r.top - hgt - 4) : below) + "px";
+}
+function condInsert(inp, s) {
+  const { start, end } = condWord(inp);
+  const v = inp.value, ins = s.ins + " ";
+  inp.value = v.slice(0, start) + ins + v.slice(end).replace(/^\s+/, "");
+  const p = start + ins.length; inp.setSelectionRange(p, p);
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+  inp.focus();
+}
+document.addEventListener("focusin", e => { const t = e.target; if (t.matches?.("input[data-cond]")) condRender(t); else if (condPop && t !== condPop.inp) condPopClose(); });
+document.addEventListener("input", e => { if (e.target.matches?.("input[data-cond]")) condRender(e.target); });
+document.addEventListener("focusout", e => { if (condPop && e.target === condPop.inp) setTimeout(() => { if (document.activeElement !== condPop?.inp) condPopClose(); }, 120); });
+document.addEventListener("keydown", e => {
+  if (!condPop || e.target !== condPop.inp) return;
+  const n = condPop.list.length;
+  if (e.key === "ArrowDown" && n) { condPop.idx = (condPop.idx + 1) % n; condRender(condPop.inp); e.preventDefault(); }
+  else if (e.key === "ArrowUp" && n) { condPop.idx = (condPop.idx - 1 + n) % n; condRender(condPop.inp); e.preventDefault(); }
+  else if ((e.key === "Enter" || e.key === "Tab") && condPop.idx >= 0 && n) { condInsert(condPop.inp, condPop.list[condPop.idx]); condPop.idx = -1; e.preventDefault(); }
+  else if (e.key === "Escape") { condPopClose(); e.stopPropagation(); }
+}, true);
+window.addEventListener("scroll", () => condPopClose(), true);
+// при загрузке/перерисовке подсветим уже заполненные поля
+new MutationObserver(() => {
+  for (const i of document.querySelectorAll("input[data-cond]:not([data-cond-seen])")) {
+    i.dataset.condSeen = "1";
+    if (i.value.trim()) { const st = condCheck(i.value); i.classList.toggle("cond-bad", st.level === "bad"); i.classList.toggle("cond-warn", st.level === "warn"); i.title = st.msg; }
+  }
+}).observe(document.body, { childList: true, subtree: true });
+
+// ---------- поиск по проекту ----------
+const stripTags = t => String(t ?? "").replace(/\{[^{}]*\}/g, "").replace(/\[\[/g, "[").replace(/\{\{/g, "{");
+function lineSummary(l) {
+  const ch = l.char && P.characters.find(c => c.id === l.char);
+  switch (l.type) {
+    case "say": return `${ch ? ch.name : "Рассказчик"}: ${stripTags(l.text)}`;
+    case "choice": return [l.prompt, ...(l.options || []).map(o => "→ " + o.text + (o.cond ? ` [если ${o.cond}]` : ""))].filter(Boolean).join("  ");
+    case "stat": { const st = (P.stats || []).find(s => s.id === l.stat); return `${st ? st.name + " (" + (st.var || "") + ")" : "стат"} ${l.op || "+"} ${l.value ?? ""}`; }
+    default: {
+      const vals = [];
+      const walk = v => { if (v == null) return; if (typeof v === "string") { if (/\p{L}/u.test(v) && !/^[a-z0-9]{10,}$/.test(v)) vals.push(v); } else if (Array.isArray(v)) v.forEach(walk); else if (typeof v === "object") Object.entries(v).forEach(([k, x]) => k !== "id" && walk(x)); };
+      walk(l); return vals.join(" · ");
+    }
+  }
+}
+function searchProject(q) {
+  q = q.trim().toLowerCase();
+  const res = [];
+  if (q.length < 2) return res;
+  const hit = t => String(t || "").toLowerCase().includes(q);
+  // стат по имени: найти и места, где он записан переменной в условиях
+  const statVars = (P.stats || []).filter(s => hit(s.name) || hit(s.var)).map(s => VNGen.ident(s.var || s.id, "stat").toLowerCase());
+  const hitX = t => hit(t) || statVars.some(v => new RegExp(`(^|[^\\w])${v}([^\\w]|$)`).test(String(t || "").toLowerCase()));
+  for (const s of P.scenes) {
+    if (hit(s.title) || hit(s.label)) res.push({ group: "Сцены", title: s.title || s.label, text: "label " + s.label, o: { scene: s.id, line: -1 } });
+    (s.lines || []).forEach((l, i) => {
+      const t = lineSummary(l);
+      if (hitX(t)) res.push({ group: "Реплики и команды", title: `${s.title || s.label} · ${TYPES[l.type] || l.type}`, text: t, o: { scene: s.id, line: i } });
+    });
+  }
+  for (const m of P.maps || []) {
+    if (hit(m.name)) res.push({ group: "Карты", title: m.name, text: `${(m.locations || []).length} локаций`, o: { map: m.id } });
+    for (const loc of m.locations || []) {
+      const t = [loc.name, loc.cond && "если " + loc.cond, loc.empty, ...(loc.events || []).map(e => [e.name, e.cond].filter(Boolean).join(" "))].filter(Boolean).join(" · ");
+      if (hitX(t)) res.push({ group: "Карты", title: `${m.name} · ${loc.name}`, text: t, o: { map: m.id, loc: loc.id } });
+    }
+    for (const e of m.events || []) if (hitX([e.name, e.cond].join(" "))) res.push({ group: "Карты", title: `${m.name} · событие`, text: [e.name, e.cond].filter(Boolean).join(" · "), o: { map: m.id } });
+  }
+  for (const c of P.characters) if (hit(c.name) || hit(c.var)) res.push({ group: "Персонажи", title: c.name, text: c.var, char: c.id });
+  for (const s of P.stats || []) if (hit(s.name) || hit(s.var)) res.push({ group: "Статы", title: s.name, text: "переменная " + (s.var || s.id), view: "sim" });
+  for (const it of P.items || []) if (hit(it.name)) res.push({ group: "Предметы", title: it.name, text: it.desc || "", view: "items" });
+  return res;
+}
+function openSearch() {
+  const input = h("input", { class: "search-q", placeholder: "Текст реплики, имя стата, сцена, локация… (от 2 букв)" });
+  const list = h("div", { class: "search-res" });
+  const draw = () => {
+    list.innerHTML = "";
+    const q = input.value;
+    const res = searchProject(q);
+    if (q.trim().length >= 2 && !res.length) list.append(h("div", { class: "muted" }, "Ничего не найдено."));
+    if (res.length >= 300) list.append(h("div", { class: "muted" }, `Показаны первые 300 из ${res.length}.`));
+    let grp = "";
+    const ql = q.trim().toLowerCase();
+    const mark = t => { const s = String(t || ""); const i = s.toLowerCase().indexOf(ql); return i < 0 ? s.slice(0, 160) : [s.slice(Math.max(0, i - 50), i), h("mark", {}, s.slice(i, i + ql.length)), s.slice(i + ql.length, i + ql.length + 100)]; };
+    for (const r of res.slice(0, 300)) {
+      if (r.group !== grp) { grp = r.group; list.append(h("div", { class: "search-grp" }, grp)); }
+      list.append(h("div", { class: "search-item", onclick: () => {
+        closeModal();
+        if (r.o) openPlace(r.o);
+        else if (r.char) { charsState.sel = r.char; setView("chars"); }
+        else if (r.view) setView(r.view);
+      } }, h("b", {}, r.title), h("div", { class: "muted" }, ...[].concat(mark(r.text)))));
+    }
+  };
+  input.addEventListener("input", draw);
+  modal(h("h2", {}, "🔍 Поиск по проекту"), input, list,
+    h("div", { class: "actions" }, h("span", { class: "muted", style: "flex:1;font-size:12px" }, "Ctrl+Shift+F — открыть поиск. Имя стата находит и условия, где он записан переменной."), h("button", { onclick: closeModal }, "Закрыть")));
+  $("#modalBox").classList.add("wide");
+  setTimeout(() => input.focus(), 30);
+}
+window.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyF") { e.preventDefault(); openSearch(); } });
+
+// ---------- сценарий и статистика ----------
+function scenesInOrder() {
+  const seen = new Set(), order = [];
+  const start = P.startScene && scene(P.startScene) ? [P.startScene] : [];
+  const queue = [...start];
+  while (queue.length) {
+    const id = queue.shift(); if (seen.has(id)) continue; seen.add(id);
+    const n = scene(id) || mapOf(id); if (!n) continue;
+    if (scene(id)) order.push(scene(id));
+    for (const e of edgesOf(n)) if (!seen.has(e.to)) queue.push(e.to);
+  }
+  for (const s of P.scenes) if (!seen.has(s.id)) order.push(s);
+  return order;
+}
+const countWords = t => (stripTags(t).match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu) || []).length;
+function projectStats() {
+  const st = { scenes: P.scenes.length, lines: 0, says: 0, choices: 0, options: 0, words: 0, endings: P.scenes.filter(s => s.ending && s.ending.on).length, byChar: new Map(), maps: (P.maps || []).length, locs: 0 };
+  for (const m of P.maps || []) st.locs += (m.locations || []).length;
+  for (const s of P.scenes) for (const l of s.lines || []) {
+    st.lines++;
+    if (l.type === "say") {
+      st.says++; const w = countWords(l.text); st.words += w;
+      const ch = l.char && P.characters.find(c => c.id === l.char);
+      const k = ch ? ch.name : "Рассказчик"; st.byChar.set(k, (st.byChar.get(k) || 0) + w);
+    } else if (l.type === "choice") {
+      st.choices++; st.options += (l.options || []).length;
+      st.words += countWords(l.prompt) + (l.options || []).reduce((a, o) => a + countWords(o.text), 0);
+    }
+  }
+  return st;
+}
+function stageNote(l) {
+  const base = f => String(f || "").split("/").pop().replace(/\.[a-z0-9]+$/i, "");
+  const who = img => { const c = P.characters.find(x => x.image && String(img || "").split(" ")[0] === x.image); return c ? c.name : String(img || ""); };
+  switch (l.type) {
+    case "bg": return l.image ? "Фон: " + l.image : "Фон";
+    case "show": return "Показать: " + who(l.image) + (l.at ? `, ${l.at}` : "");
+    case "hide": return "Убрать: " + who(l.image);
+    case "music": return l.action === "stop" ? "Музыка стоп" : "Музыка: " + base(l.file);
+    case "sound": return "Звук: " + base(l.file);
+    case "stat": return "Стат: " + lineSummary(l);
+    case "time": return "Время идёт";
+    case "game": return "Мини-игра" + (l.title ? ": " + l.title : "");
+    case "battle": return "Бой";
+    default: return "";
+  }
+}
+function scriptText(withStage) {
+  const out = [];
+  const nm = id => (scene(id)?.title || mapOf(id)?.name || "?");
+  for (const s of scenesInOrder()) {
+    out.push({ k: "h", t: s.title || s.label });
+    for (const l of s.lines || []) {
+      const ch = l.char && P.characters.find(c => c.id === l.char);
+      if (l.type === "say") out.push(ch ? { k: "say", who: ch.name, t: stripTags(l.text) } : { k: "nar", t: stripTags(l.text) });
+      else if (l.type === "choice") {
+        out.push({ k: "dir", t: "ВЫБОР" + (l.prompt ? ": " + stripTags(l.prompt) : "") });
+        for (const o of l.options || []) out.push({ k: "opt", t: `${stripTags(o.text)}${o.target ? "  → " + nm(o.target) : ""}${o.cond ? `  (если ${o.cond})` : ""}` });
+      } else if (l.type === "jump" && l.target) out.push({ k: "dir", t: `→ ${nm(l.target)}${l.cond ? ` (если ${l.cond})` : ""}` });
+      else if (l.type === "map" && l.map) out.push({ k: "dir", t: `→ карта «${nm(l.map)}»` });
+      else if (withStage) { const t = stageNote(l); if (t) out.push({ k: "dir", t }); }
+    }
+  }
+  return out;
+}
+function download(name, data, type) {
+  const a = h("a", { href: URL.createObjectURL(new Blob([data], { type })), download: name });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function exportScript(kind, withStage) {
+  const rows = scriptText(withStage);
+  const title = P.name || "Сценарий";
+  if (kind === "txt") {
+    const txt = rows.map(r => r.k === "h" ? `\n=== ${r.t} ===` : r.k === "say" ? `${r.who}: ${r.t}` : r.k === "nar" ? r.t : r.k === "opt" ? `   • ${r.t}` : `   [${r.t}]`).join("\n");
+    download(`${title} — сценарий.txt`, "\ufeff" + title + "\n" + txt.trim() + "\n", "text/plain;charset=utf-8");
+  } else {
+    const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const body = rows.map(r => r.k === "h" ? `<h2>${esc(r.t)}</h2>` : r.k === "say" ? `<p><b>${esc(r.who)}:</b> ${esc(r.t)}</p>` : r.k === "nar" ? `<p><i>${esc(r.t)}</i></p>` : r.k === "opt" ? `<p class="opt">• ${esc(r.t)}</p>` : `<p class="dir">[${esc(r.t)}]</p>`).join("\n");
+    const html = `<html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Calibri,Arial;font-size:12pt}h1{font-size:20pt}h2{font-size:14pt;margin-top:18pt;border-bottom:1px solid #999}p{margin:3pt 0}.dir{color:#777;font-size:10pt}.opt{margin-left:18pt}</style></head><body><h1>${esc(title)}</h1>\n${body}</body></html>`;
+    download(`${title} — сценарий.doc`, "\ufeff" + html, "application/msword");
+  }
+}
+function openScriptStats() {
+  const st = projectStats();
+  const min = Math.round(st.words / 150);
+  const time = min >= 60 ? `${Math.floor(min / 60)} ч ${min % 60} мин` : `${Math.max(1, min)} мин`;
+  const stage = h("input", { type: "checkbox" });
+  const row = (a, b) => h("tr", {}, h("td", {}, a), h("td", {}, b));
+  const chars = [...st.byChar.entries()].sort((a, b) => b[1] - a[1]);
+  modal(h("h2", {}, "📄 Сценарий и статистика"),
+    h("table", { class: "stats-tbl" },
+      row("Слов в репликах и выборах", h("b", {}, st.words.toLocaleString("ru"))),
+      row("Время чтения (≈150 слов/мин)", h("b", {}, "≈ " + time)),
+      row("Сцен", st.scenes), row("Команд", st.lines), row("Реплик", st.says),
+      row("Выборов / вариантов", `${st.choices} / ${st.options}`), row("Концовок", st.endings),
+      st.maps ? row("Карт / локаций", `${st.maps} / ${st.locs}`) : null),
+    chars.length ? h("div", {}, h("div", { class: "field-label" }, "Кто сколько говорит (слов)"),
+      h("table", { class: "stats-tbl" }, ...chars.map(([n, w]) => row(n, w.toLocaleString("ru") + ` · ${st.words ? Math.round(w / st.words * 100) : 0}%`)))) : null,
+    h("div", { class: "field-label" }, "Выгрузить сценарий"),
+    h("p", { class: "muted", style: "font-size:12px;margin:2px 0 6px" }, "Все реплики по сценам, начиная со стартовой, с именами персонажей и вариантами выбора — для вычитки или отправки редактору."),
+    h("label", { class: "chk" }, stage, " с ремарками (фон, музыка, статы, мини-игры)"),
+    h("div", { class: "actions" },
+      h("button", { onclick: closeModal }, "Закрыть"),
+      h("button", { onclick: () => exportScript("txt", stage.checked) }, "Скачать .txt"),
+      h("button", { class: "primary", onclick: () => exportScript("doc", stage.checked) }, "Скачать для Word")));
+}
