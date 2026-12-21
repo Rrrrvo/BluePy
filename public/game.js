@@ -342,6 +342,7 @@ function storyCheck() {
       if (l.type === "codex" && !P.codex?.on) add("warn", `${n}: команда «Энциклопедия», но модуль «Энциклопедия» выключен (вкладка «Игра»).`, s.id);
       if (l.type === "profile" && !P.characters.some(x => x.id === l.char && x.profile?.on)) add("error", `${n}: в команде «Профиль» не выбран персонаж с профилем.`, s.id);
       if (l.type === "chapter" && !String(l.num || l.title || "").trim()) add("error", `${n}: у главы нет ни номера, ни названия.`, s.id);
+      if (l.type === "video" && !l.file) add("error", `${n}: в команде «Видео» не выбран файл.`, s.id);
       if (l.type === "weather" && l.kind === "image" && !l.image) add("error", `${n}: в «Погоде» не выбрана картинка частицы.`, s.id);
       if (l.type === "ach" && !P.achievements.some(x => x.id === l.ach)) add("error", `${n}: в команде «Достижение» не выбрано достижение.`, s.id);
       if (l.type === "skill" && !(P.battle?.skills || []).some(x => x.id === l.skill)) add("error", `${n}: в команде «Способность» не выбрана способность.`, s.id);

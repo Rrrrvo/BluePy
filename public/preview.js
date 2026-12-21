@@ -27,7 +27,7 @@ function openScenePreview(sceneId) {
   closeScenePreview();
   pvInitVars();
   const stage = h("div", { class: "pv-stage" },
-    h("div", { class: "pv-bg" }), h("div", { class: "pv-sprites" }), h("div", { class: "pv-tod" }), h("div", { class: "pv-wx" }), h("div", { class: "pv-fx" }),
+    h("div", { class: "pv-cam" }, h("div", { class: "pv-sway" }, h("div", { class: "pv-bgbox" }, h("div", { class: "pv-bg" })), h("div", { class: "pv-sprites" }))), h("div", { class: "pv-tod" }), h("div", { class: "pv-wx" }), h("div", { class: "pv-fx" }),
     h("div", { class: "pv-notes" }), h("div", { class: "pv-ui" }));
   const bar = h("div", { class: "pv-bar" },
     h("b", { class: "pv-title" }),
@@ -69,14 +69,19 @@ function pvStart(sceneId, keepState) {
     PV.period = Number(calendarOf().startPeriod) || 0; PV.todOff = false; pvTod(); pvWeather("none");
     $pv(".pv-bg").style.cssText = "background:#000";
     $pv(".pv-sprites").innerHTML = "";
+    pvCamera(null); pvFilter(null); pvSway(0); pvBgVideo(null);
   }
   $pv(".pv-title").textContent = s.title || "(без названия)";
   pvRun();
 }
 // для шага назад: переигрываем сцену с начала до нужной команды без задержек
 function pvBack() {
+  // последняя запись — место, где мы стоим сейчас; назад — это предыдущая
+  const here = PV.history[PV.history.length - 1];
+  if (here && here.sceneId === PV.sceneId && here.idx === PV.idx) { if (PV.history.length < 2) return; PV.history.pop(); }
   const prev = PV.history.pop();
   if (!prev) return;
+  $pv(".pv-cut")?.remove();
   const target = prev;
   const hist = PV.history.slice();
   pvStart(target.sceneId);
@@ -89,6 +94,7 @@ function pvBack() {
 }
 function pvAdvance() {
   if (!PV.waiting) return;
+  if (PV.waiting === "video") return PV.skipVideo();
   if (PV.waiting === "click") { PV.waiting = null; PV.idx++; pvRun(); }
 }
 function pvRun() {
@@ -306,6 +312,7 @@ function pvStep() {
       if (!PV.fast) {
         const sp = ch && PV.sprites.get(ch.image), F = VNGen.uiConf(P, "face", VNGen.FACE_DEFAULTS);
         const face = ch && !(sp && F.when === "hidden") ? faceBox(ch, l.expr || (sp ? sp.name.slice(ch.image.length + 1) : ""), pvPx) : null;
+        if (face && PV.flt && PV.flt.scope !== "bg") face.style.filter = cssFilter(PV.flt, true);
         pvUi(face ? h("div", { class: "pv-face-wrap" }, pvSayBox(ch, pvFill(l.text)), face) : pvSayBox(ch, pvFill(l.text)));
         pvAudio("voice", l.voice || "", false);
       }
@@ -319,8 +326,38 @@ function pvStep() {
       bg.dataset.missing = !col && !url && l.image ? "нет картинки: " + l.image : "";
       for (const [, sp] of PV.sprites) sp.el.remove();
       PV.sprites.clear();
+      pvCamera(null); pvBgVideo(null);
       if (l.transition) pvAnim(bg, "pv-in-fade");
       return next();
+    }
+    case "cam": {
+      if (l.kind === "sway") { pvSway(Number(l.power ?? 1)); return next(); }
+      const d = pvCamera(l);
+      if (!l.wait || !d) return next();
+      PV.waiting = "timer";
+      const sid = PV.sceneId, i = PV.idx;
+      setTimeout(() => { if (PV.root && PV.sceneId === sid && PV.idx === i) { PV.waiting = null; PV.idx++; pvRun(); } }, d * 1000);
+      return "wait";
+    }
+    case "filter": pvFilter(l); return next();
+    case "video": {
+      if (!l.file) return next();
+      if (l.kind === "bg") {
+        const bg = $pv(".pv-bg"); bg.style.cssText = "background:#000"; bg.dataset.missing = "";
+        for (const [, sp] of PV.sprites) sp.el.remove();
+        PV.sprites.clear(); pvCamera(null); pvBgVideo(l.file, l.sound);
+        return next();
+      }
+      if (PV.fast) return next();
+      const v = h("video", { class: "pv-cut", src: assetUrl(l.file) }), was = PV.music, sid = PV.sceneId, i = PV.idx;
+      if (was && !l.keepMusic) was.pause();
+      let done = false;
+      const end = () => { if (done) return; done = true; v.pause(); v.remove(); if (was && !l.keepMusic && PV.music === was) was.play().catch(() => {}); if (PV.root && PV.sceneId === sid && PV.idx === i) { PV.waiting = null; PV.idx++; pvRun(); } };
+      v.onended = end; v.onerror = () => { pvNote("🎬 видео не открылось: " + l.file); end(); };
+      v.addEventListener("click", e => { e.stopPropagation(); end(); });
+      PV.skipVideo = end; $pv(".pv-stage").append(v); v.play().catch(() => {});
+      PV.waiting = "video";
+      return "wait";
     }
     case "show": if (l.image) pvShowSprite(l.image, l.at, l.transition); return next();
     case "hide": if (l.image) pvHideSprite(l.image, l.transition); return next();

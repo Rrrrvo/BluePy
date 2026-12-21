@@ -65,7 +65,7 @@ function releaseReport() {
 
   // --- файлы ---
   const used = { img: new Set(), file: new Set() }, miss = new Map();
-  const names = new Set(assets.images.map(i => i.name)), files = new Set([...assets.audio, ...assets.fonts, ...assets.images].map(x => x.rel.toLowerCase()));
+  const names = new Set(assets.images.map(i => i.name)), files = new Set([...assets.audio, ...assets.fonts, ...assets.images, ...assets.video].map(x => x.rel.toLowerCase()));
   const norm = x => String(x || "").trim().toLowerCase().replace(/\s+/g, " ");
   const hasImg = n => { if (names.has(n)) return true; const [t, ...a] = n.split(" "); return assets.images.some(i => { const [q, ...b] = i.name.split(" "); return q === t && a.every(x => b.includes(x)); }); };
   const IMG_KEY = /(image|^img|^bg|icon|avatar|wallpaper|^back|imgs|images)$/i;
@@ -74,7 +74,7 @@ function releaseReport() {
     if (v && typeof v === "object") { for (const k in v) scan(v[k], Array.isArray(v) || /^(imgs|images)$/.test(key) ? key : k, place, go); return; }
     if (typeof v !== "string" || !v.trim()) return;
     const t = v.trim();
-    if (/\.(ogg|mp3|wav|opus|flac|m4a|ttf|otf|png|jpe?g|webp|avif)$/i.test(t)) {
+    if (/\.(ogg|mp3|wav|opus|flac|m4a|ttf|otf|png|jpe?g|webp|avif|webm|mkv|ogv|avi|mpe?g|mp4|m4v|mov)$/i.test(t)) {
       const f = t.toLowerCase(); used.file.add(f);
       if (/^gui\//.test(f) || /vne_(pipes|puzzle)\//.test(f)) return;
       if (status.projectOk && !files.has(f)) lost(f, `${place}: файла «${t}» нет в папке game`, go);
@@ -129,7 +129,7 @@ function releaseReport() {
       for (const s of P.scenes) { const i = s.lines.findIndex(l => JSON.stringify(l).includes(JSON.stringify(m[1]).slice(1, -1))); if (i >= 0) { go = at(s.id, i); break; } }
     }
     if (go && go.scene && broken.has(go.scene) && SAID.test(w)) continue;
-    const crash = /игра упадёт|удалена|удалён/.test(w);
+    const crash = /игра упадёт|удалена|удалён|не покажет/.test(w);
     add(crash ? "bad" : "warn", crash ? "Ошибки в сценах" : "Недоделано", w.replace(/\.$/, ""), go);
   }
 
@@ -138,9 +138,9 @@ function releaseReport() {
   const raw = JSON.stringify(P).toLowerCase();
   const mb = n => (n / 1048576).toFixed(1) + " МБ";
   const spare = [...assets.images.filter(i => !/^images\/vne_/.test(i.rel) && !i.name.startsWith("face ") && !used.img.has(i.name) && !(i.name.includes(" ") && i.name.split(" ")[0] !== "bg" && usedTags.has(i.name.split(" ")[0])) && !usedTags.has(i.name) && !raw.includes(i.name)),
-    ...assets.audio.filter(a => !/vne_blip_/.test(a.rel) && !raw.includes(a.rel.toLowerCase()))].filter(x => x.size);
+    ...[...assets.audio, ...assets.video].filter(a => !/vne_blip_/.test(a.rel) && !raw.includes(a.rel.toLowerCase()))].filter(x => x.size);
   if (spare.length) add("info", "К сведению", `В редакторе нигде не используются ${plural(spare.length, "файл", "файла", "файлов")}, ${mb(spare.reduce((n, x) => n + x.size, 0))}: ${spare.sort((a, b) => b.size - a.size).slice(0, 5).map(x => x.rel.split("/").pop()).join(", ")}${spare.length > 5 ? "…" : ""}. Они тоже попадут в сборку`);
-  const heavy = [...assets.images, ...assets.audio].filter(x => x.size > 8 * 1048576).sort((a, b) => b.size - a.size);
+  const heavy = [...assets.images, ...assets.audio, ...assets.video.filter(v => v.size > 60 * 1048576)].filter(x => x.size > 8 * 1048576).sort((a, b) => b.size - a.size);
   if (heavy.length) add("info", "К сведению", `Тяжёлые файлы: ${heavy.slice(0, 5).map(x => `${x.rel.split("/").pop()} (${mb(x.size)})`).join(", ")}${heavy.length > 5 ? "…" : ""}`);
   if (blank(P.game?.title)) add("info", "К сведению", "Не задано название игры (вкладка «Игра»)", { view: "game" });
   if (blank(P.game?.version)) add("info", "К сведению", "Не задана версия игры (вкладка «Игра»)", { view: "game" });

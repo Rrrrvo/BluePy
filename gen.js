@@ -269,6 +269,33 @@ function hudItems(project) {
 }
 
 // фон-заливка: "#rrggbb", "black", "white" → цвет, иначе null (обычная картинка)
+// --- фильтры сцены: одна и та же матрица цвета работает в игре (matrixcolor) и в превью (feColorMatrix) ---
+// строки r, g, b; столбцы r, g, b, сдвиг
+const FILTERS = [["sepia", "📜 Воспоминание"], ["bw", "◐ Чёрно-белый"], ["dream", "☁ Сон"], ["blur", "🌫 Размытие"], ["alarm", "🚨 Тревога"], ["cold", "❄ Холод"], ["night", "🌙 Ночь"], ["nega", "◩ Негатив"], ["color", "🎨 Свой цвет"], ["none", "✕ Убрать"]];
+function sceneFilter(l) {
+  const kind = l.kind || "sepia";
+  if (kind === "none" || !FILTERS.some(f => f[0] === kind)) return null;
+  const mul = (a, b) => a.map(r => [0, 1, 2, 3].map(j => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j] + (j === 3 ? r[3] : 0)));
+  const sat = s => { const L = [0.2126, 0.7152, 0.0722]; return [0, 1, 2].map(i => [...L.map((v, j) => v * (1 - s) + (i === j ? s : 0)), 0]); };
+  const tint = (r, g, b, o = 0) => [[r, 0, 0, o], [0, g, 0, o], [0, 0, b, o]];
+  const hex = /^#([0-9a-f]{6})$/i.exec(l.color || "#ff9ecb") || [0, "ff9ecb"], n = parseInt(hex[1], 16);
+  const M = { sepia: () => mul(tint(1.08, 0.94, 0.72), sat(0.12)), bw: () => mul(tint(1.08, 1.08, 1.08, -0.04), sat(0)), dream: () => mul(tint(0.97, 0.95, 1, 0.09), sat(0.8)),
+    alarm: () => mul(tint(1.1, 0.6, 0.56), sat(0.6)), cold: () => mul(tint(0.76, 0.93, 1.12), sat(0.7)), night: () => mul(tint(0.42, 0.5, 0.78), sat(0.65)),
+    nega: () => tint(-1, -1, -1, 1), color: () => tint(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255), blur: () => null }[kind]();
+  const k = Math.max(5, Math.min(100, num(l.power, 100))) / 100;
+  const m = M && M.map((r, i) => r.map((v, j) => { const e = i === j ? 1 : 0; return Math.round((e + (v - e) * k) * 10000) / 10000; }));
+  // размытие — в точках экрана 1280×720
+  const blur = kind === "blur" ? Math.round(12 * k * 10) / 10 : kind === "dream" ? Math.round(2.5 * k * 10) / 10 : 0;
+  return { m, blur };
+}
+// куда смотрит камера: приближение и точка в центре кадра (доли экрана)
+function camOf(l) {
+  const n = (v, d, a, b) => { const x = v === "" || v == null ? NaN : Number(v); return isFinite(x) ? Math.max(a, Math.min(b, x)) : d; };
+  const z = n(l.zoom, 1.5, 1, 5), half = 0.5 / z;
+  return { z, x: Math.max(half, Math.min(1 - half, n(l.x, 0.5, 0, 1))), y: Math.max(half, Math.min(1 - half, n(l.y, 0.5, 0, 1))), dur: n(l.dur, 1.5, 0, 120) };
+}
+const VIDEO_BAD = /\.(mp4|m4v|mov)$/i; // H.264 и AAC Ren'Py не проигрывает
+
 function bgColor(v) {
   const t = String(v || "").trim().toLowerCase();
   if (t === "black") return "#000000";
@@ -494,6 +521,14 @@ function generate(project) {
   for (const sc of project.scenes || []) for (const l of sc.lines || []) if (l.type === "chapter" && String(l.title || l.num || "").trim()) chapters.push({ key: ident(l.id || "ch" + chapters.length, "ch"), num: String(l.num || ""), title: String(l.title || ""), sid: sc.id });
   // погода, оттенок времени суток, эффекты текста
   const wxUsed = allLines.some(l => l.type === "weather");
+  // камера, фильтры, видео
+  const camUsed = allLines.some(l => l.type === "cam" && l.kind !== "sway"), swayUsed = allLines.some(l => l.type === "cam" && l.kind === "sway");
+  const fltUsed = allLines.some(l => l.type === "filter"), fltBg = allLines.some(l => l.type === "filter" && l.scope === "bg" && l.kind !== "none");
+  const flts = []; // разные наборы настроек фильтра
+  const fltIdx = l => { const f = sceneFilter(l); if (!f) return -1; const k = JSON.stringify(f); let i = flts.findIndex(x => x.k === k); if (i < 0) i = flts.push({ k, ...f }) - 1; return i; };
+  for (const l of allLines) if (l.type === "filter") fltIdx(l);
+  const bgVids = [...new Set(allLines.filter(l => l.type === "video" && l.kind === "bg" && String(l.file || "").trim()).map(l => String(l.file).trim()))];
+  const cutUsed = allLines.some(l => l.type === "video" && l.kind !== "bg" && String(l.file || "").trim());
   const TOD_DEF = [["#ffd9b0", 20], ["#ffffff", 0], ["#ff9a5c", 30], ["#4a5aa8", 50]];
   const todOn = !!(project.calendar && project.calendar.enabled !== false && project.calendar.tod && project.calendar.tod.on);
   const kfxUsed = allLines.some(l => l.type === "say" && /\{(shake|wave)\}/.test(l.text || ""));
@@ -561,6 +596,108 @@ function generate(project) {
     emit(2, "vne_op = vne_on.split()");
     emit(2, "if vne_op[0] in VNE_OUTFIT_TAGS:");
     emit(3, "renpy.image(vne_on, DynamicDisplayable(vne_of_pick, tag=vne_op[0], rest=\" \".join(vne_op[1:]), base=renpy.get_registered_image(vne_on)))");
+    out.push("");
+  }
+
+  // --- камера, фильтры сцены, видео ---
+  if (camUsed || swayUsed || fltUsed) {
+    if (camUsed) {
+      out.push("default vne_cam_on = False");
+      for (const [n, w] of [["ease", "ease"], ["lin", "linear"]]) { out.push(`transform vne_cam_${n}(z, x, y, d):`); emit(1, "subpixel True"); emit(1, `${w} d zoom z xpos x ypos y`); }
+    }
+    if (swayUsed) {
+      out.push("default vne_sway = 0.0", "transform vne_sway_t(p, w):");
+      emit(1, "subpixel True xalign 0.5 yalign 0.5 zoom 1.0 + 0.03 * p");
+      emit(1, "parallel:");
+      emit(2, "ease 2.6 xoffset absolute(w * 0.010 * p)"); emit(2, "ease 3.1 xoffset absolute(w * -0.010 * p)"); emit(2, "repeat");
+      emit(1, "parallel:");
+      emit(2, "ease 1.9 yoffset absolute(w * 0.005 * p)"); emit(2, "ease 2.2 yoffset absolute(w * -0.005 * p)"); emit(2, "repeat");
+    }
+    if (fltUsed) out.push("default vne_flt = None");
+    if (fltBg) out.push("default vne_bg_tag = None");
+    out.push("init -1 python:");
+    if (camUsed) {
+      emit(1, "def vne_cam(z, cx, cy, d, lin=False, wait=False):");
+      emit(2, "w, h = float(config.screen_width), float(config.screen_height)");
+      emit(2, "x = min(0.0, max(w - w * z, w / 2 - cx * w * z))");
+      emit(2, "y = min(0.0, max(h - h * z, h / 2 - cy * h * z))");
+      emit(2, "store.vne_cam_on = True");
+      emit(2, "t = vne_cam_lin if lin else vne_cam_ease");
+      emit(2, "d = 0 if renpy.is_skipping() else d");
+      emit(2, "renpy.show_layer_at([t(z, absolute(x), absolute(y), d)], layer=\"master\", reset=False, camera=True)");
+      emit(2, "if wait and d:");
+      emit(3, "renpy.pause(d)");
+      emit(1, "def vne_cam_off():");
+      emit(2, "if store.vne_cam_on:");
+      emit(3, "store.vne_cam_on = False");
+      emit(3, "renpy.show_layer_at([], layer=\"master\", reset=False, camera=True)");
+    }
+    if (fltUsed) {
+      emit(1, `VNE_FLT = [${flts.map(f => `(${f.m ? `Matrix([${[...f.m, [0, 0, 0, 1]].flat().join(", ")}])` : "None"}, ${f.blur})`).join(", ")}]`);
+      emit(1, "def vne_flt_t(i, face=False):");
+      emit(2, "m, b = VNE_FLT[i]");
+      emit(2, "kw = {}");
+      emit(2, "if m is not None:");
+      emit(3, "kw['matrixcolor'] = m");
+      emit(2, "if b and not face:");
+      emit(3, "kw['blur'] = b * config.screen_height / 720.0");
+      emit(2, "return Transform(**kw)");
+      emit(1, "def vne_flt_face(d):");
+      emit(2, "f = store.vne_flt");
+      emit(2, "return vne_flt_t(f[0], True)(d) if f and f[1] == 'all' and f[0] < len(VNE_FLT) else d");
+    }
+    if (fltBg) {
+      emit(1, "def vne_bgf(d):");
+      emit(2, "f = store.vne_flt");
+      // свойства задаются явно: иначе новый показ фона унаследует старое размытие
+      emit(2, "m, b = VNE_FLT[f[0]] if f and f[1] == 'bg' and f[0] < len(VNE_FLT) else (None, 0)");
+      emit(2, "return Transform(d, matrixcolor=m, blur=(b * config.screen_height / 720.0 if b else None))");
+    }
+    if (swayUsed || fltUsed) {
+      emit(1, "def vne_layer_upd():");
+      emit(2, "L = []");
+      if (fltUsed) { emit(2, "f = store.vne_flt"); emit(2, "if f and f[1] == 'all' and f[0] < len(VNE_FLT):"); emit(3, "L.append(vne_flt_t(f[0]))"); }
+      if (swayUsed) { emit(2, "if store.vne_sway:"); emit(3, "L.append(vne_sway_t(store.vne_sway, config.screen_width))"); }
+      emit(2, "renpy.show_layer_at(L, layer=\"master\")");
+      if (fltBg) {
+        emit(2, "t = store.vne_bg_tag");
+        emit(2, "if t and renpy.showing(t):");
+        emit(3, "renpy.show((t,) + tuple(renpy.get_attributes(t) or ()), at_list=[vne_bgf])");
+      }
+    }
+    out.push("");
+  }
+  if (bgVids.length) {
+    out.push("init python:");
+    emit(1, "if not renpy.music.channel_defined(\"vne_bgv\"):");
+    emit(2, "renpy.music.register_channel(\"vne_bgv\", \"sfx\", loop=True, stop_on_mute=False, movie=True)");
+    bgVids.forEach((f, i) => out.push(`image vnebgv_${i + 1} = Fixed(Solid("#000000"), Movie(channel="vne_bgv", play=${py(f)}, size=(${W}, ${H})), xysize=(${W}, ${H}))`));
+    out.push("");
+  }
+  if (cutUsed) {
+    out.push("init -1 python:");
+    emit(1, "def vne_movie(fn, skip=True, stop=True):");
+    emit(2, "if not renpy.loadable(fn):");
+    emit(3, "return");
+    // даже «непропускаемый» ролик при повторном просмотре можно закрыть
+    emit(2, "skip = skip or renpy.seen_audio(fn)");
+    emit(2, "amb = stop and renpy.music.channel_defined(\"ambient\")");
+    emit(2, "if amb:");
+    emit(3, "renpy.audio.audio.set_force_stop(\"ambient\", True)");
+    emit(2, "if skip:");
+    emit(3, "renpy.movie_cutscene(fn, stop_music=stop)");
+    emit(2, "else:");
+    emit(3, "renpy.mode(\"movie\")");
+    emit(3, "if stop:");
+    emit(4, "renpy.audio.audio.set_force_stop(\"music\", True)");
+    emit(3, "renpy.movie_start_fullscreen(fn)");
+    emit(3, "renpy.ui.soundstopbehavior(\"movie\")");
+    emit(3, "renpy.ui.interact(suppress_overlay=True, roll_forward=True if renpy.game.log.forward else None)");
+    emit(3, "renpy.movie_stop()");
+    emit(3, "if stop:");
+    emit(4, "renpy.audio.audio.set_force_stop(\"music\", False)");
+    emit(2, "if amb:");
+    emit(3, "renpy.audio.audio.set_force_stop(\"ambient\", False)");
     out.push("");
   }
 
@@ -672,7 +809,7 @@ function generate(project) {
     emit(2, "fixed:");
     emit(3, `xysize (${full}, ${full}) pos (${FC.side === "right" ? `${W} - ${full + Math.round(num(FC.x, 5))}` : Math.round(num(FC.x, 5))}, ${H} - ${full + Math.round(num(FC.y, 0))})`);
     if (FC.look === "box") emit(3, `add Solid("${hexA(FC.bg, FC.alpha)}", xysize=(${S}, ${S})) pos (${bw}, ${bw})`);
-    emit(3, `add VNE_FACE_D[vne_fs] pos (${bw}, ${bw})`);
+    emit(3, `add ${fltUsed ? "vne_flt_face(VNE_FACE_D[vne_fs])" : "VNE_FACE_D[vne_fs]"} pos (${bw}, ${bw})`);
     if (bw) {
       const col = `"${hexA(FC.borderColor, 100, "#ffd27a")}"`;
       emit(3, `add Solid(${col}, xysize=(${full}, ${bw}))`);
@@ -4428,6 +4565,8 @@ function generate(project) {
     // событие карты «команды здесь»: реплики идут на фоне этой карты, а не прошлой сцены
     if (s.mapEvent) {
       const mm = maps.find(x => x.id === s.mapEvent);
+      if (camUsed) emit(1, "$ vne_cam_off()");
+      if (fltBg) emit(1, "$ vne_bg_tag = None");
       if (mm && mm.bg && !((s.lines || [])[0]?.type === "bg")) emit(1, `scene expression Transform(${str(mm.bg)}, xysize=(${W}, ${H}))`);
     }
     if (s.ending && s.ending.on) {
@@ -4466,7 +4605,9 @@ function generate(project) {
           if (!ln.image) { warnings.push(`${where}: фон без картинки.`); break; }
           {
             const c = bgColor(ln.image);
-            emit(1, c ? `scene expression Solid(${str(c)})` : `scene ${ln.image}`);
+            if (camUsed) emit(1, "$ vne_cam_off()");
+            if (fltBg) emit(1, `$ vne_bg_tag = ${c ? "None" : py(String(ln.image).trim().split(/\s+/)[0])}`);
+            emit(1, c ? `scene expression Solid(${str(c)})` : `scene ${ln.image}${fltBg ? " at vne_bgf" : ""}`);
           }
           if (ln.transition) emit(1, `with ${ln.transition}`);
           break;
@@ -4549,6 +4690,35 @@ function generate(project) {
           else if (k === "image" && !String(ln.image || "").trim()) { warnings.push(`${where}: погода «своя картинка» без картинки.`); break; }
           else emit(1, `show screen vne_weather(${py(k)}, ${num(ln.power, 1)}${k === "image" ? ", " + str(String(ln.image).trim()) : ""})`);
           emit(1, "with Dissolve(1.0)");
+          break;
+        }
+        case "cam": {
+          const w = ln.wait ? ", wait=True" : "";
+          if (ln.kind === "sway") { const p = Math.max(0, Math.min(3, num(ln.power, 1))); emit(1, `$ vne_sway = ${p}`); emit(1, "$ vne_layer_upd()"); emit(1, "with Dissolve(0.4)"); break; }
+          const k = camOf(ln);
+          if (ln.kind === "reset") emit(1, `$ vne_cam(1.0, 0.5, 0.5, ${k.dur}${w})`);
+          else emit(1, `$ vne_cam(${k.z}, ${k.x.toFixed(4)}, ${k.y.toFixed(4)}, ${k.dur}${ln.ease === "lin" ? ", lin=True" : ""}${w})`);
+          break;
+        }
+        case "filter": {
+          const i = fltIdx(ln), d = ln.dur === "" || ln.dur == null ? 0.8 : Math.max(0, num(ln.dur, 0.8));
+          emit(1, `$ vne_flt = ${i < 0 ? "None" : `(${i}, ${ln.scope === "bg" ? "'bg'" : "'all'"})`}`);
+          emit(1, "$ vne_layer_upd()");
+          if (d) emit(1, `with Dissolve(${d})`);
+          break;
+        }
+        case "video": {
+          const f = String(ln.file || "").trim();
+          if (!f) { warnings.push(`${where}: в команде «Видео» не выбран файл.`); break; }
+          if (VIDEO_BAD.test(f)) warnings.push(`${where}: видео «${f}» игра не покажет — Ren'Py не понимает mp4. Преобразуйте его в webm в команде «Видео».`);
+          if (ln.kind === "bg") {
+            if (camUsed) emit(1, "$ vne_cam_off()");
+            const t = "vnebgv_" + (bgVids.indexOf(f) + 1);
+            if (fltBg) emit(1, `$ vne_bg_tag = ${py(t)}`);
+            emit(1, `$ renpy.music.set_volume(${ln.sound ? "1.0" : "0.0"}, channel="vne_bgv")`);
+            emit(1, `scene ${t}${fltBg ? " at vne_bgf" : ""}`);
+            emit(1, "with dissolve");
+          } else emit(1, `$ vne_movie(${py(f)}, ${ln.skip === false ? "False" : "True"}, ${ln.keepMusic ? "False" : "True"})`);
           break;
         }
         case "outfit": {
@@ -5129,7 +5299,7 @@ function generate(project) {
 
 const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

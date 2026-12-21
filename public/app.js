@@ -47,7 +47,7 @@ function log(msg) {
 // ================= состояние =================
 let P = null;           // проект
 let sel = null;         // id выбранной сцены
-let assets = { images: [], audio: [] };
+let assets = { images: [], audio: [], video: [] };
 let settings = {}, status = {};
 let gen = { code: "", warnings: [], sceneLine: {} };
 const view = Object.assign({ x: 40, y: 40, z: 1 }, JSON.parse(localStorage.getItem("vne_view") || "{}"));
@@ -58,7 +58,7 @@ const TYPES = {
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
   item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
-  battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон", outfit: "Одежда", codex: "Энциклопедия", profile: "Профиль", chapter: "Глава", weather: "Погода",
+  battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон", outfit: "Одежда", codex: "Энциклопедия", profile: "Профиль", chapter: "Глава", weather: "Погода", cam: "Камера", filter: "Фильтр", video: "Видео",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
   "game:present": "Предъявить улику", "game:board": "Доска улик",
 };
@@ -213,29 +213,37 @@ function changed(structural = false) {
 }
 
 const VIEW_MODULE = { calendar: "sim", maps: "maps", sim: "sim", items: "items", quests: "quests", battle: "battle", phone: "phone", codex: "codex", chapters: "chapters", flow: "flow", extras: "extras" };
-// вкладки «Мир»: карты, предметы, задания, статы — во второй строке
-const WORLD_VIEWS = ["maps", "items", "quests", "sim", "calendar", "rels", "battle", "phone", "codex", "chapters", "flow", "extras"];
-function worldViews() { return WORLD_VIEWS.filter(v => moduleOn(VIEW_MODULE[v])); }
+// «Мир» — то, чем живёт сюжет; «Игра» — настройки игры и её экраны. Разделы — во второй строке вкладок
+const TAB_GROUPS = {
+  world: ["maps", "items", "quests", "sim", "calendar", "rels", "battle", "phone"],
+  game: ["game", "codex", "chapters", "flow", "extras"],
+};
+const groupOf = v => Object.keys(TAB_GROUPS).find(g => TAB_GROUPS[g].includes(v));
+const groupViews = g => {
+  const list = TAB_GROUPS[g].filter(v => !VIEW_MODULE[v] || moduleOn(VIEW_MODULE[v]));
+  return list.join() === "rels" ? [] : list; // одни «Отношения» без других модулей вкладку «Мир» не держат
+};
 function applyModules() {
-  document.querySelectorAll("#viewTabs [data-view], #subnav [data-view]").forEach(b => {
-    const m = VIEW_MODULE[b.dataset.view];
-    b.classList.toggle("hidden", !!m && !moduleOn(m));
+  const g = groupOf(currentView), list = g ? groupViews(g) : [];
+  document.querySelectorAll("#subnav [data-view]").forEach(b => b.classList.toggle("hidden", !list.includes(b.dataset.view)));
+  // один раздел — вторая строка не нужна
+  $("#subnav").classList.toggle("hidden", list.length < 2);
+  document.body.classList.toggle("has-sub", list.length > 1);
+  document.querySelectorAll("#viewTabs [data-group]").forEach(b => {
+    b.classList.toggle("hidden", !groupViews(b.dataset.group).length);
+    b.classList.toggle("active", b.dataset.group === g);
   });
-  $("#viewTabs [data-group=world]").classList.toggle("hidden", !worldViews().length);
   $("#mapListSide").closest(".side-sec").classList.toggle("hidden", !moduleOn("maps"));
 }
 function setView(v) {
   if (!VIEWS[v] && v !== "story") v = "story";
   if (VIEW_MODULE[v] && !moduleOn(VIEW_MODULE[v])) v = "story";
-  applyModules();
   currentView = v;
+  applyModules();
   localStorage.setItem("vne_tab", v);
-  const inWorld = WORLD_VIEWS.includes(v);
-  if (inWorld) localStorage.setItem("vne_world", v);
+  if (groupOf(v)) localStorage.setItem("vne_" + groupOf(v), v);
   document.querySelectorAll("#viewTabs [data-view], #subnav [data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === v));
-  $("#viewTabs [data-group=world]").classList.toggle("active", inWorld);
-  $("#subnav").classList.toggle("hidden", !inWorld);
-  document.body.classList.toggle("has-sub", inWorld);
+  $("#subnav .active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   $("#layout").classList.toggle("hidden", v !== "story");
   for (const k of ["chars", "maps", "sim", "ui", "game", "items", "quests", "battle", "phone", "codex", "chapters", "flow", "extras", "calendar", "rels"]) $("#view-" + k).classList.toggle("hidden", v !== k);
   $("#btnRunScene").classList.toggle("hidden", v !== "story");
@@ -243,10 +251,10 @@ function setView(v) {
   else VIEWS[v].render();
 }
 document.querySelectorAll("#viewTabs [data-view], #subnav [data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
-$("#viewTabs [data-group=world]").onclick = () => {
-  const list = worldViews(), last = localStorage.getItem("vne_world");
+document.querySelectorAll("#viewTabs [data-group]").forEach(b => b.onclick = () => {
+  const list = groupViews(b.dataset.group), last = localStorage.getItem("vne_" + b.dataset.group);
   setView(list.includes(last) ? last : list[0]);
-};
+});
 // выпадашка у «▶ Запустить»
 $("#btnRunMore").onclick = e => { e.stopPropagation(); $(".run-group").classList.toggle("open"); };
 document.addEventListener("click", () => $(".run-group").classList.remove("open"));
@@ -589,6 +597,7 @@ function audioField(obj, key, placeholder, folder = "audio") {
 // готовые варианты для «Показать» / «Скрыть»
 const SHOW_POS = [["left", "слева"], ["center", "по центру"], ["right", "справа"], ["truecenter", "центр экрана"]];
 const SHOW_IN = [["", "сразу"], ["dissolve", "проявиться"], ["easeinleft", "выехать слева"], ["easeinright", "выехать справа"], ["easeinbottom", "снизу"], ["zoomin", "приблизиться"]];
+const BG_IN = [["", "сразу"], ["dissolve", "плавно"], ["fade", "через чёрный"], ["wipeleft", "шторкой"], ["pixellate", "пикселями"]];
 const HIDE_OUT = [["", "сразу"], ["dissolve", "раствориться"], ["easeoutleft", "уехать влево"], ["easeoutright", "уехать вправо"], ["zoomout", "отдалиться"]];
 function presetSeg(l, key, list, label) {
   const cur = l[key] || "";
@@ -621,14 +630,27 @@ function charPicker(l, withEmotion) {
       ...(emos.length ? emos.map(x => h("option", { value: x, selected: cur === ch.image + (x ? " " + x : "") }, x || "основной"))
         : [h("option", { value: "" }, "нет спрайтов — загрузите в «Персонажи»")])) : null);
 }
+// эмоция в реплике: пусто — персонаж остаётся с той, что была
+function exprPicker(l, ch, exprs) {
+  const cur = String(l.expr || "").trim(), low = cur.toLowerCase().replace(/\s+/g, " ");
+  const known = !cur || exprs.includes(low);
+  return h("select", { title: "Эмоция, с которой говорит персонаж", disabled: !ch.image && !cur, onchange: e => {
+    let v = e.target.value;
+    if (v === "\u0001") { v = prompt("Эмоция: имя после тега картинки, напр. happy. Для многослойного спрайта — слова через пробел", cur); if (v == null) return renderInspector(); }
+    l.expr = v.trim(); changed(true);
+  } },
+    h("option", { value: "" }, !ch.image ? "нет тега картинок" : exprs.length ? "та же эмоция" : "эмоций нет — загрузите в «Персонажи»"),
+    ...exprs.map(x => h("option", { value: x, selected: x === low }, x)),
+    known ? null : h("option", { value: cur, selected: true }, cur + " (нет картинки)"),
+    ch.image ? h("option", { value: "\u0001" }, "своя…") : null);
+}
 function autoGrow(t) { t.style.height = "auto"; t.style.height = Math.max(44, t.scrollHeight + 2) + "px"; }
 
 function lineBody(l, idx, s) {
   switch (l.type) {
     case "say": {
       const ch = P.characters.find(c => c.id === l.char);
-      const exprs = ch && ch.image ? assets.images.filter(i => i.name.startsWith(ch.image + " ")).map(i => i.name.slice(ch.image.length + 1)) : [];
-      const dlId = "dl-expr-" + idx;
+      const exprs = ch ? charImages(ch).map(i => i.emo).filter(Boolean) : [];
       const ta = h("textarea", { class: "say", rows: 2, placeholder: "Текст реплики… (Ctrl+Enter — следующая реплика)",
         oninput: e => { l.text = e.target.value; autoGrow(e.target); changed(false); },
         onkeydown: e => {
@@ -646,10 +668,7 @@ function lineBody(l, idx, s) {
           h("select", { onchange: e => { l.char = e.target.value; changed(true); focusLine(idx); } },
             h("option", { value: "" }, "Рассказчик"),
             ...P.characters.map(c => h("option", { value: c.id, selected: c.id === l.char }, c.name || c.var))),
-          ch ? inp(l, "expr", { list: dlId, title: "Эмоция: только её имя (happy), без тега",
-            placeholder: !ch.image ? "у персонажа нет тега картинок" : exprs.length ? "эмоция: " + exprs.slice(0, 3).join(", ") + "…" : "эмоций нет — загрузите в «Персонажи»",
-            disabled: !ch.image }) : h("span"),
-          h("datalist", { id: dlId }, ...exprs.map(x => h("option", { value: x })))),
+          ch ? exprPicker(l, ch, exprs) : h("span")),
         ch && !ch.image && String(l.expr || "").trim() ? h("div", { class: "row" },
           h("span", { class: "hint", style: "flex:1;margin:0;color:var(--warn, #e0b050)" }, `⚠ Эмоция «${l.expr}» не сработает: у персонажа нет спрайтов. В игре она будет пропущена.`),
           h("button", { class: "mini fixed", onclick: () => { l.expr = ""; changed(true); } }, "убрать")) : null,
@@ -675,7 +694,7 @@ function lineBody(l, idx, s) {
                 const w = stem.trim().split(/\s+/).map(imgWord).filter(Boolean);
                 return w[0] === "bg" ? w.join(" ") : "bg " + w.join("_"); }, "bg"))
           : bgColorRow(l, col),
-        h("div", { class: "row" }, inp(l, "transition", { list: "dlTransitions", placeholder: "переход (dissolve, fade…)" }))];
+        presetSeg(l, "transition", BG_IN, "Как сменится")];
     }
     case "show":
       return [charPicker(l, true), h("div", { class: "row" }, ...imageField(l, "image", "картинка, напр. eileen happy", stem => {
@@ -774,7 +793,7 @@ function lineBody(l, idx, s) {
     }
     case "codex": {
       const C = P.codex || {}, es = (C.entries || []).filter(e => e.name);
-      if (!C.on || !es.length) return [h("div", { class: "muted" }, C.on ? "В энциклопедии ещё нет записей." : "Модуль «Энциклопедия» выключен."), C.on ? h("button", { onclick: () => setView("codex") }, "Добавить записи: Мир → Энциклопедия →") : h("button", { onclick: () => setView("game") }, "Включить модуль во вкладке «Игра» →")];
+      if (!C.on || !es.length) return [h("div", { class: "muted" }, C.on ? "В энциклопедии ещё нет записей." : "Модуль «Энциклопедия» выключен."), C.on ? h("button", { onclick: () => setView("codex") }, "Добавить записи: Игра → Энциклопедия →") : h("button", { onclick: () => setView("game") }, "Включить модуль во вкладке «Игра» →")];
       const e = es.find(x => x.id === l.entry);
       return [h("select", { style: "width:100%", onchange: e => { l.entry = e.target.value; changed(true); } },
           h("option", { value: "" }, "— запись —"), ...es.map(x => h("option", { value: x.id, selected: x.id === l.entry }, "📖 " + (x.cat ? x.cat + " · " : "") + x.name))),
@@ -800,6 +819,9 @@ function lineBody(l, idx, s) {
           h("label", { class: "chk fixed" }, h("input", { type: "checkbox", checked: l.card !== false, onchange: e => { l.card = e.target.checked; changed(true); } }), " показать заставку"),
           l.card !== false ? h("label", { class: "row" }, h("span", { class: "muted fixed" }, "секунд"), inp(l, "dur", { type: "number", min: "0.5", step: "0.5", placeholder: String(P.chapterLook?.dur || 2.5), style: "max-width:70px" })) : null),
         h("div", { class: "stat-sum" }, "Глава запомнится — в главном меню «Главы» с неё можно начать игру (с начала этой сцены)")];
+    case "cam": return camBody(l, idx, s);
+    case "filter": return filterBody(l, idx, s);
+    case "video": return videoBody(l);
     case "weather": {
       const kinds = [["rain", "🌧 дождь"], ["storm", "⛈ ливень"], ["snow", "❄ снег"], ["sakura", "🌸 сакура"], ["leaves", "🍂 листья"], ["fireflies", "✨ светлячки"], ["image", "🖼 своё"], ["none", "☀ убрать"]];
       const tod = P.calendar?.enabled !== false && P.calendar?.tod?.on;
@@ -813,7 +835,7 @@ function lineBody(l, idx, s) {
         h("div", { class: "stat-sum" }, k === "none" ? "Погода исчезнет" : k === "keep" ? "Погода не меняется" : "Погода останется и при смене фона — до команды «Погода → убрать»")];
     }
     case "ach": {
-      if (!P.achievements.length) return [h("div", { class: "muted" }, "В проекте ещё нет достижений."), h("button", { onclick: () => setView("extras") }, "Создать: Мир → Дополнения →")];
+      if (!P.achievements.length) return [h("div", { class: "muted" }, "В проекте ещё нет достижений."), h("button", { onclick: () => setView("extras") }, "Создать: Игра → Галерея и награды →")];
       const a = P.achievements.find(x => x.id === l.ach);
       return [h("select", { style: "width:100%", onchange: e => { l.ach = e.target.value; changed(true); } },
           h("option", { value: "" }, "— достижение —"), ...P.achievements.map(x => h("option", { value: x.id, selected: x.id === l.ach }, "🏆 " + (x.name || "(без названия)")))),
@@ -993,6 +1015,7 @@ function newLine(type) {
     battle: { kind: "turn", foes: [], flee: true, diff: 1, bg: "", music: "", win: "", lose: "", fleeTo: "" }, skill: { op: "learn", skill: "" }, ach: { ach: P.achievements[0]?.id || "" }, outfit: { char: (P.characters.find(c => (c.outfits || []).length) || P.characters[0])?.id || "", outfit: "", trans: "dissolve" },
     codex: { entry: P.codex?.entries?.[0]?.id || "", notify: true }, profile: { char: P.characters.find(c => c.profile?.on)?.id || "", fact: "", notify: true },
     chapter: { id: uid("ch"), num: "Глава " + (P.scenes.reduce((n, s) => n + s.lines.filter(l => l.type === "chapter").length, 0) + 1), title: "", card: true, dur: "" },
+    cam: { kind: "move", zoom: 1.5, x: 0.5, y: 0.4, dur: "1.5", ease: "ease", wait: false }, filter: { kind: "sepia", power: 100, scope: "all", dur: "" }, video: { kind: "cut", file: "", skip: true },
     weather: { kind: "rain", power: 1, image: "", tod: "keep" }, phone: { contact: P.phone?.contacts?.[0]?.id || "", mode: "open", msgs: [{ from: "them", text: "", image: "" }], replies: [] },
     game: { kind: "code", title: "", right: [], wrong: "", cards: [], links: [], mistakes: "", code: "1234", tries: "", hint: "", bg: "", objs: [], showList: true, image: "", cols: "3", rows: "3", mode: "torn",
       limit: "", win: "", lose: "", winStat: "", winVal: "", winItem: "", cancel: true } }[type];
@@ -1093,7 +1116,8 @@ function setupLineDrag(linesEl, s) {
 // ---- меню добавления команд: частые — на виду, остальные — в «ещё» по разделам ----
 const CMD_MAIN = ["say", "bg", "show", "choice"];
 const CMD_GROUPS = [
-  { name: "Сцена и персонажи", items: ["hide", "outfit", "profile", "weather", "fx", "pause", "input", "credits"] },
+  { name: "Сцена и персонажи", items: ["hide", "outfit", "profile", "pause", "input", "credits"] },
+  { name: "Режиссура", items: ["cam", "filter", "video", "weather", "fx"] },
   { name: "Главы", module: "chapters", items: ["chapter"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
   { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
@@ -1114,9 +1138,9 @@ const CMD_HINT = {
   choice: "варианты ответа игрока", if: "если … то одна сцена, иначе другая", jump: "перейти в другую сцену",
   set: "изменить переменную", end: "закончить ветку (выход в меню)", stat: "прибавить или отнять стат",
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
-  credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
+  credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", cam: "приблизить лицо, провести по фону, покачать", filter: "воспоминание, чёрно-белый, размытый фон", video: "ролик на весь экран или живой фон", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
   game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
-  battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", outfit: "переодеть персонажа: дальше все его эмоции — в этом наряде", chapter: "заставка «Глава 2. Название»; глава появится в меню «Главы»", weather: "дождь, снег, сакура, листья, светлячки поверх сцены", codex: "открыть запись энциклопедии (список — во вкладке «Игра»)", profile: "открыть профиль персонажа или новый факт о нём", ach: "выдать игроку достижение (список — во вкладке «Игра»)", skill: "герой выучивает (или забывает) способность",
+  battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", outfit: "переодеть персонажа: дальше все его эмоции — в этом наряде", chapter: "заставка «Глава 2. Название»; глава появится в меню «Главы»", weather: "дождь, снег, сакура, листья, светлячки поверх сцены", codex: "открыть запись энциклопедии", profile: "открыть профиль персонажа или новый факт о нём", ach: "выдать игроку достижение", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
   raw: "свой код Ren'Py", item: "дать или забрать предмет", shop: "открыть магазин", quest: "взять / выполнить задание", note: "записать факт в блокнот героя",
@@ -1132,16 +1156,32 @@ function addBar(s) {
   const more = h("button", { class: "more", onclick: e => {
     e.stopPropagation();
     if ($("#cmdMenu")) return closeCmdMenu();
-    const menu = h("div", { id: "cmdMenu", class: "cmd-menu", onmousedown: ev => ev.stopPropagation() },
-      ...CMD_GROUPS.filter(g => !g.module || moduleOn(g.module)).map(g => h("div", { class: "cmd-group" },
+    // поиск ищет и по названию, и по пояснению: «дождь» находит «Погоду»
+    const find = h("input", { class: "cmd-find", placeholder: "🔍 найти команду: дождь, замок, музыка…", oninput: () => {
+      const q = find.value.trim().toLowerCase();
+      menu.querySelectorAll(".cmd-group").forEach(g => {
+        let any = false;
+        g.querySelectorAll("button").forEach(b => { const ok = q ? b.textContent.toLowerCase().includes(q) : !g.dataset.main; b.hidden = !ok; any = any || ok; });
+        g.hidden = !any;
+      });
+      none.hidden = !!menu.querySelector(".cmd-group:not([hidden])");
+      menu.scrollTop = 0;
+    }, onkeydown: ev => {
+      if (ev.key === "Enter") { ev.preventDefault(); menu.querySelector(".cmd-group:not([hidden]) button:not([hidden])")?.click(); }
+    } });
+    const none = h("div", { class: "muted", hidden: true, style: "padding:8px" }, "Такой команды нет. Может быть, её модуль выключен во вкладке «Игра».");
+    const menu = h("div", { id: "cmdMenu", class: "cmd-menu", onmousedown: ev => ev.stopPropagation() }, find,
+      ...[{ name: "Основное", main: true, items: CMD_MAIN }, ...CMD_GROUPS].filter(g => !g.module || moduleOn(g.module)).map(g => h("div", { class: "cmd-group", "data-main": g.main ? "1" : null, hidden: !!g.main },
         h("div", { class: "cmd-gname" }, g.name),
-        ...g.items.map(t => h("button", { onclick: () => add(t) }, h("b", {}, TYPES[t]), h("span", {}, CMD_HINT[t]))))));
+        ...g.items.map(t => h("button", { onclick: () => add(t) }, h("b", {}, TYPES[t]), h("span", {}, CMD_HINT[t]))))), none);
     document.body.append(menu);
+    menu.style.height = Math.min(menu.offsetHeight, innerHeight - 16) + "px"; // при поиске окно не прыгает
     const r = more.getBoundingClientRect();
     const mh = menu.offsetHeight, mw = menu.offsetWidth;
     menu.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw)) + "px";
     const top = r.top - mh - 6 > 8 ? r.top - mh - 6 : r.bottom + 6;
     menu.style.top = Math.max(8, Math.min(innerHeight - mh - 8, top)) + "px";
+    find.focus();
   } }, "+ ещё ▾");
   return h("div", { class: "addbar" },
     ...CMD_MAIN.map(t => h("button", { title: CMD_HINT[t], onclick: () => add(t) }, "+ " + TYPES[t])), more);
@@ -1201,15 +1241,12 @@ function renderInspector() {
     h("div", { class: "row" },
       h("code", {}, "label"),
       inp(s, "label", { placeholder: "имя_метки", style: "font-family:var(--mono)", title: "Метка в Ren'Py: латиница, цифры, _" })),
-    h("div", { class: "row" },
-      P.startScene === s.id
-        ? h("span", { class: "muted" }, "★ Игра начинается с этой сцены")
-        : h("button", { onclick: () => { P.startScene = s.id; changed(true); } }, "★ Сделать стартовой"),
-      h("div", { class: "spacer" }),
+    h("div", { class: "row scene-acts" },
       h("button", { onclick: () => openScenePreview(s.id), title: "Посмотреть сцену прямо здесь, без запуска Ren'Py" }, "👁 Превью"),
-      h("button", { onclick: () => runGame(s.id), title: "Запустить игру с этой сцены" }, "▶"),
+      h("button", { onclick: () => runGame(s.id), title: "Запустить игру с этой сцены" }, "▶ Отсюда"),
+      h("div", { class: "spacer" }),
       h("button", { class: "danger", onclick: () => deleteScene(s.id) }, "Удалить")),
-    endingBlock(s), replayBlock(s), flowBlock(s)));
+    sceneProps(s)));
 
   const lines = h("div", { class: "lines" });
   s.lines.forEach((l, idx) => {
@@ -1229,6 +1266,17 @@ function renderInspector() {
   box.append(addBar(s));
 }
 
+// свойства сцены свёрнуты: нужны редко, а место у списка команд занимали всегда
+let scenePropsOpen = false;
+function sceneProps(s) {
+  const on = [P.startScene === s.id && "★ начало игры", s.ending?.on && "🏁 концовка", s.replay?.on && "🎬 в повторе", P.flow?.on && s.flowHide && "🧭 нет в схеме"].filter(Boolean);
+  return h("details", { class: "scene-props", open: scenePropsOpen, ontoggle: e => { scenePropsOpen = e.target.open; } },
+    h("summary", {}, "Свойства сцены", on.length ? h("span", { class: "muted" }, " · " + on.join(" · ")) : null),
+    P.startScene === s.id
+      ? h("div", { class: "muted" }, "★ Игра начинается с этой сцены")
+      : h("button", { onclick: () => { P.startScene = s.id; changed(true); } }, "★ Начинать игру с этой сцены"),
+    endingBlock(s), replayBlock(s), flowBlock(s));
+}
 // отметка «эта сцена — концовка» (для экрана «Концовки» в главном меню)
 const ENDING_KINDS = [["good", "😊 хорошая"], ["neutral", "😐 нейтральная"], ["bad", "💀 плохая"], ["secret", "🔮 секретная"]];
 function endingBlock(s) {
@@ -1236,8 +1284,8 @@ function endingBlock(s) {
   const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!e.on, onchange: ev => {
     s.ending = { kind: "good", name: s.title || "", desc: "", hint: "", notify: true, ...(s.ending || {}), on: ev.target.checked };
     changed(true);
-  } }), "🏁 Это концовка", h("span", { class: "muted" }, " — попадёт в список «Концовки» в главном меню"));
-  if (!e.on) return h("div", { class: "ending-box" }, toggle);
+  } }), h("span", {}, "🏁 Это концовка", h("small", {}, "попадёт в список «Концовки» в главном меню")));
+  if (!e.on) return toggle;
   return h("div", { class: "ending-box on" }, toggle,
     inp(e, "name", { placeholder: "Название концовки, напр. «Свидание в парке»"}),
     h("div", { class: "seg wrap" }, ...ENDING_KINDS.map(([v, t]) => h("button", { class: (e.kind || "good") === v ? "on" : "", onclick: () => { e.kind = v; changed(true); } }, t))),
@@ -1249,16 +1297,16 @@ function endingBlock(s) {
 // отметка «эта сцена есть в повторе сцен»
 function flowBlock(s) {
   if (!P.flow?.on) return null;
-  return h("label", { class: "chk", style: "margin-top:6px" }, h("input", { type: "checkbox", checked: !s.flowHide, onchange: ev => { s.flowHide = !ev.target.checked; changed(false); } }),
-    "🧭 Показывать в схеме прохождения", h("span", { class: "muted" }, " — уберите галочку у служебных сцен"));
+  return h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !s.flowHide, onchange: ev => { s.flowHide = !ev.target.checked; changed(false); } }),
+    h("span", {}, "🧭 Показывать в схеме прохождения", h("small", {}, "уберите галочку у служебных сцен")));
 }
 function replayBlock(s) {
   const r = s.replay || {};
   const toggle = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!r.on, onchange: ev => {
     s.replay = { name: s.title || "", image: "", ...(s.replay || {}), on: ev.target.checked };
     changed(true);
-  } }), "🎬 В повторе сцен", h("span", { class: "muted" }, " — после первого просмотра сцену можно пересмотреть из главного меню"));
-  if (!r.on) return h("div", { class: "ending-box" }, toggle);
+  } }), h("span", {}, "🎬 В повторе сцен", h("small", {}, "после первого просмотра сцену можно пересмотреть из главного меню")));
+  if (!r.on) return toggle;
   return h("div", { class: "ending-box on" }, toggle,
     inp(r, "name", { placeholder: "Название в списке, напр. «Первая встреча»" }),
     h("div", { class: "row" }, ...imageField(r, "image", "картинка-превью (пусто — первый фон сцены)")),
@@ -1452,7 +1500,7 @@ function renderInspectorSoon() { clearTimeout(inspTimer); inspTimer = setTimeout
 function renderAssets() {
   const al = $("#assetList"); al.innerHTML = "";
   if (!status.projectOk) { al.append(h("p", { class: "hint" }, "Укажите проект Ren'Py в настройках, чтобы видеть его картинки и звуки.")); return; }
-  if (!assets.images.length && !assets.audio.length) al.append(h("p", { class: "hint" }, "В game/images и game/audio пока пусто."));
+  if (!assets.images.length && !assets.audio.length && !assets.video.length) al.append(h("p", { class: "hint" }, "В game/images и game/audio пока пусто."));
   const copy = t => { navigator.clipboard?.writeText(t); toast("Скопировано: " + t); };
   const menuOf = (a, isImg) => e => {
     e.preventDefault(); e.stopPropagation();
@@ -1473,6 +1521,8 @@ function renderAssets() {
   for (const a of assets.audio) al.append(h("div", { class: "asset", draggable: "true", title: "Щелчок — копировать, правая кнопка — меню",
     onclick: () => copy(a.rel), oncontextmenu: menuOf(a, false), ondragstart: e => e.dataTransfer.setData("text/plain", a.rel) },
     h("span", { class: "ico" }, "♪"), h("span", { class: "asset-name" }, a.rel), more(a, false)));
+  for (const a of assets.video) al.append(h("div", { class: "asset", title: "Щелчок — копировать имя, правая кнопка — меню", onclick: () => copy(a.rel), oncontextmenu: menuOf(a, false) },
+    h("span", { class: "ico" }, "🎬"), h("span", { class: "asset-name" }, a.rel), more(a, false)));
   $("#dlImages").innerHTML = assets.images.map(a => `<option value="${esc(a.name)}">`).join("");
   $("#dlAudio").innerHTML = assets.audio.map(a => `<option value="${esc(a.rel)}">`).join("");
 }
@@ -1581,9 +1631,11 @@ function renderCode(scroll = false) {
     from = gen.sceneLine[s.id] - 2;
     to = from + 1; while (to < lines.length && lines[to] !== "") to++;
   }
-  $("#tab-code").innerHTML = lines.map((l, i) =>
+  // свёрнутую панель не перерисовываем: код покажется, когда её откроют
+  const shown = !$("#bottom").classList.contains("collapsed");
+  if (shown) $("#tab-code").innerHTML = lines.map((l, i) =>
     `<span class="code-line${i >= from && i < to ? " hit" : ""}">${highlight(l) || " "}</span>`).join("\n");
-  if (scroll && from >= 0) $("#tab-code").querySelectorAll(".code-line")[from]?.scrollIntoView({ block: "start" });
+  if (shown && scroll && from >= 0) $("#tab-code").querySelectorAll(".code-line")[from]?.scrollIntoView({ block: "start" });
   const w = $("#tab-warn");
   w.innerHTML = gen.warnings.length ? gen.warnings.map(x => `<div>⚠ ${esc(x)}</div>`).join("") : '<span class="muted">Проблем не найдено.</span>';
   $("#warnCount").textContent = gen.warnings.length ? `(${gen.warnings.length})` : "";
@@ -1591,9 +1643,18 @@ function renderCode(scroll = false) {
 document.querySelectorAll(".tabs [data-tab]").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tabs [data-tab]").forEach(x => x.classList.toggle("active", x === b));
   for (const t of ["code", "warn", "log"]) $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab);
-  $("#bottom").classList.remove("collapsed");
+  openBottom(true);
 }));
-$("#toggleBottom").onclick = () => $("#bottom").classList.toggle("collapsed");
+// панель с кодом свёрнута, пока её не откроют; выбор запоминается
+function openBottom(on) {
+  const was = !$("#bottom").classList.contains("collapsed");
+  $("#bottom").classList.toggle("collapsed", !on);
+  $("#toggleBottom").textContent = on ? "▾" : "▴";
+  localStorage.setItem("vne_bottom", on ? "1" : "");
+  if (on && !was && P) renderCode(true);
+}
+$("#toggleBottom").onclick = () => openBottom($("#bottom").classList.contains("collapsed"));
+if (localStorage.getItem("vne_bottom")) openBottom(true);
 
 // ================= модальные окна =================
 function modal(...content) {

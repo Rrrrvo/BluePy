@@ -106,7 +106,7 @@ input[type=color] { padding: 0; width: 28px; height: 26px; flex: 0 0 28px !impor
 .node.drop { border-color: var(--ok); }
 
 #bottom { height: 230px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); }
-#bottom.collapsed { height: 33px; }
+#bottom.collapsed { height: auto; flex: none; }
 #bottom.collapsed .tab-body { display: none; }
 .tabs { display: flex; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); align-items: center; }
 .tabs button { border: none; background: transparent; color: var(--muted); padding: 3px 10px; }
@@ -929,3 +929,32 @@ input.cond-ok { border-color: #4caf7a !important; }
 .face-area img { max-width: 100%; max-height: 420px; display: block; user-select: none; }
 .face-sq { position: absolute; border: 2px solid #ffd27a; box-shadow: 0 0 0 2000px #0008; box-sizing: border-box; } .face-area { overflow: hidden; }
 .face-side { width: 160px; flex: none; } .face-prev { position: relative; width: 150px; height: 150px; overflow: hidden; border-radius: 6px; background: #121317; margin-bottom: 10px; }
+
+/* камера, фильтры, видео */
+.cam-area { position: relative; overflow: hidden; border-radius: 6px; background: #22252f; container-type: inline-size; user-select: none; touch-action: none; }
+.cam-scene, .cam-bg { position: absolute; inset: 0; } .cam-bg video { width: 100%; height: 100%; object-fit: contain; }
+.cam-scene img { position: absolute; bottom: 0; transform: translateX(-50%); width: auto; max-width: none; pointer-events: none; }
+.cam-frame { position: absolute; box-sizing: border-box; border: 2px solid #ffd27a; border-radius: 3px; box-shadow: 0 0 0 999px #0009; cursor: move; }
+.cam-empty { position: absolute; left: 6px; top: 6px; font-size: 11px; color: #ccd; background: #0009; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.flt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.flt-tiles button { display: grid; gap: 4px; padding: 4px; text-align: center; font-size: 11.5px; line-height: 1.25; white-space: normal; }
+.flt-tiles button.on { outline: 2px solid var(--accent); } .flt-tiles .cam-area { pointer-events: none; }
+.vid-prev { width: 100%; max-height: 190px; background: #000; border-radius: 6px; }
+.vid-bar { height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; margin: 12px 0 6px; } .vid-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.pv-cam, .pv-sway, .pv-bgbox { position: absolute; inset: 0; } .pv-cam { transform-origin: 0 0; }
+.pv-bg video, .pv-cut { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; } .pv-cut { z-index: 5; }
+.pv-sway.on { animation: pvSwayX 5.7s ease-in-out infinite alternate, pvSwayY 4.1s ease-in-out infinite alternate; animation-composition: add; scale: calc(1 + .03 * var(--p)); }
+@keyframes pvSwayX { from { transform: translateX(calc(-1cqw * var(--p))); } to { transform: translateX(calc(1cqw * var(--p))); } }
+@keyframes pvSwayY { from { transform: translateY(calc(-.5cqw * var(--p))); } to { transform: translateY(calc(.5cqw * var(--p))); } }
+
+/* шапка сцены и меню команд */
+.scene-props { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.scene-props > summary { cursor: pointer; font-size: 12px; }
+.scene-props[open] { display: grid; gap: 10px; } .scene-props[open] > summary { margin-bottom: 2px; }
+.scene-props label.chk { display: flex !important; gap: 8px; align-items: flex-start; } .scene-props label.chk input { flex: none; width: auto; margin: 3px 0 0; }
+.scene-props small { display: block; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.scene-acts button { white-space: nowrap; }
+.cmd-find { position: sticky; top: 0; z-index: 1; width: 100%; margin-bottom: 4px; }
+.cmd-menu [hidden] { display: none !important; } .cmd-menu { align-content: start; grid-auto-rows: max-content; }
+.v-form h2:not(:first-child) { margin-top: 18px; }
+#bottom.collapsed .tabs button.active { background: transparent; color: var(--muted); }

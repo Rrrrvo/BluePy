@@ -407,9 +407,9 @@ function varActionFields(it, upd, a) {
 
 // «Открыть …» для галереи, достижений, музыки, глав: есть ли что открывать
 function openActWarn(a) {
-  if (a === "gallery" && !(P.gallery || []).some(g => String(g.image || "").trim())) return "В галерее нет картинок (Мир → Дополнения) — кнопки не будет.";
-  if (a === "achievements" && !(P.achievements || []).some(x => String(x.name || "").trim())) return "Достижений нет (Мир → Дополнения) — кнопки не будет.";
-  if (a === "music" && !(P.music || []).some(t => String(t.file || "").trim())) return "В музыкальной комнате нет треков (Мир → Дополнения) — кнопки не будет.";
+  if (a === "gallery" && !(P.gallery || []).some(g => String(g.image || "").trim())) return "В галерее нет картинок (Игра → Галерея и награды) — кнопки не будет.";
+  if (a === "achievements" && !(P.achievements || []).some(x => String(x.name || "").trim())) return "Достижений нет (Игра → Галерея и награды) — кнопки не будет.";
+  if (a === "music" && !(P.music || []).some(t => String(t.file || "").trim())) return "В музыкальной комнате нет треков (Игра → Галерея и награды) — кнопки не будет.";
   if (a === "chapters" && !P.scenes.some(s => s.lines.some(l => l.type === "chapter"))) return "В сюжете нет команды «Глава» — кнопки не будет.";
   return "";
 }

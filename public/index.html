@@ -19,7 +19,7 @@
     <button data-view="chars">Персонажи</button>
     <button data-group="world" title="Карты, предметы, задания, статы и время">Мир</button>
     <button data-view="ui">Интерфейс</button>
-    <button data-view="game">Игра</button>
+    <button data-group="game" title="Проверка перед выпуском, модули, главы, энциклопедия, галерея">Игра</button>
   </nav>
   <div class="spacer"></div>
   <div class="run-group">
@@ -50,10 +50,11 @@
   <button data-view="rels">💞 Отношения</button>
   <button data-view="battle">⚔ Бои</button>
   <button data-view="phone">📱 Телефон</button>
+  <button data-view="game">🎮 Общее</button>
   <button data-view="codex">📖 Энциклопедия</button>
   <button data-view="chapters">🔖 Главы</button>
   <button data-view="flow">🧭 Схема</button>
-  <button data-view="extras">🏆 Дополнения</button>
+  <button data-view="extras">🏆 Галерея и награды</button>
 </nav>
 
 <main id="layout">
@@ -85,13 +86,13 @@
       </div>
       <div id="graphHelp" class="muted">Двойной клик по пустому месту — новая сцена · перетаскивание фона — сдвиг · колесо — масштаб · тяните ● от сцены к сцене — переход</div>
     </div>
-    <div id="bottom">
+    <div id="bottom" class="collapsed">
       <div class="tabs">
         <button data-tab="code" class="active">Код .rpy</button>
         <button data-tab="warn">Предупреждения <span id="warnCount"></span></button>
         <button data-tab="log">Журнал</button>
         <div class="spacer"></div>
-        <button class="mini" id="toggleBottom" title="Свернуть / развернуть">▾</button>
+        <button class="mini" id="toggleBottom" title="Свернуть / развернуть">▴</button>
       </div>
       <pre id="tab-code" class="tab-body"></pre>
       <div id="tab-warn" class="tab-body hidden"></div>
@@ -125,10 +126,6 @@
 
 <datalist id="dlImages"></datalist>
 <datalist id="dlAudio"></datalist>
-<datalist id="dlTransitions">
-  <option value="dissolve"><option value="fade"><option value="pixellate"><option value="move">
-  <option value="ease"><option value="vpunch"><option value="hpunch"><option value="Dissolve(1.0)">
-</datalist>
 <datalist id="dlPositions">
   <option value="left"><option value="right"><option value="center"><option value="truecenter">
   <option value="offscreenleft"><option value="offscreenright">
@@ -153,6 +150,7 @@
 <script src="tools.js"></script>
 <script src="planner.js"></script>
 <script src="face.js"></script>
+<script src="cinema.js"></script>
 <script src="history.js"></script>
 <script src="check.js"></script>
 </body>

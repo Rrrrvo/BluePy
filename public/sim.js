@@ -98,7 +98,7 @@ function renderSim() {
     h("button", { class: "mini", onclick: () => { arr.push(placeholder); changed(true); } }, "+"));
 
   const calSec = h("section", { class: "v-form" },
-    h("h2", {}, "Календарь"),
+    h("h2", {}, "Дни и время суток"),
     h("label", { class: "chk" }, h("input", { type: "checkbox", checked: cal.enabled, onchange: e => { cal.enabled = e.target.checked; changed(true); } }),
       "Включить смену дней и времени суток"),
     cal.enabled ? h("div", {},

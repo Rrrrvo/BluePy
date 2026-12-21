@@ -11,7 +11,7 @@ const { generate, OUT_FILE } = require("./gen");
 const PORT = Number(process.env.PORT) || 4317;
 // Версия программы. Новую версию выкладывают в GitHub Releases с тегом vX.Y.Z и файлом BluePy.exe —
 // при запуске редактор сам её найдёт и предложит обновиться.
-const APP_VERSION = "1.9.24";
+const APP_VERSION = "1.9.25";
 const UPDATE_API = process.env.VNE_UPDATE_API || "https://api.github.com/repos/Rrrrvo/BluePy/releases/latest";
 // Запуск из собранного BluePy.exe: интерфейс лежит внутри exe, настройки и данные — рядом с ним
 let SEA = null;
@@ -30,6 +30,7 @@ const PROJECT_FILE_NAME = "vne_project.json";
 
 const IMG_EXT = [".png", ".jpg", ".jpeg", ".webp", ".avif", ".svg"];
 const AUDIO_EXT = [".ogg", ".mp3", ".wav", ".opus", ".flac"];
+const VIDEO_EXT = [".webm", ".mkv", ".ogv", ".avi", ".mpg", ".mpeg", ".mp4", ".m4v", ".mov"];
 const FONT_EXT = [".ttf", ".otf", ".ttc"];
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -38,6 +39,7 @@ const MIME = {
   ".svg": "image/svg+xml", ".avif": "image/avif",
   ".ttf": "font/ttf", ".otf": "font/otf", ".ttc": "font/collection",
   ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".opus": "audio/ogg", ".flac": "audio/flac",
+  ".webm": "video/webm", ".mkv": "video/x-matroska", ".ogv": "video/ogg", ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".avi": "video/x-msvideo", ".mpg": "video/mpeg", ".mpeg": "video/mpeg",
 };
 
 // ---------- настройки ----------
@@ -307,7 +309,7 @@ function walk(dir, base = dir, acc = []) {
 }
 const sizeOf = f => { try { return fs.statSync(f).size; } catch { return 0; } };
 function listAssets(gameDir) {
-  if (!gameDir) return { images: [], audio: [], fonts: [] };
+  if (!gameDir) return { images: [], audio: [], fonts: [], video: [] };
   const images = walk(path.join(gameDir, "images"))
     .filter(f => IMG_EXT.includes(path.extname(f).toLowerCase()) && !/^vne_(puzzle|pipes)[\\/]/.test(f)) // куски порванного пазла — служебные
     .map(f => ({
@@ -321,7 +323,10 @@ function listAssets(gameDir) {
   const fonts = walk(gameDir)
     .filter(f => FONT_EXT.includes(path.extname(f).toLowerCase()))
     .map(f => ({ rel: f }));
-  return { images, audio, fonts };
+  const video = walk(gameDir)
+    .filter(f => VIDEO_EXT.includes(path.extname(f).toLowerCase()))
+    .map(f => ({ rel: f, size: sizeOf(path.join(gameDir, f)) }));
+  return { images, audio, fonts, video };
 }
 
 function safeGamePath(gameDir, rel) {
@@ -610,6 +615,33 @@ function send(res, code, body, type = "application/json; charset=utf-8") {
   res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
+// видео отдаём кусками: ролик бывает большим, и браузеру нужна перемотка
+function sendVideo(req, res, full, type) {
+  const size = fs.statSync(full).size, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+  let a = 0, b = size - 1;
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { a = Number(m[1]); if (m[2]) b = Math.min(b, Number(m[2])); } else a = Math.max(0, size - Number(m[2]));
+    if (a > b) { res.writeHead(416, { "Content-Range": `bytes */${size}` }); return res.end(); }
+  }
+  const head = { "Content-Type": type, "Cache-Control": "no-store", "Accept-Ranges": "bytes", "Content-Length": Math.max(0, b - a + 1) };
+  if (m) head["Content-Range"] = `bytes ${a}-${b}/${size}`;
+  res.writeHead(m ? 206 : 200, head);
+  if (!size) return res.end();
+  const st = fs.createReadStream(full, { start: a, end: b });
+  st.on("error", () => res.destroy()); res.on("close", () => st.destroy());
+  st.pipe(res);
+}
+// большой файл пишем на диск по мере прихода, под временным именем: оборванная загрузка не испортит старый файл
+function saveStream(req, full) {
+  return new Promise((ok, bad) => {
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    const tmp = full + ".part", out = fs.createWriteStream(tmp);
+    const fail = e => { out.destroy(); try { fs.rmSync(tmp, { force: true }); } catch {} bad(e); };
+    req.on("aborted", () => fail(new Error("Загрузка прервана."))); req.on("error", fail); out.on("error", fail);
+    out.on("finish", () => { try { fs.renameSync(tmp, full); ok(); } catch (e) { fail(e); } });
+    req.pipe(out);
+  });
+}
 function readBody(req) {
   return new Promise((resolve, reject) => {
     // куски собираем как байты: русская буква — 2 байта, и её может разрезать граница куска
@@ -709,7 +741,9 @@ const server = http.createServer(async (req, res) => {
       const full = path.resolve(gameDir, url.searchParams.get("rel") || "");
       if (!full.startsWith(path.resolve(gameDir) + path.sep)) return send(res, 403, "forbidden", "text/plain");
       if (!fs.existsSync(full)) return send(res, 404, "not found", "text/plain");
-      return send(res, 200, fs.readFileSync(full), MIME[path.extname(full).toLowerCase()] || "application/octet-stream");
+      const type = MIME[path.extname(full).toLowerCase()] || "application/octet-stream";
+      if (VIDEO_EXT.includes(path.extname(full).toLowerCase())) return sendVideo(req, res, full, type);
+      return send(res, 200, fs.readFileSync(full), type);
     }
     if (p === "/api/preview" && req.method === "POST") {
       const b = await readBody(req);
@@ -845,6 +879,15 @@ const server = http.createServer(async (req, res) => {
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, Buffer.from(String(b.data || "").replace(/^data:[^,]*,/, ""), "base64"));
       return send(res, 200, { rel: b.rel });
+    }
+    if (p === "/api/upload-video" && req.method === "POST") {
+      const gameDir = checkSettings(loadSettings()).gameDir;
+      if (!gameDir) return send(res, 400, { error: "Сначала укажите проект Ren'Py в настройках." });
+      const rel = url.searchParams.get("rel") || "", full = safeGamePath(gameDir, rel);
+      if (!full || !VIDEO_EXT.includes(path.extname(full).toLowerCase())) return send(res, 400, { error: "Недопустимый путь или тип файла." });
+      if (fs.existsSync(full) && url.searchParams.get("overwrite") !== "1") return send(res, 409, { error: "Файл уже существует: " + rel });
+      await saveStream(req, full);
+      return send(res, 200, { rel });
     }
     if (p === "/api/rename-asset" && req.method === "POST") {
       const b = await readBody(req);
