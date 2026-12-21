@@ -19,9 +19,15 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
+  let r;
+  try {
+    r = await fetch(path, body === undefined ? {} : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+  } catch { // окно BluePy закрыто — сервера нет
+    saveTrouble("offline");
+    return { ok: false, status: 0, data: { error: "Нет связи с BluePy: программа закрыта. Запустите BluePy.exe ещё раз." } };
+  }
   let data = {};
   try { data = await r.json(); } catch {}
   return { ok: r.ok, status: r.status, data };
@@ -94,8 +100,7 @@ function histApply(dir) {
   if (sel && !nodeItem(sel)) sel = null;
   renderAll();
   updHistBtns();
-  $("#saveState").textContent = "изменено…";
-  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700);
+  markDirty();
   toast(dir < 0 ? "Отменено" : "Повторено");
 }
 function updHistBtns() {
@@ -104,18 +109,71 @@ function updHistBtns() {
   if (r) r.disabled = !hist.redo.length;
 }
 
+// projectFile + projRev: какой файл и какую его версию видела эта вкладка. Сервер не даст записать поверх чужого
+let projectFile = "", projRev = "";
+let editVer = 0, savedVer = 0, saveQueue = Promise.resolve(), trouble = null, retryTimer = null;
+const isDirty = () => editVer !== savedVer;
+function markDirty() {
+  editVer++;
+  if (!trouble) $("#saveState").textContent = "изменено…";
+  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700);
+}
 function scheduleSave() {
-  $("#saveState").textContent = "изменено…";
+  markDirty();
   clearTimeout(hist.timer); hist.timer = setTimeout(histCommit, 500); updHistBtns();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 700);
 }
-async function saveNow() {
-  clearTimeout(saveTimer);
-  const r = await api("/api/project", { project: P });
-  $("#saveState").textContent = r.ok ? "сохранено" : "ошибка сохранения";
-  if (!r.ok) log("Ошибка сохранения: " + (r.data.error || r.status));
+// все запросы, которые записывают проект, идут строго по очереди: у каждого — версия, полученная от предыдущего
+function sendProject(path, extra = {}) {
+  const run = async () => {
+    const ver = editVer;
+    const r = await api(path, { project: P, file: projectFile, rev: projRev, ...extra });
+    if (typeof r.data.rev === "string") { projRev = r.data.rev; savedVer = ver; if (!isDirty()) { saveTrouble(null); $("#saveState").textContent = "сохранено"; } }
+    else if (r.data.saveConflict) saveTrouble(r.data.saveConflict, r.data.file);
+    return r;
+  };
+  return saveQueue = saveQueue.then(run, run);
 }
+async function saveNow(extra) {
+  clearTimeout(saveTimer);
+  const r = await sendProject("/api/project", extra);
+  if (!r.ok && r.status && !r.data.saveConflict) { saveTrouble("error", r.data.error || "код " + r.status); log("Ошибка сохранения: " + (r.data.error || r.status)); }
+  return r.ok;
+}
+// плашка сверху: проект сейчас не сохраняется и что с этим делать
+function saveTrouble(kind, info = "") {
+  if (kind === (trouble && trouble.kind) && info === (trouble ? trouble.info : "")) return;
+  const wasOffline = trouble && trouble.kind === "offline";
+  document.querySelector(".save-bar")?.remove();
+  clearInterval(retryTimer);
+  trouble = kind ? { kind, info } : null;
+  if (!kind) { if (wasOffline) toast("Связь с BluePy восстановлена, всё сохранено"); return; }
+  $("#saveState").textContent = "не сохранено!";
+  const btn = (t, f, cls = "") => h("button", { class: cls, onclick: f }, t);
+  const bar = h("div", { class: "save-bar" }, ...{
+    offline: () => [h("span", {}, h("b", {}, "Нет связи с BluePy — изменения не сохраняются. "), "Похоже, закрыто окно программы. Не закрывайте эту вкладку: запустите BluePy.exe, и всё сохранится само."),
+      btn("Проверить сейчас", () => saveNow())],
+    error: () => [h("span", {}, h("b", {}, "Не удалось сохранить проект: "), info), btn("Попробовать ещё раз", () => saveNow(), "primary")],
+    changed: () => [h("span", {}, h("b", {}, "Проект изменён в другой вкладке. "), "Чтобы ничего не затереть, эта вкладка перестала сохранять. Невыбранный вариант останется в «Истории»."),
+      btn("Оставить то, что здесь", () => saveNow({ force: true }), "primary"),
+      btn("Взять из другой вкладки", async () => {
+        const r = await api("/api/history-add", { project: P, file: projectFile, only: true });
+        if (r.ok) { savedVer = editVer; location.reload(); } else toast(r.data.error || "Не удалось", true);
+      })],
+    other: () => [h("span", {}, h("b", {}, "В другой вкладке открыт другой проект. "), "Поэтому «" + (P.name || "проект") + "» здесь больше не сохраняется."),
+      btn("Вернуться к этому проекту", async () => {
+        const r = await api("/api/settings", { renpyPath: settings.renpyPath || "", projectDir: settings.projectDir || "" });
+        if (r.ok) saveNow();
+      }, "primary"),
+      btn("Открыть тот проект", () => { if (!isDirty() || confirm("Последние изменения в этой вкладке не сохранены и пропадут. Продолжить?")) { savedVer = editVer; location.reload(); } })],
+  }[kind]());
+  document.body.prepend(bar);
+  if (kind === "offline") retryTimer = setInterval(async () => {
+    // тихая проверка связи; при успехе досохраняем то, что накопилось
+    try { if ((await fetch("/api/settings")).ok) saveNow(); } catch {}
+  }, 3000);
+}
+window.addEventListener("beforeunload", e => { if (P && isDirty()) { saveNow(); e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("visibilitychange", () => { if (document.hidden && P && isDirty() && !trouble) saveNow(); });
 
 // перерисовка вкладки без прыжка прокрутки: запоминаем, где были прокручены блоки, и возвращаем
 function keepScroll(root, fn) {
@@ -1466,7 +1524,7 @@ async function loadAssets() {
   if (r.ok) assets = r.data;
   assetsVer = Date.now();
   renderAssets();
-  if (P) renderCode();
+  if (P) { renderCode(); autoFaces(); }
 }
 
 // ================= код и предупреждения =================
@@ -1614,7 +1672,7 @@ function openBuild() {
     localStorage.setItem("vne_build_pkgs", JSON.stringify([...chosen]));
     await saveNow();
     startBtn.disabled = true;
-    const r = await api("/api/build", { project: P, packages: [...chosen] });
+    const r = await sendProject("/api/build", { packages: [...chosen] });
     if (r.status === 409 && r.data.conflicts) return conflictDialog(r.data.conflicts, null, openBuild);
     if (!r.ok) { startBtn.disabled = false; return toast(r.data.error || "Не удалось начать сборку", true); }
     log("Сборка игры: " + [...chosen].join(", "));
@@ -1697,13 +1755,15 @@ function openSettings() {
 
   let carryNow = false;
   async function save() {
+    if (isDirty() && !await saveNow() && !confirm("Текущий проект сейчас не сохраняется. Всё равно продолжить?")) return;
     const prevFile = projectFile;
     const r = await api("/api/settings", { renpyPath: rp.value, projectDir: pd.value });
     settings = r.data.settings; status = r.data.status;
     st.innerHTML = ""; st.append(statusView(status));
     const pr = await api("/api/project");
-    projectFile = pr.data.file;
+    if (!pr.ok) return toast(pr.data.error || "Проект не открылся", true);
     if (pr.data.file !== prevFile) {
+      projectFile = pr.data.file; projRev = pr.data.rev; savedVer = editVer; saveTrouble(null);
       if (pr.data.exists) { P = pr.data.project; normalizeProject(); histInit(); sel = null; log("Загружен проект: " + pr.data.file); }
       else if (carryNow) { await saveNow(); log("Текущие сцены перенесены в " + pr.data.file); }
       else { P = pr.data.project; normalizeProject(); histInit(); sel = null; await saveNow(); log("Новый чистый проект: " + pr.data.file); }
@@ -1712,6 +1772,7 @@ function openSettings() {
     renderAll();
     if (pr.data.file !== prevFile) requestAnimationFrame(centerGraph);
     toast("Настройки сохранены");
+    if (pr.data.file !== prevFile && pr.data.damaged) damagedDialog(pr.data);
   }
   async function createProject() {
     if (!newName.value.trim()) return toast("Введите название проекта", true);
@@ -1722,6 +1783,7 @@ function openSettings() {
     log("Создан проект Ren'Py: " + r.data.projectDir);
     carryNow = carry.checked;
     try { await save(); } finally { carryNow = false; }
+    if (projectFile.replace(/[\\/][^\\/]*$/, "") !== r.data.projectDir) return;
     closeModal();
     toast(carry.checked ? "Проект создан, текущие сцены перенесены в него" : "Создан новый чистый проект");
   }
@@ -1778,7 +1840,7 @@ $("#btnSettings").onclick = openSettings;
 // ================= запуск и проверка =================
 async function runGame(sceneId, test) {
   await saveNow();
-  const r = await api("/api/run", { project: P, sceneId, test });
+  const r = await sendProject("/api/run", { sceneId, test });
   if (r.status === 409 && r.data.conflicts) return conflictDialog(r.data.conflicts, sceneId);
   if (!r.ok) { toast(r.data.error || "Не удалось запустить", true); log("Запуск: " + (r.data.error || r.status)); if (/путь|Ren'Py|проект/i.test(r.data.error || "")) openSettings(); return; }
   toast(test ? "Тестовый запуск: свои значения" + (test.debug !== false ? ", отладка — F9" : "") + "…" : sceneId ? `Ren'Py запускается со сцены «${scene(sceneId)?.title}»…` : "Ren'Py запускается…");
@@ -1814,7 +1876,7 @@ function conflictDialog(files, sceneId, then) {
 async function lint() {
   modal(h("h2", {}, "Проверка проекта…"), h("p", { class: "muted" }, "Ren'Py lint может работать несколько секунд."));
   await saveNow();
-  const r = await api("/api/lint", { project: P });
+  const r = await api("/api/lint", { project: P, file: projectFile });
   if (!r.ok) { closeModal(); toast(r.data.error || "Ошибка", true); return; }
   log("Lint:\n" + r.data.text);
   modal(h("h2", {}, "Результат проверки (Ren'Py lint)"), h("pre", {}, r.data.text),
@@ -1838,7 +1900,7 @@ $("#btnRedo").onclick = () => histApply(1);
 window.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
   // e.code — чтобы работало и в русской раскладке
-  if (mod && e.code === "KeyS") { e.preventDefault(); saveNow(); toast("Сохранено"); }
+  if (mod && e.code === "KeyS") { e.preventDefault(); saveNow().then(ok => ok && toast("Сохранено")); }
   // в поле ввода Ctrl+Z отменяет набор текста (как обычно), вне поля — действия в редакторе
   if (mod && !isTyping(document.activeElement) && $("#modal").classList.contains("hidden")) {
     if (e.code === "KeyZ" && !e.shiftKey) { e.preventDefault(); histApply(-1); }
@@ -1855,7 +1917,6 @@ window.addEventListener("keydown", e => {
 });
 
 // ================= старт =================
-let projectFile = "";
 function renderAll() {
   $("#projName").value = P.name || "";
   document.title = (P.name || "Проект") + " — BluePy";
@@ -1902,7 +1963,10 @@ window.addEventListener("DOMContentLoaded", async function init() {
   const s = await api("/api/settings");
   settings = s.data.settings; status = s.data.status;
   const pr = await api("/api/project");
-  P = pr.data.project; projectFile = pr.data.file;
+  if (!s.ok || !pr.ok) return modal(h("h2", {}, "Проект не открылся"), h("p", {}, pr.data.error || s.data.error || "Неизвестная ошибка"),
+    h("p", { class: "hint" }, "Файл проекта не тронут. Возможно, его держит другая программа (синхронизация, антивирус) — попробуйте ещё раз."),
+    h("div", { class: "actions" }, h("button", { class: "primary", onclick: () => location.reload() }, "Попробовать ещё раз")));
+  P = pr.data.project; projectFile = pr.data.file; projRev = pr.data.rev;
   normalizeProject();
   wrapViewsKeepScroll();
   {
@@ -1917,7 +1981,8 @@ window.addEventListener("DOMContentLoaded", async function init() {
   renderCode(true);
   $("#saveState").textContent = pr.data.exists ? "сохранено" : "демо-проект";
   log("Проект: " + pr.data.file);
-  if (!settings.renpyPath) openSettings();
+  if (pr.data.damaged) damagedDialog(pr.data);
+  else if (!settings.renpyPath) openSettings();
   checkUpdates();
 });
 
@@ -1941,7 +2006,7 @@ async function checkUpdates() {
 }
 async function applyUpdate(btn, u, force = false) {
   if (!confirm(`Скачать BluePy ${u.latest} (${Math.round((u.size || 0) / 1048576)} МБ) и перезапустить редактор?\n\nПроект сохранится. Старая версия останется рядом как BluePy.old.exe.`)) return;
-  try { await saveNow(); } catch {}
+  if (isDirty() && !await saveNow()) return toast("Сначала нужно сохранить проект", true);
   btn.disabled = true; btn.textContent = "Скачиваю…";
   const r = await api("/api/update-apply", { force });
   if (!r.ok) { btn.disabled = false; btn.textContent = "Обновить"; return toast(r.data.error || "Не удалось обновить", true); }

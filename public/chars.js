@@ -70,12 +70,14 @@ async function addSprites(c, files, forcedEmo) {
 async function renameTag(c, oldTag, newTag) {
   const ofPfx = (c.outfits || []).filter(o => o.code).map(o => `${oldTag}_${o.code}`);
   const imgs = assets.images.filter(i => i.name === oldTag || i.name.startsWith(oldTag + " ") || ofPfx.some(p => i.name === p || i.name.startsWith(p + " ")));
+  imgs.push(...assets.images.filter(i => i.name === `face ${oldTag}` || i.name.startsWith(`face ${oldTag} `)));
   if (!imgs.length) return;
   if (!confirm(`Переименовать ${imgs.length} файлов спрайтов с «${oldTag}» на «${newTag}»?`)) return;
   for (const i of imgs) {
-    const rest = i.name.slice(oldTag.length); // « emo», «_код emo» или пусто
+    const face = i.name.startsWith("face ") && oldTag !== "face" ? "face " : "";
+    const rest = i.name.slice((face + oldTag).length); // « emo», «_код emo» или пусто
     const ext = i.rel.match(/\.[^.]+$/)[0];
-    const r = await api("/api/rename-asset", { from: i.rel, to: `images/${newTag}/${newTag}${rest}${ext}` });
+    const r = await api("/api/rename-asset", { from: i.rel, to: `images/${newTag}/${face}${newTag}${rest}${ext}` });
     if (!r.ok) toast(r.data.error, true);
   }
   // обновим команды «показать/скрыть», где упоминался старый тег
@@ -114,7 +116,7 @@ function renderChars() {
   // разделы персонажа: показываем один за раз
   const TABS = [["sprites", "🖼 Спрайты", charImages(c).filter(i => !liveFrameOf(i.emo)).length || ""], ["outfits", "👕 Одежда", (c.outfits || []).length || ""],
     ["live", "✨ Живой спрайт", c.live?.on ? "вкл" : ""], ["profile", "👤 Профиль", c.profile?.on ? "вкл" : ""],
-    ["rel", "💞 Отношения", P.stats.filter(s => s.owner === c.id).length || ""], ["voice", "🗣 Голос", c.voice && (c.voice.blip || c.voice.speed) ? "✓" : ""], ...(moduleOn("maps") ? [["sched", "🗺 Где бывает", (c.schedule || []).length || ""]] : [])];
+    ["rel", "💞 Отношения", P.stats.filter(s => s.owner === c.id).length || ""], ["face", "🙂 Портрет", !VNGen.uiConf(P, "face", VNGen.FACE_DEFAULTS).enabled ? "" : c.face?.off ? "выкл" : "вкл"], ["voice", "🗣 Голос", c.voice && (c.voice.blip || c.voice.speed) ? "✓" : ""], ...(moduleOn("maps") ? [["sched", "🗺 Где бывает", (c.schedule || []).length || ""]] : [])];
   if (!TABS.some(t => t[0] === charsState.tab)) charsState.tab = "sprites";
   const tab = charsState.tab;
   const outfit = tab === "outfits" ? (c.outfits || []).find(o => o.id === charsState.outfit && o.code) : null;
@@ -179,6 +181,7 @@ function renderChars() {
     : tab === "live" ? [liveBlock(c)]
     : tab === "profile" ? [profileBlock(c)]
     : tab === "rel" ? [h("h3", {}, "Отношения"), relationsBlock(c)]
+    : tab === "face" ? [faceBlock(c)]
     : tab === "voice" ? [h("h3", {}, "Голос"), voiceBlock(c)]
     : [scheduleBlock(c)]));
 

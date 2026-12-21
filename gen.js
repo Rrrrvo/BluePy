@@ -95,6 +95,15 @@ function btnConf(project) { return Object.assign({}, BTN_DEFAULTS, (project.ui &
 // окно диалога, кнопки выбора, заставка, титры (вкладка «Интерфейс»)
 const SAY_DEFAULTS = { enabled: false, look: "color", bg: "#000000", alpha: 75, image: "", height: 185, width: 100, bottom: 0,
   textX: 268, textY: 50, textW: 744, textSize: 22, textColor: "#ffffff", nameX: 240, nameY: 0, nameSize: 30, nameBg: "", nameAlpha: 80 };
+// портрет говорящего у окна диалога: size — сторона квадрата, x/y — отступы от края и низа экрана
+const FACE_DEFAULTS = { enabled: false, side: "left", when: "always", size: 230, x: 5, y: 0, flip: false,
+  look: "none", bg: "#1d2030", alpha: 80, border: 3, borderColor: "#ffd27a" };
+// какой кусок спрайта — лицо: x и y — доли ширины и высоты картинки, s — сторона квадрата в долях ширины
+const FACE_CROP = { x: 0.2, y: 0, s: 0.6 };
+const faceCrop = c => {
+  const f = (c && c.face) || {}, n = (k, a, b) => { const v = Number(f[k]); return f[k] === "" || f[k] == null || !isFinite(v) ? FACE_CROP[k] : Math.max(a, Math.min(b, v)); };
+  return { x: n("x", 0, 1), y: n("y", 0, 1), s: n("s", 0.05, 1) };
+};
 const CHOICE_DEFAULTS = { enabled: false, look: "color", width: 790, textSize: 22, color: "#cccccc", hoverColor: "#ffffff",
   bg: "#000000", alpha: 60, hover: "#2a4f6a", hoverAlpha: 90, image: "", hoverImage: "", y: 270, spacing: 15, align: "center", padY: 8 };
 // телефон: вид окна переписки
@@ -394,6 +403,7 @@ function generate(project) {
   const emit = (indent, text) => out.push("    ".repeat(indent) + text);
   // откуда взялась строка кода: для перехода от ошибки Ren'Py к месту в редакторе
   const origin = [];
+  const deadLines = [], openEnds = []; // для «Проверки перед выпуском»
   const mark = o => origin.push([out.length + 1, o]);
 
   out.push("# Сгенерировано визуальным редактором. Не правьте вручную — изменения перезапишутся.");
@@ -503,6 +513,10 @@ function generate(project) {
   const buildName = String(game.buildName || "").trim().replace(/[^A-Za-z0-9_-]+/g, "_");
   if (buildName) { out.push(`define build.name = ${str(buildName)}`); ignore.push("build.name"); }
   if (game.title || game.version || game.icon || buildName) out.push("");
+  // файлы редактора (сюжет целиком, история, корзина) не должны попасть в сборку к игрокам
+  out.push("init python:");
+  for (const f of ["vne_project.json*", "vne_backup/", "vne_backup/**", "vne_trash/", "vne_trash/**"]) emit(1, `build.classify(${py(f)}, None)`);
+  out.push("");
   if (ignore.length) {
     out.push("init -999 python:");
     emit(1, `config.lint_ignore_redefine += [${ignore.map(py).join(", ")}]`);
@@ -547,6 +561,125 @@ function generate(project) {
     emit(2, "vne_op = vne_on.split()");
     emit(2, "if vne_op[0] in VNE_OUTFIT_TAGS:");
     emit(3, "renpy.image(vne_on, DynamicDisplayable(vne_of_pick, tag=vne_op[0], rest=\" \".join(vne_op[1:]), base=renpy.get_registered_image(vne_on)))");
+    out.push("");
+  }
+
+  // --- портрет говорящего: лицо, вырезанное из спрайта с текущей эмоцией, или своя картинка «face тег эмоция» ---
+  const FC = uiConf(project, "face", FACE_DEFAULTS);
+  const faceChars = FC.enabled ? chars.filter(c => !(c.face && c.face.off) && /^[a-z0-9_]+$/.test(ofTag(c))) : [];
+  if (faceChars.length) {
+    const S = Math.max(20, Math.round(num(FC.size, 230)));
+    const liveOf = c => c.live && c.live.on ? c.live : null;
+    out.push("init -1 python:");
+    emit(1, "VNE_FACE_D = {}");
+    // тег: (x, y, сторона, моргает, говорит)
+    emit(1, `VNE_FACE = {${faceChars.map(c => { const k = faceCrop(c), l = liveOf(c); return `${py(ofTag(c))}: (${k.x.toFixed(4)}, ${k.y.toFixed(4)}, ${k.s.toFixed(4)}, ${l && l.blink !== false ? "True" : "False"}, ${l && l.talk !== false ? "True" : "False"})`; }).join(", ")}}`);
+    emit(1, "class VneFace(renpy.Displayable):");
+    emit(2, "def __init__(self, base, blink, talk, tag, own):");
+    emit(3, "super(VneFace, self).__init__()");
+    emit(3, "self.base, self.blink, self.talk, self.tag, self.own = base, blink, talk, tag, own");
+    emit(3, "self.cache = {}");
+    emit(2, "def render(self, width, height, st, at):");
+    emit(3, "d, key = self.base, 0");
+    emit(3, "if self.talk is not None and getattr(store, 'vne_talking', None) == self.tag:");
+    emit(4, "if int(st / 0.14) % 2:");
+    emit(5, "d, key = self.talk, 1");
+    emit(3, "elif self.blink is not None and st % 4.3 > 4.15:");
+    emit(4, "d, key = self.blink, 2");
+    emit(3, `if self.own:`);
+    emit(4, "w = h = 0");
+    emit(3, "else:");
+    emit(4, "w, h = renpy.render(d, config.screen_width, config.screen_height, st, at).get_size()");
+    emit(4, "w, h = max(1, int(w)), max(1, int(h))");
+    emit(3, "t = self.cache.get((key, w, h))");
+    emit(3, "if t is None:");
+    emit(4, "if self.own:");
+    emit(5, `t = Transform(d, fit="contain", xysize=(${S}, ${S})${FC.flip ? ", xzoom=-1.0" : ""})`);
+    emit(4, "else:");
+    emit(5, "x, y, s = VNE_FACE[self.tag][:3]");
+    emit(5, "n = max(1, min(w, h, int(w * s)))");
+    emit(5, `t = Transform(d, crop=(min(int(w * x), w - n), min(int(h * y), h - n), n, n), xysize=(${S}, ${S})${FC.flip ? ", xzoom=-1.0" : ""})`);
+    emit(4, "self.cache[(key, w, h)] = t");
+    emit(3, `rv = renpy.Render(${S}, ${S})`);
+    emit(3, `cr = renpy.render(t, ${S}, ${S}, st, at)`);
+    emit(3, `rv.blit(cr, (int((${S} - cr.width) / 2), int(${S} - cr.height)))`);
+    emit(3, "if self.blink is not None or self.talk is not None:");
+    emit(4, "renpy.redraw(self, 0.07)");
+    emit(3, "return rv");
+    emit(2, "def visit(self):");
+    emit(3, "return [i for i in (self.base, self.blink, self.talk) if i is not None]");
+    // какой портрет показать сейчас; None — никакой
+    emit(1, "def vne_face_now():");
+    emit(2, "scr = renpy.get_screen(\"say\")");
+    emit(2, "a = store._side_image_attributes");
+    emit(2, "if scr is None or not a or a[0] not in VNE_FACE or not scr.scope.get(\"who\"):");
+    emit(3, "return None");
+    if (FC.when === "hidden") { emit(2, "if renpy.showing(a[0]):"); emit(3, "return None"); }
+    emit(2, "for i in range(len(a), 0, -1):");
+    emit(3, "n = \" \".join(a[:i])");
+    emit(3, "if n in VNE_FACE_D:");
+    emit(4, "return n");
+    emit(2, "for n in sorted(VNE_FACE_D):");
+    emit(3, "if n.split()[0] == a[0]:");
+    emit(4, "return n");
+    emit(2, "return None");
+    out.push("");
+    // после нарядов, но до «живых спрайтов» (тот же init 1, порядок по файлу): портрет не дышит и не темнеет
+    out.push("init 1 python:");
+    emit(1, "for vne_fn in list(renpy.list_images()):");
+    emit(2, "vne_fp = vne_fn.split()");
+    emit(2, "vne_ft = vne_fp[0]");
+    emit(2, "if vne_ft not in VNE_FACE or vne_fp[-1] in (\"blink\", \"talk\") or vne_fp[-1].endswith(\"_blink\") or vne_fp[-1].endswith(\"_talk\"):");
+    emit(3, "continue");
+    emit(2, "vne_fo = renpy.get_registered_image(\"face \" + vne_fn) or renpy.get_registered_image(\"face \" + vne_ft)");
+    emit(2, "if vne_fo is not None:");
+    emit(3, "VNE_FACE_D[vne_fn] = VneFace(vne_fo, None, None, vne_ft, True)");
+    emit(2, "else:");
+    emit(3, "vne_fv = (vne_fn + \"_\") if len(vne_fp) > 1 else (vne_fn + \" \")");
+    emit(3, "VNE_FACE_D[vne_fn] = VneFace(renpy.get_registered_image(vne_fn), renpy.get_registered_image(vne_fv + \"blink\") if VNE_FACE[vne_ft][3] else None, renpy.get_registered_image(vne_fv + \"talk\") if VNE_FACE[vne_ft][4] else None, vne_ft, False)");
+    // у персонажа может не быть спрайтов вовсе — только портреты
+    emit(1, "for vne_fn in list(renpy.list_images()):");
+    emit(2, "vne_fp = vne_fn.split()");
+    emit(2, "if vne_fp[0] == \"face\" and len(vne_fp) > 1 and vne_fp[1] in VNE_FACE and \" \".join(vne_fp[1:]) not in VNE_FACE_D:");
+    emit(3, "VNE_FACE_D[\" \".join(vne_fp[1:])] = VneFace(renpy.get_registered_image(vne_fn), None, None, vne_fp[1], True)");
+    emit(1, "config.overlay_screens.append(\"vne_face\")");
+    const bw = FC.look === "box" ? Math.max(0, Math.round(num(FC.border, 3))) : 0, full = S + bw * 2;
+    out.push("");
+    if (!uiConf(project, "say", SAY_DEFAULTS).enabled) {
+      // стандартное окно: текст отодвигается от портрета (на телефоне шаблон ставит его почти у края)
+      const edge = full + Math.round(num(FC.x, 5));
+      out.push("init -1 python:");
+      emit(1, "def vne_say_fit(what):");
+      emit(2, "x, n, w = [getattr(gui, k, None) for k in (\"dialogue_xpos\", \"name_xpos\", \"dialogue_width\")]");
+      emit(2, "if not all(isinstance(v, int) for v in (x, n, w)):");
+      emit(3, "return {'x': x, 'n': n, 'w': w}[what]");
+      if (FC.side === "right") emit(2, `w = max(200, min(w, ${W} - ${edge} - x - ${W} // 128))`);
+      else {
+        emit(2, `d = max(0, ${edge} + ${W} // 320 - min(x, n))`);
+        emit(2, "x, n = x + d, n + d");
+        emit(2, `w = max(200, min(w, ${W} - ${W} // 32 - x))`);
+      }
+      emit(2, "return {'x': x, 'n': n, 'w': w}[what]");
+      out.push("style say_dialogue:");
+      emit(1, FC.side === "right" ? "xsize vne_say_fit('w')" : "xpos vne_say_fit('x') xsize vne_say_fit('w')");
+      if (FC.side !== "right") { out.push("style namebox:"); emit(1, "xpos vne_say_fit('n')"); }
+      out.push("");
+    }
+    out.push("screen vne_face():");
+    emit(1, "zorder 1");
+    emit(1, "$ vne_fs = vne_face_now()");
+    emit(1, "if vne_fs:");
+    emit(2, "fixed:");
+    emit(3, `xysize (${full}, ${full}) pos (${FC.side === "right" ? `${W} - ${full + Math.round(num(FC.x, 5))}` : Math.round(num(FC.x, 5))}, ${H} - ${full + Math.round(num(FC.y, 0))})`);
+    if (FC.look === "box") emit(3, `add Solid("${hexA(FC.bg, FC.alpha)}", xysize=(${S}, ${S})) pos (${bw}, ${bw})`);
+    emit(3, `add VNE_FACE_D[vne_fs] pos (${bw}, ${bw})`);
+    if (bw) {
+      const col = `"${hexA(FC.borderColor, 100, "#ffd27a")}"`;
+      emit(3, `add Solid(${col}, xysize=(${full}, ${bw}))`);
+      emit(3, `add Solid(${col}, xysize=(${full}, ${bw})) ypos ${full - bw}`);
+      emit(3, `add Solid(${col}, xysize=(${bw}, ${full}))`);
+      emit(3, `add Solid(${col}, xysize=(${bw}, ${full})) xpos ${full - bw}`);
+    }
     out.push("");
   }
 
@@ -2246,12 +2379,18 @@ function generate(project) {
     // ---- шкала-тайминг, быстрые нажатия, мемори, шифр: логика ----
     out.push("init python:");
     for (const l of [
-      "def vne_tm_new(zone, speed, hits, tries):",
-      "    import random, time",
-      "    return {'p': 0.0, 't0': time.time(), 'dur': max(0.3, speed), 'zw': zone, 'z0': random.uniform(0.08, 0.92 - zone), 'hits': 0, 'need': max(1, hits), 'miss': 0, 'tries': tries, 'flash': None, 'hold': 0.0, 'done': False, 'lost': False}",
-      "def vne_tm_tick(st):",
+      // часы мини-игр: идут только пока экран игры обновляется — меню паузы, сохранение и загрузка их не двигают
+      "def vne_mg_now(st):",
       "    import time",
       "    now = time.time()",
+      "    st['clk'] = st.get('clk', 0.0) + max(0.0, min(0.1, now - st.get('wall', now)))",
+      "    st['wall'] = now",
+      "    return st['clk']",
+      "def vne_tm_new(zone, speed, hits, tries):",
+      "    import random",
+      "    return {'p': 0.0, 't0': 0.0, 'dur': max(0.3, speed), 'zw': zone, 'z0': random.uniform(0.08, 0.92 - zone), 'hits': 0, 'need': max(1, hits), 'miss': 0, 'tries': tries, 'flash': None, 'hold': 0.0, 'done': False, 'lost': False}",
+      "def vne_tm_tick(st):",
+      "    now = vne_mg_now(st)",
       "    if st['done'] or st['lost'] or now < st['hold']: return",
       "    st['flash'] = None",
       "    if st.get('nz') is not None:",
@@ -2260,8 +2399,8 @@ function generate(project) {
       "    ph = ((now - st['t0']) / st['dur']) % 2.0",
       "    st['p'] = ph if ph < 1.0 else 2.0 - ph",
       "def vne_tm_press(st):",
-      "    import random, time",
-      "    now = time.time()",
+      "    import random",
+      "    now = vne_mg_now(st)",
       "    if st['done'] or st['lost'] or now < st['hold']: return",
       "    if st['z0'] - 0.01 <= st['p'] <= st['z0'] + st['zw'] + 0.01:",
       "        st['hits'] += 1",
@@ -2271,13 +2410,13 @@ function generate(project) {
       "    else:",
       "        st['miss'] += 1",
       "        st['flash'] = 'bad'",
-      "        if st['tries'] and st['miss'] >= st['tries']: st['lost'] = True",
+      "        if st['tries'] and st['miss'] > st['tries']: st['lost'] = True",
       "    st['hold'] = now + 0.45",
       "    st['t0'] += 0.45",
       "    renpy.restart_interaction()",
       "VNE_QTE_SETS = {'arrows': [('K_UP', '↑'), ('K_DOWN', '↓'), ('K_LEFT', '←'), ('K_RIGHT', '→')], 'letters': [('K_w', 'W'), ('K_a', 'A'), ('K_s', 'S'), ('K_d', 'D'), ('K_q', 'Q'), ('K_e', 'E')], 'click': [('', '●')]}",
       "def vne_qte_new(n, t, mistakes, mode):",
-      "    import random, time",
+      "    import random",
       "    keys = VNE_QTE_SETS.get(mode, VNE_QTE_SETS['arrows'])",
       "    seq = []",
       "    for i in range(max(1, n)):",
@@ -2285,10 +2424,9 @@ function generate(project) {
       "        if len(keys) > 1 and seq and k == seq[-1]: k = (k + random.randrange(1, len(keys))) % len(keys)",
       "        seq.append(k)",
       "    pts = [(random.uniform(0.12, 0.88), random.uniform(0.22, 0.82)) for i in seq]",
-      "    return {'mode': mode, 'seq': seq, 'pts': pts, 'i': 0, 't': max(0.3, t), 'dead': time.time() + t + 1.0, 'left': 1.0, 'errs': 0, 'max': mistakes, 'flash': None, 'hold': 0.0, 'done': False, 'lost': False}",
+      "    return {'mode': mode, 'seq': seq, 'pts': pts, 'i': 0, 't': max(0.3, t), 'dead': max(0.3, t) + 1.0, 'left': 1.0, 'errs': 0, 'max': mistakes, 'flash': None, 'hold': 0.0, 'done': False, 'lost': False}",
       "def vne_qte_next(st, ok):",
-      "    import time",
-      "    now = time.time()",
+      "    now = vne_mg_now(st)",
       "    if st['done'] or st['lost'] or now < st['hold']: return",
       "    st['flash'] = 'ok' if ok else 'bad'",
       "    if not ok:",
@@ -2301,8 +2439,7 @@ function generate(project) {
       "    st['left'] = 1.0",
       "    renpy.restart_interaction()",
       "def vne_qte_tick(st):",
-      "    import time",
-      "    now = time.time()",
+      "    now = vne_mg_now(st)",
       "    if st['done'] or st['lost'] or now < st['hold']: return",
       "    st['flash'] = None",
       "    st['left'] = max(0.0, min(1.0, (st['dead'] - now) / st['t']))",
@@ -2333,7 +2470,7 @@ function generate(project) {
       "        else:",
       "            st['busy'] = True",
       "            st['errs'] += 1",
-      "            if st['max'] and st['errs'] >= st['max']: st['lost'] = True",
+      "            if st['max'] and st['errs'] > st['max']: st['lost'] = True",
       "    renpy.restart_interaction()",
       "def vne_mem_hide(st):",
       "    st['sel'] = []",
@@ -2427,7 +2564,7 @@ function generate(project) {
       `            add Solid("#0b0c10", xysize=(${BW}, 60))`,
       `            add Solid(("#7affb0" if st["flash"] == "ok" else "#ffd27a"), xysize=(max(6, int(st["zw"] * ${BW})), 60)) xpos int(st["z0"] * ${BW})`,
       `            add Solid(("#ff7a7a" if st["flash"] == "bad" else "#f4f4f4"), xysize=(8, 76)) xpos int(st["p"] * ${BW}) - 4 ypos -8`,
-      '        text ("Есть!" if st["flash"] == "ok" else "Мимо!" if st["flash"] == "bad" else ("Промахов можно: %d" % (st["tries"] - st["miss"])) if st["tries"] else "Пробел или клик — остановить") size 24 color ("#7affb0" if st["flash"] == "ok" else "#ff7a7a" if st["flash"] == "bad" else "#c8ccd8") xalign 0.5',
+      '        text ("Есть!" if st["flash"] == "ok" else "Мимо!" if st["flash"] == "bad" else ("Промахов можно: %d" % max(0, st["tries"] - st["miss"])) if st["tries"] else "Пробел или клик — остановить") size 24 color ("#7affb0" if st["flash"] == "ok" else "#ff7a7a" if st["flash"] == "bad" else "#c8ccd8") xalign 0.5',
       '        textbutton "Стоп!" style "vne_mg_btn" xalign 0.5 action Function(vne_tm_press, st) sensitive not (st["done"] or st["lost"])',
       'if not (st["done"] or st["lost"]):',
       "    timer 0.02 repeat True action Function(vne_tm_tick, st)",
@@ -4299,11 +4436,12 @@ function generate(project) {
       emit(2, `$ persistent.vne_endings.add(${key})`);
       if (s.ending.notify !== false) emit(2, `$ renpy.notify(${py("Открыта концовка: " + (s.ending.name || s.title || labelOf[s.id]))})`);
     }
-    let terminated = false, count = 0;
+    let terminated = false, count = 0, deadFrom = -1;
 
     for (const [lnIdx, ln] of (s.lines || []).entries()) {
       mark({ scene: s.id, line: lnIdx });
       const before = out.length;
+      if (terminated && deadFrom < 0) deadFrom = lnIdx;
       terminated = false;
       switch (ln.type) {
         case "say": {
@@ -4701,6 +4839,8 @@ function generate(project) {
       count += out.length - before;
     }
     if (!count) emit(1, "pass");
+    if (deadFrom >= 0) deadLines.push({ scene: s.id, line: deadFrom });
+    if (!terminated && deadFrom < 0) openEnds.push(s.id);
     if (!terminated) emit(1, "return");
     out.push("");
   }
@@ -4984,12 +5124,12 @@ function generate(project) {
     for (const k of Object.keys(sceneLine)) sceneLine[k] = fix(sceneLine[k]);
     for (const o of origin) o[0] = fix(o[0]);
   }
-  return { blips, code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf };
+  return { blips, code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf, deadLines, openEnds };
 }
 
 const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  SAY_DEFAULTS, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

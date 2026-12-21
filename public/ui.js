@@ -232,6 +232,8 @@ function saySection(redraw) {
       h("p", { class: "hint" }, `Координаты — внутри окна, в пикселях игры ${GW()}×${GH()}. Отрицательный y у имени поднимет его над окном. Цвет имени задаётся у каждого персонажа.`),
       h("div", {}, h("button", { onclick: () => { P.ui.say = { ...VNGen.SAY_DEFAULTS, enabled: true }; a.upd(true); } }, "Сбросить к шаблону"))) : null,
 
+    faceSection(redraw),
+
     h("h2", {}, "Кнопки выбора"),
     b.on("enabled", "Своё оформление кнопок выбора (команда «Выбор»)", () => ch.enabled && fitDefaults(ch, VNGen.CHOICE_DEFAULTS)),
     ch.enabled ? h("div", { class: "cfg-block" },
@@ -261,18 +263,21 @@ function sayStage(kind) {
   const bgUrl = uiImgUrl(P.scenes.flatMap(s => s.lines).find(l => l.type === "bg" && uiImgUrl(l.image))?.image);
   stage.style.background = bgUrl ? `url("${bgUrl}") center/cover` : "linear-gradient(135deg,#3d5a80,#98c1d9 60%,#e0c48f)";
   if (kind === "say") {
-    const c = P.characters[0];
+    const c = P.characters.find(x => faceSrc(x, "")) || P.characters[0];
     const w = say.enabled ? Math.max(20, Math.min(100, Number(say.width) || 100)) : 100;
     let bg = "#000000a8";
     if (say.enabled && say.look === "color") bg = hexAlpha(say.bg, say.alpha);
     else if (say.enabled && say.look === "image") { const u = uiImgUrl(say.image); bg = u ? `url("${u}") center/100% 100%` : "#0008"; }
-    const S = say.enabled ? say : VNGen.SAY_DEFAULTS;
+    // стандартное окно шаблона: те же пропорции в игре любого разрешения
+    const S = say.enabled ? say : { ...VNGen.SAY_DEFAULTS }; if (!say.enabled) { fitDefaults(S, VNGen.SAY_DEFAULTS); faceRoom(S); }
     const box = h("div", { class: "say-mock", style: `height:${gpx(S.height || 185)};width:${w}%;left:${(100 - w) / 2}%;bottom:${gpx(say.enabled ? say.bottom : 0)};background:${bg}` },
       h("div", { class: "say-name", style: `left:${gpx(S.nameX)};top:${gpx(S.nameY)};font-size:${gpx(S.nameSize || 30)};color:${c?.color || "#fff"};font-family:${cssFont(f.name?.file) || "inherit"};` +
         (say.enabled && say.nameBg ? `background:${hexAlpha(say.nameBg, say.nameAlpha)};padding:${gpx(4)} ${gpx(14)};` : "") }, c?.name || "Имя"),
       h("div", { class: "say-text", style: `left:${gpx(S.textX)};top:${gpx(S.textY)};width:${gpx(S.textW)};font-size:${gpx(S.textSize || 22)};color:${say.enabled ? say.textColor : "#fff"};font-family:${cssFont(f.text?.file) || "inherit"}` },
         "Так будет выглядеть реплика персонажа в игре. Длинный текст переносится по ширине строки."));
     stage.append(box);
+    const F = VNGen.uiConf(P, "face", VNGen.FACE_DEFAULTS), face = faceBox(c, "", gpx);
+    if (face) { stage.append(face); if (F.when === "hidden") stage.append(h("small", { class: "face-note" }, "портрет — когда спрайта нет на экране")); }
   } else {
     const C = ch.enabled ? ch : VNGen.CHOICE_DEFAULTS;
     const imgOn = ch.enabled && ch.look === "image";

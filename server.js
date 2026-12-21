@@ -4,13 +4,14 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { spawn } = require("child_process");
 const { generate, OUT_FILE } = require("./gen");
 
 const PORT = Number(process.env.PORT) || 4317;
 // Версия программы. Новую версию выкладывают в GitHub Releases с тегом vX.Y.Z и файлом BluePy.exe —
 // при запуске редактор сам её найдёт и предложит обновиться.
-const APP_VERSION = "1.9.23";
+const APP_VERSION = "1.9.24";
 const UPDATE_API = process.env.VNE_UPDATE_API || "https://api.github.com/repos/Rrrrvo/BluePy/releases/latest";
 // Запуск из собранного BluePy.exe: интерфейс лежит внутри exe, настройки и данные — рядом с ним
 let SEA = null;
@@ -148,17 +149,114 @@ function blankProject(name) {
     ] }],
   };
 }
-function loadProject(s) {
-  const p = projectPath(s);
-  try { return { project: JSON.parse(fs.readFileSync(p, "utf8")), exists: true }; }
-  // в папке Ren'Py-проекта ещё нет данных редактора — чистый проект; без проекта — демо для знакомства
-  catch { return { project: checkSettings(s).projectOk ? blankProject(path.basename(s.projectDir)) : defaultProject(), exists: false }; }
+// запись без риска: сначала во временный файл, потом подмена — выключение света не оставит половину файла
+function writeAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  const fd = fs.openSync(tmp, "w");
+  try { fs.writeFileSync(fd, text, "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  // антивирус или OneDrive могут на миг держать файл — пробуем несколько раз
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(tmp, file); return; }
+    catch (e) {
+      if (i >= 8 || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) { try { fs.unlinkSync(tmp); } catch {} throw e; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+    }
+  }
 }
-function saveProject(s, proj) {
-  const p = projectPath(s);
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(p, JSON.stringify(proj, null, 2));
-  return p;
+// содержимое файла проекта; null — файла нет. Другие ошибки чтения не прячем: иначе проект показался бы пустым
+function readProjectText(file) {
+  try { return fs.readFileSync(file, "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+}
+const revOf = text => text == null ? "" : crypto.createHash("sha1").update(text).digest("hex");
+const isProject = p => !!p && typeof p === "object" && !Array.isArray(p) && Array.isArray(p.scenes);
+function parseProject(text) {
+  try { const p = JSON.parse(String(text).replace(/^\ufeff/, "")); return isProject(p) ? p : null; } catch { return null; }
+}
+
+// ---------- снимки проекта (окно «История») ----------
+// <проект>/vne_backup/history/2026-12-21_14-05-33-120~auto~подпись.json
+const SNAP_EVERY = 10 * 60 * 1000;
+const SNAP_RE = /^(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)-(\d{3})~([a-z]+)~([^~]*)\.json$/;
+const historyDir = file => path.join(path.dirname(file), "vne_backup", "history");
+function listSnaps(file) {
+  let names = [];
+  try { names = fs.readdirSync(historyDir(file)); } catch {}
+  return names.map(id => {
+    const m = SNAP_RE.exec(id);
+    return m && { id, time: new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]).getTime(), kind: m[8], note: m[9] };
+  }).filter(Boolean).sort((a, b) => b.time - a.time || (a.id < b.id ? 1 : -1));
+}
+function addSnap(file, text, kind, note = "") {
+  if (text == null || !parseProject(text)) return null;
+  const dir = historyDir(file), last = listSnaps(file)[0];
+  if (last && kind !== "manual") { try { if (fs.readFileSync(path.join(dir, last.id), "utf8") === text) return last.id; } catch {} }
+  const p2 = (n, k = 2) => String(n).padStart(k, "0");
+  const name = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}-${p2(d.getMilliseconds(), 3)}`; };
+  const clean = String(note || "").replace(/[<>:"/\\|?*~\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 50);
+  let t = Date.now(), id;
+  do id = `${name(t++)}~${kind}~${clean}.json`; while (fs.existsSync(path.join(dir, id)));
+  fs.mkdirSync(dir, { recursive: true });
+  writeAtomic(path.join(dir, id), text);
+  pruneSnaps(file);
+  return id;
+}
+// автоматические: 40 последних + по одному за каждый из 30 дней; сделанные вручную не удаляются
+function pruneSnaps(file) {
+  const auto = listSnaps(file).filter(x => x.kind !== "manual");
+  const days = new Set();
+  auto.forEach((x, i) => {
+    const day = x.id.slice(0, 10), first = !days.has(day);
+    days.add(day);
+    if (i < 40 || (first && days.size <= 30)) return;
+    try { fs.unlinkSync(path.join(historyDir(file), x.id)); } catch {}
+  });
+}
+const snapText = (file, id) => { if (!SNAP_RE.test(String(id || ""))) return null; try { return fs.readFileSync(path.join(historyDir(file), id), "utf8"); } catch { return null; } };
+
+function loadProject(s) {
+  const file = projectPath(s), text = readProjectText(file);
+  // в папке Ren'Py-проекта ещё нет данных редактора — чистый проект; без проекта — демо для знакомства
+  const fresh = () => checkSettings(s).projectOk ? blankProject(path.basename(s.projectDir)) : defaultProject();
+  if (text == null) return { project: fresh(), exists: false, rev: "" };
+  const project = parseProject(text);
+  if (project) return { project, exists: true, rev: revOf(text) };
+  // файл есть, но не читается: откладываем его в сторону и открываем последний целый снимок
+  const dir = path.join(path.dirname(file), "vne_backup");
+  const saved = path.join(dir, `damaged_${revOf(text).slice(0, 10)}.json`);
+  if (!fs.existsSync(saved)) { fs.mkdirSync(dir, { recursive: true }); fs.copyFileSync(file, saved); }
+  for (const x of listSnaps(file)) {
+    const p = parseProject(snapText(file, x.id) || "");
+    if (p) return { project: p, exists: true, rev: revOf(text), damaged: { saved, snapshot: x.time } };
+  }
+  return { project: fresh(), exists: true, rev: revOf(text), damaged: { saved, snapshot: null } };
+}
+class SaveConflict extends Error { constructor(kind, file) { super(kind === "other" ? "В другой вкладке открыт другой проект." : "Проект изменён в другой вкладке или программе."); this.kind = kind; this.file = file; } }
+function sameFile(b, file) {
+  if (b.file && path.resolve(String(b.file)).toLowerCase() !== path.resolve(file).toLowerCase()) throw new SaveConflict("other", file);
+}
+// b: { project, file, rev, force } — file и rev говорят, какой файл и какую его версию видела вкладка
+function saveProject(s, b, snap = "") {
+  const file = projectPath(s), proj = b && b.project;
+  if (!isProject(proj)) throw new Error("Пришёл не проект — файл не тронут.");
+  sameFile(b, file);
+  const old = readProjectText(file);
+  if (typeof b.rev === "string" && b.rev !== revOf(old) && !b.force) throw new SaveConflict("changed", file);
+  const text = JSON.stringify(proj, null, 2);
+  // история — подстраховка: если её не удалось записать, сам проект всё равно сохраняем
+  const keep = (t, kind) => { try { addSnap(file, t, kind); } catch (e) { console.error("История:", e.message); } };
+  if (old !== text) {
+    const was = old == null ? null : parseProject(old);
+    if (was) {
+      const ids = new Set(proj.scenes.map(x => x.id)), last = listSnaps(file)[0];
+      if (b.force) keep(old, "other");
+      else if (was.scenes.some(x => !ids.has(x.id))) keep(old, "del");
+      else if (!last || Date.now() - last.time > SNAP_EVERY) keep(old, "auto");
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeAtomic(file, text);
+  }
+  if (snap) keep(text, snap);
+  return { file, rev: revOf(text) };
 }
 
 // ---------- окно выбора пути (PowerShell + WinForms) ----------
@@ -207,6 +305,7 @@ function walk(dir, base = dir, acc = []) {
   }
   return acc;
 }
+const sizeOf = f => { try { return fs.statSync(f).size; } catch { return 0; } };
 function listAssets(gameDir) {
   if (!gameDir) return { images: [], audio: [], fonts: [] };
   const images = walk(path.join(gameDir, "images"))
@@ -214,11 +313,11 @@ function listAssets(gameDir) {
     .map(f => ({
       // Ren'Py автоматически объявляет картинки из game/images: имя файла без папок и расширения, в нижнем регистре
       name: path.basename(f, path.extname(f)).toLowerCase(),
-      rel: "images/" + f,
+      rel: "images/" + f, size: sizeOf(path.join(gameDir, "images", f)),
     }));
   const audio = walk(gameDir)
     .filter(f => AUDIO_EXT.includes(path.extname(f).toLowerCase()))
-    .map(f => ({ rel: f }));
+    .map(f => ({ rel: f, size: sizeOf(path.join(gameDir, f)) }));
   const fonts = walk(gameDir)
     .filter(f => FONT_EXT.includes(path.extname(f).toLowerCase()))
     .map(f => ({ rel: f }));
@@ -513,16 +612,31 @@ function send(res, code, body, type = "application/json; charset=utf-8") {
 }
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let d = "";
-    req.on("data", c => { d += c; if (d.length > 80e6) req.destroy(); });
-    req.on("end", () => { try { resolve(d ? JSON.parse(d) : {}); } catch (e) { reject(e); } });
+    // куски собираем как байты: русская буква — 2 байта, и её может разрезать граница куска
+    const parts = []; let size = 0;
+    req.on("data", c => { size += c.length; if (size <= 200e6) parts.push(c); else parts.length = 0; });
+    req.on("error", reject);
+    req.on("end", () => {
+      if (size > 200e6) return reject(new Error("Слишком большой файл (больше 200 МБ)."));
+      try { const d = Buffer.concat(parts).toString("utf8"); resolve(d ? JSON.parse(d) : {}); } catch (e) { reject(e); }
+    });
   });
+}
+// команды принимаем только от страницы самого редактора: чужой сайт в соседней вкладке не должен менять проект
+function foreign(req) {
+  const hosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
+  if (!hosts.includes(String(req.headers.host || "").toLowerCase())) return true;
+  const o = req.headers.origin;
+  if (o && !hosts.some(x => o.toLowerCase() === "http://" + x)) return true;
+  const site = req.headers["sec-fetch-site"];
+  return site === "cross-site" || site === "same-site";
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const p = url.pathname;
   try {
+    if (p.startsWith("/api/") && foreign(req)) return send(res, 403, { error: "Запрос не от редактора BluePy." });
     if (p === "/api/update-check") {
       const r = await checkUpdate(url.searchParams.get("force") === "1");
       return send(res, 200, r);
@@ -555,7 +669,36 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/project" && req.method === "POST") {
       const b = await readBody(req);
-      return send(res, 200, { file: saveProject(loadSettings(), b.project) });
+      return send(res, 200, saveProject(loadSettings(), b));
+    }
+    // ---- история проекта ----
+    if (p === "/api/history" && req.method === "GET") {
+      const file = projectPath(loadSettings());
+      return send(res, 200, { dir: historyDir(file), items: listSnaps(file).map(x => {
+        const pr = parseProject(snapText(file, x.id) || "");
+        return pr && { ...x, scenes: pr.scenes.length, lines: pr.scenes.reduce((n, q) => n + (q.lines || []).length, 0) };
+      }).filter(Boolean) });
+    }
+    if (p === "/api/history-get") {
+      const pr = parseProject(snapText(projectPath(loadSettings()), url.searchParams.get("id")) || "");
+      return pr ? send(res, 200, { project: pr }) : send(res, 404, { error: "Снимок не найден или не читается." });
+    }
+    if (p === "/api/history-add" && req.method === "POST") {
+      const b = await readBody(req), s = loadSettings();
+      if (b.only) { // только положить в историю, сам проект не трогаем (версия из другой вкладки)
+        const file = projectPath(s);
+        sameFile(b, file);
+        return isProject(b.project) ? send(res, 200, { id: addSnap(file, JSON.stringify(b.project, null, 2), "other") }) : send(res, 400, { error: "Пришёл не проект." });
+      }
+      const r = saveProject(s, b);
+      const id = addSnap(r.file, readProjectText(r.file), b.kind === "restore" ? "restore" : "manual", b.note);
+      return send(res, 200, { ...r, id });
+    }
+    if (p === "/api/history-delete" && req.method === "POST") {
+      const b = await readBody(req), file = projectPath(loadSettings());
+      if (!SNAP_RE.test(String(b.id || ""))) return send(res, 400, { error: "Снимок не найден." });
+      fs.rmSync(path.join(historyDir(file), b.id), { force: true });
+      return send(res, 200, { ok: true });
     }
     if (p === "/api/assets") {
       return send(res, 200, listAssets(checkSettings(loadSettings()).gameDir));
@@ -575,21 +718,21 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/generate" && req.method === "POST") {
       const b = await readBody(req);
       const s = loadSettings();
-      saveProject(s, b.project);
+      const saved = saveProject(s, b);
       const { gen, conflicts } = writeScript(s, b.project);
-      return send(res, 200, { ...gen, conflicts });
+      return send(res, 200, { ...gen, conflicts, rev: saved.rev });
     }
     if (p === "/api/run" && req.method === "POST") {
       const b = await readBody(req);
       const s = loadSettings();
       const st = checkSettings(s);
       if (!st.renpyOk || !st.projectOk) return send(res, 400, { error: st.notes.join(" ") });
+      const { rev } = saveProject(s, b, "run");
       let prepared = [];
       try { prepared = prepareProject(s); } catch (e) { console.error("Подготовка проекта:", e.message); }
-      saveProject(s, b.project);
       // тестовый запуск: в скрипт попадают свои стартовые значения и отладочная панель (только в этот запуск)
       const { gen, conflicts } = writeScript(s, b.test ? { ...b.project, _test: b.test } : b.project);
-      if (conflicts.length) return send(res, 409, { error: "conflict", conflicts, warnings: gen.warnings });
+      if (conflicts.length) return send(res, 409, { error: "conflict", conflicts, warnings: gen.warnings, rev });
       const args = [s.projectDir];
       if (b.test && gen.sceneLine.__test) args.push("--warp", `${OUT_FILE}:${gen.sceneLine.__test}`);
       else if (b.sceneId && gen.sceneLine[b.sceneId]) args.push("--warp", `${OUT_FILE}:${gen.sceneLine[b.sceneId]}`);
@@ -597,7 +740,7 @@ const server = http.createServer(async (req, res) => {
       const child = renpySpawn(s, args, { detached: true, stdio: "ignore" });
       child.on("error", e => console.error("Ren'Py:", e.message));
       child.unref();
-      return send(res, 200, { ok: true, args, warnings: gen.warnings, prepared });
+      return send(res, 200, { ok: true, args, warnings: gen.warnings, prepared, rev });
     }
     if (p === "/api/build" && req.method === "POST") {
       const b = await readBody(req);
@@ -608,14 +751,14 @@ const server = http.createServer(async (req, res) => {
       if (pkgs.includes("android")) { const why = androidReady(s); if (why) return send(res, 400, { error: why }); }
       if (!pkgs.length) return send(res, 400, { error: "Не выбрано, для чего собирать." });
       if (!fs.existsSync(path.join(launcherDir(s), "game"))) return send(res, 400, { error: "Рядом с renpy.exe нет папки launcher — сборка возможна только из полного Ren'Py SDK." });
+      const { rev } = saveProject(s, b, "build");
       let prepared = [];
       try { prepared = prepareProject(s); }
       catch (e) { return send(res, 500, { error: "Не удалось подготовить проект к сборке: " + e.message }); }
-      saveProject(s, b.project);
       const { conflicts } = writeScript(s, b.project);
-      if (conflicts.length) return send(res, 409, { error: "conflict", conflicts });
+      if (conflicts.length) return send(res, 409, { error: "conflict", conflicts, rev });
       startBuild(s, pkgs, (b.project || {}).game || {});
-      return send(res, 200, { ok: true, dest: build.dest, prepared });
+      return send(res, 200, { ok: true, dest: build.dest, prepared, rev });
     }
     if (p === "/api/build-status") {
       const { log, ...rest } = build;
@@ -670,7 +813,7 @@ const server = http.createServer(async (req, res) => {
       const s = loadSettings();
       const st = checkSettings(s);
       if (!st.renpyOk || !st.projectOk) return send(res, 400, { error: st.notes.join(" ") });
-      saveProject(s, b.project);
+      sameFile(b, projectPath(s)); // страница уже сохранила проект — здесь только скрипт и проверка
       writeScript(s, b.project);
       return send(res, 200, await runLint(s));
     }
@@ -789,6 +932,7 @@ const server = http.createServer(async (req, res) => {
     if (!body) return send(res, 404, "not found", "text/plain");
     send(res, 200, body, MIME[path.extname(rel)] || "application/octet-stream");
   } catch (e) {
+    if (e instanceof SaveConflict) return send(res, 409, { error: e.message, saveConflict: e.kind, file: e.file });
     console.error(e);
     send(res, 500, { error: e.message });
   }

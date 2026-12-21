@@ -252,7 +252,8 @@ function pvSayBox(ch, text, isPrompt) {
   const f = P.ui.fonts || {};
   const font = rel => rel && typeof cssFont === "function" ? `font-family:${cssFont(rel)};` : "";
   if (!say.enabled) {
-    return h("div", { class: "pv-say" },
+    const e = faceEdge(), pad = Math.floor(GW() / 100);   // место под портрет говорящего; само окно отступает от края на 3%
+    return h("div", { class: "pv-say", style: (e.left ? `padding-left:calc(${pvPx(e.left + pad)} - 3cqw);` : "") + (e.right ? `padding-right:calc(${pvPx(e.right + pad)} - 3cqw);` : "") },
       ch ? h("div", { class: "pv-name", style: `color:${ch.color || "#fff"};${font(f.name?.file)}` }, pvFill(ch.name)) : null,
       h("div", { class: "pv-text" + (ch || isPrompt ? "" : " narr"), style: font(f.text?.file) }, pvRich(text)),
       isPrompt ? null : h("div", { class: "pv-ctc" }, "▼"));
@@ -303,7 +304,9 @@ function pvStep() {
       const ch = P.characters.find(c => c.id === l.char);
       if (ch && ch.image && l.expr && PV.sprites.has(ch.image)) pvShowSprite(ch.image + " " + l.expr);
       if (!PV.fast) {
-        pvUi(pvSayBox(ch, pvFill(l.text)));
+        const sp = ch && PV.sprites.get(ch.image), F = VNGen.uiConf(P, "face", VNGen.FACE_DEFAULTS);
+        const face = ch && !(sp && F.when === "hidden") ? faceBox(ch, l.expr || (sp ? sp.name.slice(ch.image.length + 1) : ""), pvPx) : null;
+        pvUi(face ? h("div", { class: "pv-face-wrap" }, pvSayBox(ch, pvFill(l.text)), face) : pvSayBox(ch, pvFill(l.text)));
         pvAudio("voice", l.voice || "", false);
       }
       return wait();

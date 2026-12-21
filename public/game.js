@@ -315,46 +315,22 @@ function musicSection() {
     list.length ? menuBtnNote(["music"]) : null);
 }
 
-// ---------- проверка сюжета ----------
+// ---------- недоделанные команды, карты и магазины (часть «Проверки перед выпуском», см. check.js) ----------
 function storyCheck() {
   const out = [];
-  const add = (level, text, id) => out.push({ level, text, id });
+  let line = -1;
+  const add = (level, text, id) => out.push({ level, text: text.replace(/\.$/, ""), id, line });
   const t = s => `«${s.title || s.label || "без названия"}»`;
-  const byId = id => P.scenes.find(s => s.id === id) || P.maps.find(m => m.id === id);
   if (!P.scenes.length) { add("error", "В проекте нет ни одной сцены."); return out; }
   const start = P.scenes.find(s => s.id === P.startScene) || P.scenes[0];
   if (!P.scenes.some(s => s.id === P.startScene)) add("warn", `Стартовая сцена не выбрана — игра начнётся с ${t(start)}.`, start.id);
 
-  // достижимость: обход от стартовой сцены по всем переходам (включая карты и расписания)
-  const next = id => {
-    const n = byId(id); if (!n) return [];
-    const res = edgesOf(n).map(e => e.to);
-    if (n.locations) {
-      for (const c of P.characters) for (const e of c.schedule || []) if (e.map === n.id && e.target) res.push(e.target);
-    }
-    return res;
-  };
-  const seen = new Set([start.id]), queue = [start.id];
-  while (queue.length) for (const to of next(queue.shift())) if (!seen.has(to) && byId(to)) { seen.add(to); queue.push(to); }
-
   for (const s of P.scenes) {
     const where = "Сцена " + t(s);
-    if (!seen.has(s.id)) add("warn", `${where} недостижима: в неё не ведёт ни один переход от стартовой сцены.`, s.id);
-    if (!s.lines.length) add("warn", `${where} пустая.`, s.id);
-    let ended = false;
     s.lines.forEach((l, i) => {
-      const n = `${where}, команда ${i + 1}`;
-      if (l.type === "jump") { if (!l.target) add("error", `${n}: «Переход» никуда не ведёт.`, s.id); else if (!l.cond) ended = true; }
-      if (l.type === "if") {
-        if (!l.then && !l.else) add("error", `${n}: у «Условия» не выбрана ни одна сцена.`, s.id);
-        if (l.then && l.else) ended = true;
-      }
-      if (l.type === "choice") {
-        const opts = l.options || [];
-        if (!opts.length) add("error", `${n}: «Выбор» без вариантов.`, s.id);
-        opts.forEach((o, k) => { if (!String(o.text || "").trim()) add("error", `${n}: у варианта ${k + 1} нет текста.`, s.id); });
-        if (opts.length && opts.every(o => o.target)) ended = true;
-      }
+      const n = `${where}, команда №${i + 1}`; line = i;
+      if (l.type === "jump" && !l.target) add("error", `${n}: «Переход» никуда не ведёт.`, s.id);
+      if (l.type === "if" && !l.then && !l.else) add("error", `${n}: у «Условия» не выбрана ни одна сцена.`, s.id);
       if (l.type === "battle") {
         const en = P.battle?.enemies || [];
         if (!(l.foes || []).some(id => en.some(e => e.id === id))) add("error", `${n}: в «Бое» не выбраны враги.`, s.id);
@@ -380,22 +356,17 @@ function storyCheck() {
         else if (k === "puzzle" && l.mode === "torn" && !(l.torn && l.torn.src === l.image)) add("error", `${n}: порванный пазл ещё не порван — откройте сцену, куски сделаются сами.`, s.id);
         if (k === "present" && !(l.right || []).some(id => P.items.some(x => x.id === id))) add("error", `${n}: в «Предъявить улику» не отмечена верная улика.`, s.id);
         if (k === "board" && ((l.cards || []).length < 2 || !(l.links || []).length)) add("error", `${n}: на доске улик нужно хотя бы 2 карточки и одна правильная связь.`, s.id);
-        if (l.win && l.lose) ended = true;
       }
-      if (l.type === "map") { if (!l.map || !P.maps.some(m => m.id === l.map)) add("error", `${n}: не выбрана карта.`, s.id); else ended = true; }
-      if (l.type === "end") ended = true;
-      if (l.type === "say" && !String(l.text || "").trim()) add("warn", `${n}: пустая реплика.`, s.id);
+      if (l.type === "map" && !P.maps.some(m => m.id === l.map)) add("error", `${n}: не выбрана карта.`, s.id);
       if (l.type === "item" && !P.items.some(x => x.id === l.item)) add("error", `${n}: не выбран предмет.`, s.id);
       if (l.type === "shop" && !P.shops.some(x => x.id === l.shop)) add("error", `${n}: не выбран магазин.`, s.id);
       if (l.type === "quest" && !P.quests.some(x => x.id === l.quest)) add("error", `${n}: не выбрано задание.`, s.id);
       if (l.type === "note" && !P.notes.some(x => x.id === l.note)) add("error", `${n}: в команде «Блокнот» не выбрана запись.`, s.id);
       if (l.type === "stat" && !P.stats.some(x => x.id === l.stat)) add("error", `${n}: не выбран стат.`, s.id);
     });
-    if (s.lines.length && !ended && !s.ending?.on)
-      add("warn", `${where} — тупик: после неё игра закончится и вернётся в главное меню. Добавьте переход, выбор или отметьте сцену как концовку.`, s.id);
+    line = -1;
   }
   for (const m of P.maps) {
-    if (!seen.has(m.id)) add("warn", `Карта «${m.name}» недостижима: ни одна сцена не отправляет на неё.`, m.id);
     for (const loc of m.locations || []) {
       const npc = P.characters.some(c => (c.schedule || []).some(e => e.map === m.id && e.loc === loc.id));
       if (!loc.target && !loc.shop && !(loc.events || []).length && !npc) add("warn", `Карта «${m.name}», локация «${loc.name}»: клик по ней ничего не делает.`, m.id);
@@ -417,27 +388,14 @@ function storyCheck() {
   if (moduleOn("quests")) for (const q of P.quests) if (!lines.some(l => l.type === "quest" && l.quest === q.id && (l.state || "active") === "active"))
     add("info", `Задание «${q.name}» нигде не выдаётся.`);
   if (!P.scenes.some(s => s.ending?.on)) add("info", "Ни одна сцена не отмечена как концовка — экрана «Концовки» в игре не будет.");
-  // предупреждения генератора и отсутствующие файлы
-  try { for (const w of VNGen.generate(P).warnings) add("info", w); } catch (e) { add("error", "Ошибка генерации: " + e.message); }
-  for (const w of assetWarnings()) add("warn", w);
-  // убираем повторы
-  const uniq = new Map(); for (const x of out) uniq.set(x.level + x.text, x);
-  return [...uniq.values()];
+  return out;
 }
 function checkSection() {
-  const res = storyCheck();
-  const order = { error: 0, warn: 1, info: 2 };
-  res.sort((a, b) => order[a.level] - order[b.level]);
-  const cnt = l => res.filter(x => x.level === l).length;
-  const ICON = { error: "⛔", warn: "⚠️", info: "ℹ️" };
+  const rep = releaseReport();
   return h("section", { class: "v-form" },
-    h("h2", {}, "Проверка сюжета", h("button", { class: "mini", style: "margin-left:10px", onclick: () => { renderGame(); toast("Проверено"); } }, "↻ проверить снова")),
-    h("p", { class: "hint" }, "Ищет недостижимые сцены, тупики, пустые переходы и забытые настройки. ⛔ — сломает игру, ⚠️ — скорее всего ошибка, ℹ️ — на заметку."),
-    h("div", { class: "check-sum" }, h("span", {}, `⛔ ${cnt("error")}`), h("span", {}, `⚠️ ${cnt("warn")}`), h("span", {}, `ℹ️ ${cnt("info")}`)),
-    res.length ? h("div", { class: "check-list" }, ...res.map(x => h("div", { class: "check-row " + x.level },
-      h("span", { class: "ic" }, ICON[x.level]), h("span", { class: "tx" }, x.text),
-      x.id ? h("button", { class: "mini fixed", onclick: () => gotoNode(x.id) }, "открыть →") : null)))
-      : h("p", {}, "✅ Проблем не найдено."));
+    h("h2", {}, "Проверка перед выпуском", h("button", { class: "mini", style: "margin-left:10px", onclick: async () => { await loadAssets(); renderGame(); toast("Проверено"); } }, "↻ проверить снова")),
+    h("p", { class: "hint" }, "Тупики, недостижимые сцены, пропавшие файлы, пустые тексты и забытые настройки. То же окно: «▾» у кнопки «Запустить» → «🩺 Проверка перед выпуском»."),
+    reportBody(rep));
 }
 
 // иконка: квадрат → PNG нужных размеров для ico, окна и Android

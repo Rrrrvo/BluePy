@@ -13,6 +13,7 @@
   <span id="saveState" class="muted"></span>
   <button id="btnUndo" class="mini hist" title="Отменить (Ctrl+Z)" disabled>↶</button>
   <button id="btnRedo" class="mini hist" title="Повторить (Ctrl+Y)" disabled>↷</button>
+  <button id="btnHistory" class="mini hist" title="История: снимки проекта, можно вернуть любой">🕘</button>
   <nav id="viewTabs">
     <button data-view="story">Сюжет</button>
     <button data-view="chars">Персонажи</button>
@@ -27,6 +28,7 @@
     <div class="run-pop">
       <button id="btnRunScene" title="Запустить с выбранной на графе сцены (--warp)">▶ С выбранной сцены</button>
       <button id="btnTestRun" title="Начать с нужной сцены с заданными днём, временем, статами и предметами; в игре — отладочная панель (F9). Ctrl+F5">🧪 Тестовый запуск…</button>
+      <button id="btnCheck" title="Один отчёт перед выпуском: тупики, недостижимые сцены, пропавшие файлы, пустые реплики">🩺 Проверка перед выпуском</button>
       <button id="btnLint" title="Проверка проекта средствами Ren'Py (lint)">✓ Проверить скрипт (lint)</button>
       <hr>
       <button id="btnSearch" title="Найти реплику, стат, сцену или локацию (Ctrl+Shift+F)">🔍 Поиск по проекту</button>
@@ -150,5 +152,8 @@
 <script src="preview.js"></script>
 <script src="tools.js"></script>
 <script src="planner.js"></script>
+<script src="face.js"></script>
+<script src="history.js"></script>
+<script src="check.js"></script>
 </body>
 </html>
