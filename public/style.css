@@ -1012,3 +1012,13 @@ input.cond-ok { border-color: #4caf7a !important; }
 .gifts .z-row { margin: 6px 0; } .gifts h3 { margin-top: 14px; }
 .opt .z-need { margin-top: 4px; }
 .gift-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 160px; gap: 6px 10px; align-items: center; } .gift-row > input { grid-column: 2 / 4; }
+/* вид мини-игр */
+.mg-look { display: grid; gap: 10px; } .mg-look > * { min-width: 0; }
+.mg-sec { border: 1px solid var(--line); border-radius: 8px; background: #ffffff05; } .mg-sec > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; } .mg-sec > div { padding: 2px 12px 12px; display: grid; gap: 8px; }
+.mg-sec .grid3 { margin-top: 0; align-items: end; } .mg-look > .seg { justify-self: start; } .mg-sec h3 { margin: 6px 0 0; }
+.v-form label.mg-color { display: flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; } .mg-color input { flex: none; } .mg-color span { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.2; } .mg-color button { width: auto; padding: 2px 7px; } .mg-color button[hidden] { display: none; }
+.mg-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; } .mg-themes button { display: grid; gap: 5px; justify-items: stretch; padding: 6px; font-size: 12px; }
+.mg-sw { display: flex; gap: 4px; padding: 9px 7px; border-radius: 5px; border: 1px solid #ffffff22; } .mg-sw i { flex: 1; height: 13px; border-radius: 3px; }
+.mg-text { display: grid; gap: 2px; } .mg-text small { color: var(--muted); font-size: 11px; } .mg-text input.bad { border-color: #ff7a7a; }
+.mg-pick select { flex: 1; min-width: 0; }
+.mg-look a { color: var(--accent); }

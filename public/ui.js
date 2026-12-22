@@ -40,7 +40,8 @@ function fontSelect(obj, key, after) {
 
 function renderUI() {
   updateFontFaces();
-  const root = $("#view-ui");
+  const root = $("#view-ui"), was = root.querySelector(".ui-forms");
+  const keep = was && was.dataset.tab === uiState.tab ? was.scrollTop : 0; // правка не должна отматывать форму вверх
   root.innerHTML = "";
   const menu = P.ui.menu, fonts = P.ui.fonts;
   const tab = UI_TABS.some(t => t[0] === uiState.tab) ? uiState.tab : "menu";
@@ -130,12 +131,14 @@ function renderUI() {
     h("button", { class: k === tab ? "on" : "", onclick: () => { uiState.tab = k; localStorage.setItem("vne_uitab", k); renderUI(); } }, t)));
   const form = tab === "say" ? saySection(redraw) : tab === "splash" ? splashSection(redraw) : tab === "fonts" ? fontsSec
     : tab === "screen" ? h("div", {}, screenSection(redraw), qmSection(redraw))
-    : tab === "windows" ? windowsSection(redraw) : tab === "minigames" ? h("div", {}, mgSection(redraw), ["all", "pipes", undefined].includes(uiState.mgKind) ? pipesSection(redraw) : null) : menuSec;
-  root.append(h("div", { class: "ui-forms" }, tabs, form),
+    : tab === "windows" ? windowsSection(redraw) : tab === "minigames" ? h("div", {}, mgSection(redraw), uiState.mgKind === "pipes" ? pipesSection(redraw) : null) : menuSec;
+  const mg = tab === "minigames" ? mgPreviewKind() : "";
+  root.append(h("div", { class: "ui-forms", "data-tab": tab }, tabs, form),
     h("section", { class: "v-form ui-right" }, h("h2", {}, "Превью"), preview,
-      h("p", { class: "hint" }, "Превью приблизительное. Точный вид — кнопка «▶ Запустить»: игра откроется с главного меню."),
-      h("button", { class: "primary", onclick: () => runGame(null) }, "▶ Посмотреть в игре")));
+      h("p", { class: "hint" }, mg ? (mgUses(mg).some(x => x.l.type !== "choice") ? "Превью приблизительное. Кнопка запустит эту игру из вашего сюжета — сразу, без сцен вокруг." : "Превью приблизительное. Кнопка запустит пример этой игры — в сюжете её пока нет.") : "Превью приблизительное. Точный вид — кнопка «▶ Запустить»: игра откроется с главного меню."),
+      mg ? h("button", { class: "primary", onclick: () => mgTryKind(mg) }, `▶ Попробовать «${mgKindName(mg)}» в игре`) : h("button", { class: "primary", onclick: () => runGame(null) }, "▶ Посмотреть в игре")));
   redraw();
+  if (keep) root.querySelector(".ui-forms").scrollTop = keep;
 }
 
 // ---------- подвкладки ----------

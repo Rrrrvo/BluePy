@@ -773,11 +773,11 @@ function lineBody(l, idx, s) {
     case "if":
       return ifEditor(l);
     case "game":
-      return gameEditor(l);
+      return [...gameEditor(l), mgLineTools(l)];
     case "roll":
-      return rollLineEditor(l);
+      return [...rollLineEditor(l), mgLineTools(l)];
     case "gift":
-      return giftLineEditor(l);
+      return [...giftLineEditor(l), mgLineTools(l)];
     case "battle":
       return battleLineEditor(l);
     case "phone":
@@ -1922,7 +1922,7 @@ async function runGame(sceneId, test) {
   const r = await sendProject("/api/run", { sceneId, test });
   if (r.status === 409 && r.data.conflicts) return conflictDialog(r.data.conflicts, sceneId);
   if (!r.ok) { toast(r.data.error || "Не удалось запустить", true); log("Запуск: " + (r.data.error || r.status)); if (/путь|Ren'Py|проект/i.test(r.data.error || "")) openSettings(); return; }
-  toast(test ? "Тестовый запуск: свои значения" + (test.debug !== false ? ", отладка — F9" : "") + "…" : sceneId ? `Ren'Py запускается со сцены «${scene(sceneId)?.title}»…` : "Ren'Py запускается…");
+  toast(test?.play ? "Запускаю только эту мини-игру…" : test ? "Тестовый запуск: свои значения" + (test.debug !== false ? ", отладка — F9" : "") + "…" : sceneId ? `Ren'Py запускается со сцены «${scene(sceneId)?.title}»…` : "Ren'Py запускается…");
   log("Запуск Ren'Py: " + r.data.args.join(" "));
   for (const w of r.data.warnings || []) log("⚠ " + w);
   // ошибки, на которых игра точно упадёт (неизвестное имя в условии), — показываем сразу, а не только в журнале

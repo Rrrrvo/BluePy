@@ -152,19 +152,106 @@ const MG_DEFAULTS = { back: "#15161c", backAlpha: 96, backImage: "", dim: 67, im
   panel: "#1e2026", panelAlpha: 95, panelImage: "", panelBorder: 24,
   title: "#ffffff", titleSize: 40, text: "#ffffff", muted: "#8a8fa0", accent: "#ffd27a", ok: "#7affb0", bad: "#ff7a7a",
   btn: "#2a2d38", btnHover: "#3d4256", btnImage: "", btnHoverImage: "", btnBorder: 12, btnText: "#ffffff", btnTextHover: "#ffd27a", btnSize: 28,
-  quit: "Уйти", finish: "Закончить обыск", quitPos: "br",
+  btnOff: "#1d1f26", btnOffText: "#666a78",
+  quit: "Уйти", finish: "Закончить обыск", quitPos: "br", font: "", textScale: 100, appear: "",
   display: "#0b0c10", boardBg: "#6b4c33", card: "#f3ead2", thread: "#d33a2c" };
+// детали конкретной игры: [ключ, подпись, цвет по умолчанию, образец в коде экрана]; действуют и без «своего вида»
+const plate = [["plate", "плашка под текстом", "#000000", /"#000000(b0|c8)"/g], ["spot", "подсветка мест", "#ffffff", /"#ffffff(22|10)"/g]];
+const MG_PARTS = {
+  code: [["display", "табло с цифрами", "#0b0c10"]],
+  find: plate, search: plate, touch: plate,
+  present: [["sel", "выбранная улика", "#3a6b4a"]],
+  board: [["boardBg", "доска", "#6b4c33"], ["card", "карточки", "#f3ead2", /"#f3ead2"|"#fff8e4"/g], ["cardText", "текст на карточках", "#2b2b2b"], ["thread", "нитки и кнопки", "#d33a2c", /"#d33a2c"|"#b52a1f"/g]],
+  puzzle: [["display", "поле под кусочками", "#0b0c10"]], torn: [["display", "поле под кусками", "#0b0c10"]],
+  timing: [["display", "полоса", "#0b0c10"], ["needle", "бегунок", "#f4f4f4"]],
+  qte: [["display", "полоса времени", "#0b0c10"]],
+  memory: [["memOpen", "открытая карточка", "#3a3f4f"], ["memDone", "найденная пара", "#24382e"]],
+  cipher: [["display", "буква под курсором", "#0b0c10"]],
+  lock: [["display", "полоска прочности", "#0b0c10"], ["metal", "корпус (штифты)", "#59606e"], ["hole", "отверстия (штифты)", "#0e1014"]],
+  radio: [["display", "экран приёмника", "#0b0c10"]],
+  mash: [["display", "шкала", "#0b0c10"], ["mashText", "надпись на кнопке", "#22252c"]],
+  rune: [["runeLine", "линия знака", "#5d6b96"], ["runeEdge", "обводка линии", "#1b2136"], ["runeTrail", "след мышки", "#ffffff", /(?<=dots\()"#ffffff"/g]],
+  cook: [["sel", "выбранный продукт", "#3a6b4a"], ["water", "жидкость в начале", "#6fa8c9"], ["display", "шкалы", "#0b0c10"], ["zone", "нужная зона нагрева", "#2f7a55"]],
+  roll: [["die", "кубик d20", "#2b3350", /#2b3350/g], ["dieMid", "грань d20", "#3a4670", /#3a4670/g], ["dieText", "число на d20", "#ffffff", /(?<=else )"#ffffff"(?=\)$)/g], ["die6", "кубик 2d6", "#f1ede2", /#f1ede2/g], ["die6Text", "число на 2d6", "#22252c"]],
+  gift: [["love", "надпись «обожает»", "#ff9fc8"]],
+};
+// свои картинки вместо нарисованных: [ключ, подпись, чему заменять, подсказка о размере]
+const svgOf = name => new RegExp("(" + name + ")vne_svg\\(.*\\)(,?)$");
+const MG_ARTS = {
+  present: [["tile", "Карточка улики", "tile", "рамка, края не искажаются"]],
+  memory: [["cardBack", "Рубашка карточек", "back", "как карточка, примерно 4:5"]],
+  lock: [["lockPlate", "Круговой: корпус", svgOf("'plate': "), "квадрат"], ["lockCore", "Круговой: крутящийся диск", svgOf("'core': "), "квадрат, центр посередине"], ["lockPick", "Круговой: отмычка", svgOf("'pick': "), "квадрат, остриё в центре"],
+    ["lockPin", "Штифты: штифт", svgOf("'pin': "), "100×220"], ["lockSpring", "Штифты: пружина", svgOf("'spring': "), "80×200"], ["lockRake", "Штифты: отмычка", svgOf("'rake': "), "1200×80, остриё справа"]],
+  mash: [["mashImage", "Кнопка", svgOf("VNE_MS_BTN = "), "квадрат, надпись ляжет сверху"]],
+  cook: [["cookPot", "Посуда целиком", "pot", "600×560, вместо котла и стакана"], ["cookBoard", "Разделочная доска", svgOf("VNE_CK_BOARD = "), "900×420"], ["cookKnife", "Нож", svgOf("VNE_CK_KNIFE = "), "2:7, лезвием вниз"],
+    ["cookMortar", "Ступка", svgOf("VNE_CK_MORTAR = "), "10:7"], ["cookPestle", "Пестик", svgOf("VNE_CK_PESTLE = "), "1:4,5, вертикально"], ["cookSpoon", "Ложка", svgOf("VNE_CK_SPOON = "), "1:7, вертикально"], ["cookJug", "Мерный стакан", svgOf("VNE_CK_JUG = "), "4:7, прозрачный"],
+    ["tile", "Карточка продукта", "tile", "рамка, края не искажаются"]],
+  roll: [["die20", "Кубик d20", /()vne_svg\('die20'.*$()/, "квадрат, число ляжет сверху"], ["die6Image", "Кубик 2d6", /()vne_svg\('die6'.*$()/, "квадрат, число ляжет сверху"]],
+  gift: [["tile", "Карточка предмета", "tile", "рамка, края не искажаются"]],
+};
+const MG_PART_KEYS = k => [...(MG_PARTS[k] || []), ...(MG_ARTS[k] || [])].map(x => x[0]);
+// что в игре есть: панель, затемнение сцены, сплошной фон
+const MG_HAS = {
+  panel: ["code", "present", "timing", "qte", "cipher", "lock", "radio", "cook", "roll", "gift"],
+  dim: ["code", "present", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "rune", "cook", "roll", "gift"],
+  back: ["puzzle", "torn", "pipes"],
+  scene: ["find", "search", "touch"],
+};
+// готовые темы: только цвета, картинки и надписи остаются свои
+const MG_THEMES = [
+  ["std", "Тёмная", {}],
+  ["paper", "Пергамент", { back: "#2a1f14", panel: "#e9d9b4", panelAlpha: "97", title: "#f6e7c1", text: "#3b2a18", sceneText: "#f6e7c1", muted: "#7a6244", accent: "#a5581c", ok: "#4c7a2c", bad: "#c03a26", btn: "#c9ac76", btnHover: "#b8935a", btnText: "#3b2a18", btnTextHover: "#7a2f10", btnOff: "#d9c79c", btnOffText: "#9a8763", display: "#d6c294" },
+    { find: { plate: "#e9d9b4" }, search: { plate: "#e9d9b4" }, touch: { plate: "#e9d9b4" }, timing: { needle: "#3b2a18" }, board: { boardBg: "#5a3d22", card: "#f1e3c0", thread: "#a5281c" }, memory: { memOpen: "#dcc692", memDone: "#b9c48a" }, rune: { runeLine: "#a08a62", runeEdge: "#2a1f14", runeTrail: "#f6e7c1" }, present: { sel: "#b9c48a" }, cook: { sel: "#b9c48a", zone: "#8aa35a" }, roll: { die: "#7a4a22", dieMid: "#a5703a", die6: "#f6ecd2" } }],
+  ["magic", "Магия", { back: "#120a24", panel: "#1f1438", panelAlpha: "94", title: "#ffe39a", text: "#efe8ff", muted: "#a294c8", accent: "#ffcf5c", ok: "#7ff0c8", bad: "#ff6f91", btn: "#3a2766", btnHover: "#543a8f", btnText: "#efe8ff", btnTextHover: "#ffe39a", btnOff: "#241a40", btnOffText: "#6f6394", display: "#0b0618" },
+    { rune: { runeLine: "#7b5fd0", runeEdge: "#1a0f38" }, memory: { memOpen: "#4a3380", memDone: "#1f4a4a" }, present: { sel: "#5a3fa0" }, cook: { sel: "#5a3fa0", water: "#6a7fd0" }, roll: { die: "#3a2766", dieMid: "#543a8f" }, board: { boardBg: "#2b1d4d", card: "#e6dcff", thread: "#ffcf5c" } }],
+  ["neon", "Неон", { back: "#05060f", panel: "#0b1024", panelAlpha: "92", title: "#5df2ff", text: "#e6fbff", muted: "#6f86b5", accent: "#ff3fd0", ok: "#3dffa2", bad: "#ff4d5e", btn: "#141c3d", btnHover: "#27336b", btnText: "#5df2ff", btnTextHover: "#ff8be6", btnOff: "#0c1126", btnOffText: "#435079", display: "#02030a" },
+    { rune: { runeLine: "#2b7fff", runeEdge: "#070d2a", runeTrail: "#5df2ff" }, memory: { memOpen: "#27336b", memDone: "#0f4a3a" }, present: { sel: "#5a1f70" }, cook: { sel: "#5a1f70", water: "#2b7fff" }, roll: { die: "#101a44", dieMid: "#27336b" }, board: { boardBg: "#0b1024", card: "#cdeeff", thread: "#ff3fd0" } }],
+  ["noir", "Нуар", { back: "#0a0a0a", panel: "#1b1b1b", panelAlpha: "96", title: "#f2f2f2", text: "#e4e4e4", muted: "#8c8c8c", accent: "#ffffff", ok: "#c9c9c9", bad: "#d33a2c", btn: "#2c2c2c", btnHover: "#474747", btnText: "#e4e4e4", btnTextHover: "#ffffff", btnOff: "#191919", btnOffText: "#5a5a5a", display: "#000000" },
+    { rune: { runeLine: "#6a6a6a", runeEdge: "#000000" }, memory: { memOpen: "#4a4a4a", memDone: "#2e2e2e" }, present: { sel: "#5a5a5a" }, cook: { sel: "#5a5a5a" }, roll: { die: "#262626", dieMid: "#444444" }, board: { boardBg: "#3a3a3a", card: "#efefef", thread: "#d33a2c" } }],
+  ["forest", "Лес", { back: "#0e1a12", panel: "#1c2b20", panelAlpha: "95", title: "#e3f2c9", text: "#eef6e4", muted: "#8fa88c", accent: "#d8c25a", ok: "#8fe07a", bad: "#e8785a", btn: "#2f4a35", btnHover: "#46694c", btnText: "#eef6e4", btnTextHover: "#f2e08a", btnOff: "#1a271d", btnOffText: "#5f7560", display: "#0a120c" },
+    { rune: { runeLine: "#5f8f63", runeEdge: "#0e1a12" }, memory: { memOpen: "#46694c", memDone: "#6a5a20" }, present: { sel: "#5c7a2e" }, cook: { sel: "#5c7a2e" }, roll: { die: "#2f4a35", dieMid: "#46694c" }, board: { boardBg: "#4a3a22", card: "#eef0d4", thread: "#c2542e" } }],
+  ["light", "Светлая", { back: "#1b2233", panel: "#ffffff", panelAlpha: "97", dim: "55", title: "#ffffff", text: "#23283a", sceneText: "#ffffff", muted: "#7b849c", accent: "#3d6df0", ok: "#1f9d5b", bad: "#d9413a", btn: "#e3e8f4", btnHover: "#cdd7f0", btnText: "#23283a", btnTextHover: "#2450c8", btnOff: "#eef1f7", btnOffText: "#a9b0c2", display: "#d3daea" },
+    { find: { plate: "#ffffff" }, search: { plate: "#ffffff" }, touch: { plate: "#ffffff" }, timing: { needle: "#23283a" }, memory: { memOpen: "#f5f7fc", memDone: "#cfeedd" }, present: { sel: "#b9d2ff" }, cook: { sel: "#b9d2ff", zone: "#7fd0a3" }, rune: { runeLine: "#8fa3d8", runeEdge: "#ffffff" }, roll: { die: "#3d6df0", dieMid: "#6a90ff" }, board: { boardBg: "#8a6f4a", card: "#ffffff", thread: "#d9413a" } }],
+];
 const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["rune", "Рисование знака"], ["cook", "Рецепт"], ["roll", "Проверка навыка"], ["gift", "Подарок"]];
 // все игры с собственным видом (у поиска и обыска фон — картинка сцены)
 const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["touch", "Касания"], ["rune", "Рисование знака"], ["cook", "Рецепт"], ["roll", "Проверка навыка"], ["gift", "Подарок"]];
 // вид конкретной игры: общий вид + её собственные настройки, если включено «Свой вид»
 function mgLook(MG, kind) {
   const own = (MG.kinds || {})[kind];
-  if (!own || !own.own) return MG;
-  const r = Object.assign({}, MG);
-  for (const [k, v] of Object.entries(own)) if (k !== "own" && v !== "" && v != null) r[k] = v;
-  r.images = Object.assign({}, MG.images || {}, own.backImage ? { [kind]: own.backImage } : {});
+  if (!own) return MG;
+  const r = Object.assign({}, MG), det = MG_PART_KEYS(kind);
+  for (const [k, v] of Object.entries(own)) if (k !== "own" && v !== "" && v != null && (own.own || det.includes(k))) r[k] = v;
+  if (own.own) r.images = Object.assign({}, MG.images || {}, own.backImage ? { [kind]: own.backImage } : {});
   return r;
+}
+// строка → игра, которой она принадлежит (классы и функции движка идут между экранами)
+const MG_PREFIX = [["lock", /^(VNELock|VNEPins|VNE_LK|vne_(lk|pn|tr|hack)_)/], ["radio", /^(VNERadio|VNESignal|VNE_RD|vne_(rd|sg)_)/], ["mash", /^(VNEMash|VNE_MS|vne_ms_)/], ["touch", /^vne_tc_/], ["rune", /^(VNERune|vne_rn_)/], ["cook", /^(VNECook|VNE_CK|vne_ck_)/],
+  ["", /^(VNE_ROLLS|VNE_GIFTS|VNE_GIFT_NO|VNE_ITEMS)/], ["roll", /^(VNERoll|vne_rl_)/], ["gift", /^(VNE_GIFT|vne_gift)/], ["timing", /^vne_tm_/], ["qte", /^(VNE_QTE|vne_qte)/], ["memory", /^(VNE_MEM|vne_mem)/], ["cipher", /^(VNE_ABC|vne_cf)/],
+  ["puzzle", /^vne_pz/], ["torn", /^vne_tp/], ["pipes", /^(VNE_PP|vne_pp)/], ["board", /^vne_bd/], ["search", /^vne_search/], ["base", /./]];
+// надписи внутри игр: русские строки из экранов и движка, их можно переписать
+const MG_STR = /"((?:[^"\\]|\\.)*[А-Яа-яЁё](?:[^"\\]|\\.)*)"/g;
+const mgHoles = s => (s.replace(/%%/g, "").match(/%[-+0-9.]*[a-z]/g) || []).join();
+function mgPhrase(MG, kind, s) {
+  const T = MG.texts || {}, x = String(((T[kind] || {})[s] || (T.all || {})[s]) ?? "").trim();
+  if (!x) return s;
+  let y = (/^\s*/.exec(s)[0] + x + /\s*$/.exec(s)[0]).replace(/\\/g, "").replace(/"/g, "”").replace(/\r?\n/g, " ").replace(/\[/g, "[[");
+  if (mgHoles(s)) { y = y.replace(/%%/g, "%").replace(/%(?![-+0-9.]*[ds])/g, "%%"); if (mgHoles(y) !== mgHoles(s)) return null; }
+  return y;
+}
+let mgPhrasesCache = null;
+function mgPhrases() {
+  if (mgPhrasesCache) return mgPhrasesCache;
+  const bg = "bg a", objs = [{ name: "a", x: 1, y: 1, w: 9, h: 9, say: "x" }], mk = o => ({ type: "game", cancel: true, bg, image: bg, objs, code: "12", right: ["i"], cards: [{ id: "a", text: "a" }, { id: "b", text: "b" }], links: [["a", "b"]], text: "привет", ...o });
+  const lines = [...["code", "find", "search", "present", "board", "puzzle", "pipes", "timing", "qte", "memory", "cipher", "mash", "rune", "touch"].map(kind => mk({ kind })), ...["wheel", "pins", "term"].map(type2 => mk({ kind: "lock", type2, words: "слово\nслива\nсапог" })), ...["radio", "signal"].map(type2 => mk({ kind: "radio", type2 })),
+    mk({ kind: "torn", mode: "torn" }), mk({ kind: "cook", ings: [{ id: "q", name: "м" }], steps: [{ act: "add", ing: "q" }, { act: "chop", ing: "q" }, { act: "grind", ing: "q" }, { act: "pour", ing: "q" }, { act: "stir" }, { act: "heat" }] }), { type: "roll", id: "r", name: "x" }, { type: "gift", char: "c", to: {} }];
+  const by = {};
+  generate({ scenes: [{ id: "s", label: "s", lines }], characters: [{ id: "c", name: "C", var: "c" }], items: [{ id: "i", name: "I", var: "it", start: 1 }], modules: { items: true }, startScene: "s", _phrases: by });
+  // повторяющиеся в разных играх — в «общие»
+  const cnt = {}; for (const set of Object.values(by)) for (const s of set) cnt[s] = (cnt[s] || 0) + 1;
+  const r = { all: Object.keys(cnt).filter(s => cnt[s] > 1 || by.base?.has(s)) };
+  for (const [k, set] of Object.entries(by)) if (k && k !== "base") r[k] = [...set].filter(s => !r.all.includes(s));
+  return mgPhrasesCache = r;
 }
 // области мини-игр произвольной формы: контур — точки в процентах рамки, в игру идут доли
 const zonePoly = o => Array.isArray(o.poly) && o.poly.length >= 3 ? `[${o.poly.map(p => `(${p.map(v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4)).join(", ")})`).join(", ")}]` : "";
@@ -433,6 +520,11 @@ function ifCond(ln, project) {
 function generate(project) {
   const out = [];
   const warnings = [];
+  if (project._test?.play) {
+    // «▶ Проверить эту игру»: временная сцена только для этого запуска
+    project = { ...project, scenes: [...(project.scenes || []), { id: "__try", label: "vne_try", title: "Проба", lines: [...project._test.play, { type: "choice", options: [{ text: "Ещё раз", target: "__try" }, { text: "Закончить", target: "__end" }] }] }, { id: "__end", label: "vne_try_end", title: "Проба", lines: [{ type: "end" }] }],
+      _test: { ...project._test, scene: "__try", debug: false } };
+  }
   const sceneLine = {};
   const W = "config.screen_width", H = "config.screen_height";
   const scenes = project.scenes || [];
@@ -2008,16 +2100,17 @@ function generate(project) {
     const MG = uiConf(project, "mg", MG_DEFAULTS), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
     const mgFrom = out.length;
     const ownKinds = MG_LOOK_KINDS.map(([k]) => k).filter(k => ((MG.kinds || {})[k] || {}).own);
+  const mgFonts = [], mgFont = f => { if (!mgFonts.includes(f)) mgFonts.push(f); return "vne_mg_f" + mgFonts.indexOf(f); };
     const mgStyles = (sfx, M) => {
       const c = k => /^#[0-9a-f]{6}$/i.test(M[k] || "") ? M[k] : MG_DEFAULTS[k];
       const bB = Math.max(0, Math.floor(num(M.btnBorder, 12)));
       const bImg = (img, col) => img ? `Frame(${str(img)}, ${bB}, ${bB})` : `Solid("${col}")`;
       out.push(`style vne_mg_btn${sfx} is button:`);
       emit(1, `background ${bImg(M.btnImage, c("btn"))}`); emit(1, `hover_background ${bImg(M.btnHoverImage || M.btnImage, c("btnHover"))}`);
-      emit(1, `insensitive_background ${M.btnImage ? `Transform(Frame(${str(M.btnImage)}, ${bB}, ${bB}), alpha=0.5)` : 'Solid("#1d1f26")'}`);
+      emit(1, `insensitive_background ${M.btnImage ? `Transform(Frame(${str(M.btnImage)}, ${bB}, ${bB}), alpha=0.5)` : `Solid("${c("btnOff")}")`}`);
       emit(1, "padding (22, 10)");
       out.push(`style vne_mg_btn${sfx}_text is button_text:`);
-      emit(1, `idle_color "${c("btnText")}"`); emit(1, `hover_color "${c("btnTextHover")}"`); emit(1, 'insensitive_color "#666a78"'); emit(1, `size ${Math.max(10, Math.floor(num(M.btnSize, 28)))}`); emit(1, "xalign 0.5"); emit(1, "yalign 0.5");
+      emit(1, `idle_color "${c("btnText")}"`); emit(1, `hover_color "${c("btnTextHover")}"`); emit(1, `insensitive_color "${c("btnOffText")}"`); if (M.font) emit(1, `font ${mgFont(M.font)}`); emit(1, `size ${Math.max(10, Math.floor(num(M.btnSize, 28)))}`); emit(1, "xalign 0.5"); emit(1, "yalign 0.5");
       out.push(`style vne_mg_key${sfx} is vne_mg_btn${sfx}:`);
       emit(1, "xysize (96, 72)");
       out.push(`style vne_mg_key${sfx}_text is vne_mg_btn${sfx}_text:`);
@@ -2033,7 +2126,9 @@ function generate(project) {
       "    renpy.store.vne_in_mg = True",
       "    renpy.store._vne_qm = getattr(renpy.store, 'quick_menu', True)",
       "    renpy.store.quick_menu = False",
+      ...(MG.appear ? [`    renpy.transition(${MG.appear === "black" ? "Fade(0.25, 0.0, 0.35)" : "Dissolve(0.35)"})`] : []),
       "def vne_mg_end():",
+      ...(MG.appear ? [`    renpy.transition(${MG.appear === "black" ? "Fade(0.25, 0.0, 0.35)" : "Dissolve(0.35)"})`] : []),
       "    renpy.store.vne_in_mg = False",
       "    renpy.store.quick_menu = getattr(renpy.store, '_vne_qm', True)",
       "def vne_pz_state(cols, rows, mode):",
@@ -3018,8 +3113,9 @@ init python:
             t = Transform(d, xysize=(int(w), int(h))) if rot is None else Transform(d, xysize=(int(w), int(h)), rotate=rot, subpixel=True)
             r = renpy.render(t, int(w) * 2, int(h) * 2, 0, 0)
             rv.blit(r, (int(cx - r.width / 2), int(cy - r.height / 2)))
+        font, tsc = None, 1.0
         def txt(self, rv, s, cx, y, size, color):
-            r = renpy.render(vne_mg_txt(s, size, color), config.screen_width, 200, 0, 0)
+            r = renpy.render(vne_mg_txt(s, int(size * self.tsc), color, self.font), config.screen_width, 200, 0, 0)
             rv.blit(r, (int(cx - r.width / 2), int(y)))
         RU = {'a': 0x444, 'd': 0x432, 'w': 0x446, 'q': 0x439, 'e': 0x443}
         def key(self, ev, *names):
@@ -4452,11 +4548,26 @@ init python:
       out.push("");
     }
     // оформление из «Интерфейс → Мини-игры»: подменяем цвета и фоны в экранах выше
-    let kind = "", MG0 = MG;
-    for (let i = mgFrom; i < out.length; i++) {
+    let kind = "", MG0 = MG, inPy = false;
+    const anyFont = !!MG0.font || ownKinds.some(k => mgLook(MG0, k).font), badText = new Set();
+    const scaleOf = M => Math.max(0.5, Math.min(2, num(M.textScale, 100) / 100)) || 1;
+    const rawMG = (project.ui || {}).mg || {}, hexOr = (v, d = "") => /^#[0-9a-f]{6}$/i.test(v || "") ? v : d;
+    for (let i = mgStyleEnd; i < out.length; i++) {
       let l = out[i];
-      if (i < mgStyleEnd) continue;
+      // свои надписи; для списка в редакторе — собираем исходные
+      const phrase = k => {
+        out[i] = out[i].replace(MG_STR, (z, s) => {
+          if (/^(Уйти|Закончить обыск)$/.test(s)) return z;
+          if (project._phrases) (project._phrases[k === "top" ? "base" : k] ||= new Set()).add(s);
+          const y = mgPhrase(MG0, k === "top" ? "all" : k, s);
+          if (y === null) { badText.add(s); return z; }
+          return y === s ? z : `"${y}"`;
+        });
+      };
       const m = /^screen vne_mg_(\w+)/.exec(l); if (m) kind = { pins: "lock", term: "lock", signal: "radio" }[m[1]] || m[1];
+      const d = /^ {4}(?:class |def )?(vne_\w+|VNE\w+)/i.exec(l); if (d && !/^screen/.test(l) && inPy) kind = MG_PREFIX.find(p => p[1].test(d[1]))[0];
+      if (/^\S/.test(l)) inPy = /^init/.test(l);
+      if (kind === "" || /^\s*#/.test(l)) continue;
       const MG = mgLook(MG0, kind), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
       const own = ownKinds.includes(kind);
       const pbB = Math.max(0, Math.floor(num(MG.panelBorder, 24)));
@@ -4467,18 +4578,61 @@ init python:
       };
       const QP = { br: "xalign 0.97 yalign 0.96", bl: "xalign 0.03 yalign 0.96", tr: "xalign 0.97 yalign 0.1", tl: "xalign 0.03 yalign 0.1" }[MG.quitPos] || "xalign 0.97 yalign 0.96";
       if (kind === "top") {
-        out[i] = l.replace("@TC@", mc("title")).replace("@TS@", Math.max(10, Math.floor(num(MG.titleSize, 40)))).replace("@TX@", mc("text")).replace("@TB@", mc("bad"));
+        out[i] = l.replace("@TC@", mc("title")).replace("@TS@", Math.max(10, Math.floor(num(MG.titleSize, 40)))).replace("@TX@", hexOr(MG.sceneText, mc("text"))).replace("@TB@", mc("bad"));
+        const k = scaleOf(MG0);
+        if (k !== 1) out[i] = out[i].replace(/(text .* size )30\b/, (_, a) => a + Math.round(30 * k));
+        if (anyFont) out[i] = out[i].replace(/^(screen .*)\):$/, (_, a) => `${a}, tf=${MG0.font ? mgFont(MG0.font) : "None"}):`).replace(/^(\s*text .*)$/, "$1 font (tf or gui.text_font)");
+        phrase(kind);
         continue;
+      }
+      const vk = kind === "base" ? "" : kind;
+      if (vk) {
+        // текст: шрифт и размер
+        const k = scaleOf(MG), f = MG.font;
+        if (inPy) {
+          if ((f || k !== 1) && /^\s*tick = staticmethod\(/.test(l)) l += `; font, tsc = ${f ? mgFont(f) : "None"}, ${k}`;
+        } else if (/^\s*text /.test(l) && !/text f\[1\]/.test(l)) {
+          if (k !== 1) l = l.replace(/ size (\d+)\b/, (z, n) => +n > 60 ? z : ` size ${Math.round(n * k)}`).replace(/ size int\(/, ` size int(${k} * `);
+          if (f && !/ font "| style "/.test(l)) l += ` font ${mgFont(f)}`;
+        }
+        if (inPy && /return Text\(s, size=30, font="DejaVuSans/.test(l)) l = l.replace("size=30", `size=${Math.round(30 * k)}`).replace('"DejaVuSans.ttf"', f ? mgFont(f) : '"DejaVuSans.ttf"');
+        // свои картинки вместо нарисованных
+        for (const [key, , how] of MG_ARTS[vk] || []) {
+          const im = String(MG[key] || "").trim();
+          if (!im) continue;
+          if (how instanceof RegExp) l = l.replace(how, (_, a, z) => a + str(im) + z);
+          else if (how === "back") l = l.replace("elif back:", "elif True:").replace("Transform(back,", `Transform(back or ${str(im)},`);
+          else if (how === "tile") { const B = Math.max(0, Math.floor(num(MG.btnBorder, 12))), F = `Frame(${str(im)}, ${B}, ${B})`; l = /hover_background/.test(l) ? l.replace(/Solid\("#3d4256"\)/g, `Transform(${F}, matrixcolor=BrightnessMatrix(0.12))`) : l.replace(/Solid\("#2a2d38"\)/g, F); }
+          else if (how === "pot") {
+            if (/^\s*lay\(back\)$/.test(l)) l = l.replace("lay(back)", `lay(${str(im)})`);
+            if (/^\s*lay\(front\)$/.test(l)) l = l.replace("lay(front)", "pass");
+            if (/^\s*lay\(vne_ck_liquid/.test(l)) l = l.replace(/lay\(.*$/, 'self.pic(rv, vne_glow(self.mix(round(t * 12) / 12.0)), gx + cx * k, gy + (cy + lq) * k, rx * 2.6 * k, ry * 4.5 * k)');
+          }
+        }
+        // цвета деталей
+        for (const [key, , def, re] of MG_PARTS[vk] || []) {
+          const v = MG[key] || def;
+          if (v === def || !/^#[0-9a-f]{6}$/i.test(v)) continue;
+          l = l.replace(re || new RegExp(`"${def}"`, "g"), (z, al) => re ? z.replace(/#[0-9a-f]{6}/i, v) : `"${v}"`);
+        }
+        l = l.replace(/"#0b0c10"/g, `"${mc("display")}"`);
+        // надписи прямо на сцене (с обводкой), вне панели — своим цветом; остальные белые — цветом текста
+        if (!inPy && /^\s*text /.test(l)) {
+          if (/outlines \[\(2,/.test(l) && hexOr(MG.sceneText)) l = l.replace(/"#(ffffff|8a8fa0|c8ccd8)"/g, `"${MG.sceneText}"`);
+          else l = l.replace(/"#ffffff"/g, `"${mc("text")}"`);
+        } else if (inPy && /self\.txt\(rv, "Держите/.test(l)) l = l.replace("bh * 0.36)", k => scaleOf(MG) > 1 ? "bh * 0.36 / self.tsc)" : k).replace(/"#ffffff"/g, `"${mc("btnText")}"`);
+        l = l.replace(/"#3d4256"/g, `"${mc("btnHover")}"`).replace(/"#2a2d38"/g, `"${mc("btn")}"`);
+        if (/cols=\("#ffffff"|self\.box\(rv, "#ffffff", bx \+ bw \* st|0\.8 else "#ffffff"/.test(l)) l = l.replace('"#ffffff"', `"${mc("text")}"`);
+        if (/vne_svg\('ck_(add|chop|grind|pour|stir|heat)', 64/.test(l)) l = l.replace(/"#ffffff"/g, `"${mc("btnText")}"`);
+        if (vk === "board" && String((MG.images || {}).board || "").trim()) l = l.replace(/^(\s*)add Solid\("#[0-9a-f]{6}"\)$/i, (_, a) => `${a}add ${backOf("board")}`);
       }
       if (own) {
         l = l.replace(/style "vne_mg_(btn|key)"/g, `style "vne_mg_$1_${kind}"`);
-        l = l.replace(/^(\s*use vne_mg_top\(.*)\)\s*$/, (_, a) => `${a}, tc="${mc("title")}", ts=${Math.max(10, Math.floor(num(MG.titleSize, 40)))}, tx="${mc("text")}", tb="${mc("bad")}")`);
+        l = l.replace(/^(\s*use vne_mg_top\(.*)\)\s*$/, (_, a) => `${a}, tc="${mc("title")}", ts=${Math.max(10, Math.floor(num(MG.titleSize, 40)))}, tx="${hexOr(MG.sceneText, mc("text"))}", tb="${mc("bad")}"${anyFont ? `, tf=${MG.font ? mgFont(MG.font) : "None"}` : ""})`);
       }
       if (["torn", "pipes", "puzzle"].includes(kind)) l = l.replace('add Solid("#15161cf4")', `add ${backOf(kind)}`);
       if (["code", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "rune", "cook", "roll"].includes(kind)) l = l.replace('add Solid("#000000aa")', (MG.images || {})[kind] || MG.backImage ? `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${backOf(kind)})\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")`);
-      if (kind === "present" || kind === "gift") l = l.replace('add Solid("#000000c0")', (MG.images || {})[kind] || MG.backImage ? `add ${backOf(kind)}\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), 75)}")`);
-      if (kind === "code") l = l.replace(/"#0b0c10"/, `"${mc("display")}"`);
-      if (kind === "board") l = l.replace('"#6b4c33"', `"${mc("boardBg")}"`).replace(/"#f3ead2"|"#fff8e4"/g, `"${mc("card")}"`).replace(/"#d33a2c"|"#b52a1f"/g, `"${mc("thread")}"`);
+      if (kind === "present" || kind === "gift") l = l.replace('add Solid("#000000c0")', (MG.images || {})[kind] || MG.backImage ? `add ${backOf(kind)}\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), String((own ? MG : rawMG).dim ?? "").trim() !== "" && num(MG.dim) !== 67 ? MG.dim : 75)}")`);
       l = l.replace('background Solid("#1e2026f2")', `background ${panelBg}`)
         .replace(/Solid\("#2a2d38"\)/g, `Solid("${mc("btn")}")`).replace(/Solid\("#3d4256"\)/g, `Solid("${mc("btnHover")}")`)
         .replace(/#ffd27a/g, mc("accent")).replace(/#7affb0/g, mc("ok")).replace(/#ff7a7a/g, mc("bad"))
@@ -4487,7 +4641,14 @@ init python:
       if (/textbutton "Уйти"/.test(l)) l = l.replace('"Уйти"', str(String(MG.quit || "").trim() || "Уйти")).replace(/xalign 0\.97 yalign (\(.*?\)|0\.96)/, QP);
       l = l.replace('"Закончить обыск"', str(String(MG.finish || "").trim() || "Закончить обыск"));
       out[i] = l;
+      phrase(kind);
     }
+    if (mgFonts.length) {
+      emit(0, "init -5 python:");
+      mgFonts.forEach((f, i) => emit(1, `vne_mg_f${i} = FontGroup().add("DejaVuSans.ttf", 0x2190, 0x2bff).add(${str(f)}, None, None)`));
+      emit(0, "");
+    }
+    for (const s of badText) warnings.push(`Мини-игры, надписи: в замене для «${s}» должны остаться те же вставки (${mgHoles(s)}) — показана исходная.`);
   }
 
   // --- бой: пошаговый и «на реакцию»; движок подключается, если в сюжете есть «Бой» или «Способность» ---
@@ -6602,7 +6763,7 @@ init python:
               call = `call screen vne_mg_radio(stations=[${st.join(", ")}], tol=${N(ln.tolf, 0.3, 0.1, 3)}, hold=${N(ln.hold, 1, 0, 30)}, ${tail})`;
             }
           } else if (k === "mash") {
-            call = `call screen vne_mg_mash(n=${Math.floor(N(ln.n, 25, 1, 300))}, decay=${(N(ln.decay, 12, 0, 200) / 100).toFixed(3)}, start=${(N(ln.start, 0, 0, 90) / 100).toFixed(2)}, limit=${Math.floor(N(ln.limit, 10, 0, 3600))}, img=${ln.img ? py(ln.img) : "None"}, word=${py(String(ln.word || "").trim() || "Жми!")}, snd=${ln.sound === false ? "False" : "True"}, ${common}, ${bgArg})`;
+            call = `call screen vne_mg_mash(n=${Math.floor(N(ln.n, 25, 1, 300))}, decay=${(N(ln.decay, 12, 0, 200) / 100).toFixed(3)}, start=${(N(ln.start, 0, 0, 90) / 100).toFixed(2)}, limit=${Math.floor(N(ln.limit, 10, 0, 3600))}, img=${ln.img ? py(ln.img) : "None"}, word=${py(String(ln.word || "").trim() || (() => { const x = String(((project.ui || {}).mg || {}).texts?.mash?.["Жми!"] || "").trim(); return x || "Жми!"; })())}, snd=${ln.sound === false ? "False" : "True"}, ${common}, ${bgArg})`;
           } else if (k === "touch") {
             const objs = (ln.objs || []).filter(o => num(o.w) > 0 && num(o.h) > 0);
             if (!ln.bg || !objs.length) { skipGame(`в «Касаниях» нет картинки или мест`); break; }
@@ -7066,7 +7227,7 @@ init python:
 
 const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, RUNES, runePts, COOK_ACTS, cookIngs, cookText, ROLL_DICE, ROLL_HOW, GIFT_DEGS, gameGated, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, MG_PARTS, MG_ARTS, MG_HAS, MG_THEMES, mgPhrases, mgPhrase, RUNES, runePts, COOK_ACTS, cookIngs, cookText, ROLL_DICE, ROLL_HOW, GIFT_DEGS, gameGated, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 
