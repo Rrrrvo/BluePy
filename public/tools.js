@@ -276,6 +276,8 @@ function stageNote(l) {
     case "sound": return "Звук: " + base(l.file);
     case "stat": return "Стат: " + lineSummary(l);
     case "time": return "Время идёт";
+    case "roll": return "Проверка навыка" + (l.name ? ": " + l.name : "");
+    case "gift": return "Подарок: " + (P.characters.find(c => c.id === l.char)?.name || "?");
     case "game": return "Мини-игра" + (l.title ? ": " + l.title : "");
     case "battle": return "Бой";
     default: return "";
@@ -291,7 +293,7 @@ function scriptText(withStage) {
       if (l.type === "say") out.push(ch ? { k: "say", who: ch.name, t: stripTags(l.text) } : { k: "nar", t: stripTags(l.text) });
       else if (l.type === "choice") {
         out.push({ k: "dir", t: "ВЫБОР" + (l.prompt ? ": " + stripTags(l.prompt) : "") });
-        for (const o of l.options || []) out.push({ k: "opt", t: `${stripTags(o.text)}${o.target ? "  → " + nm(o.target) : ""}${o.cond ? `  (если ${o.cond})` : ""}` });
+        for (const o of l.options || []) out.push({ k: "opt", t: `${stripTags(o.text)}${o.target ? "  → " + nm(o.target) : ""}${o.cond ? `  (если ${o.cond})` : ""}${o.roll ? `  [проверка${o.roll.name ? ": " + o.roll.name : ""}${o.failTo ? ", провал → " + nm(o.failTo) : ""}]` : ""}` });
       } else if (l.type === "jump" && l.target) out.push({ k: "dir", t: `→ ${nm(l.target)}${l.cond ? ` (если ${l.cond})` : ""}` });
       else if (l.type === "map" && l.map) out.push({ k: "dir", t: `→ карта «${nm(l.map)}»` });
       else if (withStage) { const t = stageNote(l); if (t) out.push({ k: "dir", t }); }

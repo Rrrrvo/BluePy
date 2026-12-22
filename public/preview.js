@@ -127,6 +127,17 @@ function pvAudio(kind, file, loop) {
   a.play().catch(() => {});
   PV[kind] = a;
 }
+// проверка навыка: в превью исход выбирают сами
+function pvRoll(r, outs) {
+  PV.waiting = "if";
+  const st = P.stats.find(s => s.id === r.stat), plus = st ? rollPlus(r, Number(PV.vars[st.var] ?? st.value) || 0) : 0;
+  pvUi(h("div", { class: "pv-cond" }, h("div", {}, "🎲 Проверка: ", h("b", {}, r.name || "навык"), ` — шанс ${rollChance(r, plus)}%`),
+    h("div", { class: "muted" }, "В игре выпадет кубик. Чем закончилось?"),
+    h("div", { class: "row" }, ...outs.filter(Boolean).map(([t, to, say]) => h("button", { onclick: () => {
+      PV.waiting = null; if (say) pvNote(say);
+      if (to) pvGo(to, "→ " + (scene(to)?.title || "")); else { PV.idx++; pvRun(); }
+    } }, `${t} → ${scene(to)?.title || "дальше"}`)))));
+}
 function pvGo(targetId, note) {
   if (!targetId || !scene(targetId)) { pvEnd(note || "Переход никуда не ведёт"); return false; }
   if (note) pvNote(note, "go");
@@ -401,6 +412,7 @@ function pvStep() {
         h("div", { class: "pv-choices" + (cs ? " custom" : ""), style: cs?.box || "" }, ...(l.options || []).map(o => h("button", { style: cs?.btn || "", onclick: () => {
           PV.waiting = null;
           if (o.cond) pvNote("условие варианта в превью не проверяется: " + o.cond);
+          if (o.roll) return pvRoll(o.roll, [["✔ успех", o.target], ["✘ провал", o.failTo]]);
           if (o.target) pvGo(o.target, "→ " + (scene(o.target)?.title || ""));
           else { PV.idx++; pvRun(); }
         } }, pvFill(o.text) || "(пустой вариант)", o.cond ? h("small", {}, " ⚑") : null)),
@@ -424,6 +436,32 @@ function pvStep() {
         h("div", { class: "row" },
           h("button", { onclick: () => go(l.then) }, "✔ да → " + (scene(l.then)?.title || "дальше")),
           h("button", { onclick: () => go(l.else) }, "✘ иначе → " + (scene(l.else)?.title || "дальше")))));
+      return "wait";
+    }
+    case "roll": {
+      if (PV.fast) { PV.history.push({ sceneId: PV.sceneId, idx: PV.idx }); return false; }
+      PV.history.push({ sceneId: PV.sceneId, idx: PV.idx });
+      pvRoll(l, [["✔ успех", l.win, l.okSay], ["✘ провал", l.lose, l.noSay], l.critWin ? ["✨ крит. успех", l.critWin] : null, l.critLose ? ["💀 крит. провал", l.critLose] : null]);
+      return "wait";
+    }
+    case "gift": {
+      if (PV.fast) { PV.history.push({ sceneId: PV.sceneId, idx: PV.idx }); return false; }
+      PV.history.push({ sceneId: PV.sceneId, idx: PV.idx });
+      PV.waiting = "if";
+      const c = P.characters.find(x => x.id === l.char), G = c?.gifts || {};
+      const res = (deg, note) => {
+        PV.waiting = null;
+        const d = VNGen.GIFT_DEGS.find(x => x[0] === deg), st = P.stats.find(x => x.id === G.stat);
+        if (d) pvNote(`${c?.name || "?"}: ${note || G.say?.[deg] || d[3]}`);
+        const v = d && (String(G.vals?.[deg] ?? "").trim() === "" ? d[2] : Number(G.vals[deg]) || 0);
+        if (st && v) { PV.vars[st.var] = (Number(PV.vars[st.var]) || 0) + v; pvNote(`${st.name || st.var}: ${v > 0 ? "+" : ""}${v} → ${PV.vars[st.var]}`, "stat"); }
+        const t = (l.to || {})[deg];
+        if (t) pvGo(t, "→ " + (scene(t)?.title || "")); else { PV.idx++; pvRun(); }
+      };
+      pvUi(h("div", { class: "pv-cond" }, h("div", {}, "🎁 Подарок: ", h("b", {}, c?.name || "персонаж не выбран")),
+        h("div", { class: "muted" }, "В игре откроется сумка. Что подарить сейчас?"),
+        h("div", { class: "row", style: "flex-wrap:wrap" }, ...P.items.filter(it => it.gift !== false).slice(0, 8).map(it => { const q = G.items?.[it.id] || {}; return h("button", { onclick: () => res(q.deg || "ok", q.say) }, `${GIFT_ICON[q.deg || "ok"]} ${it.name}`); }),
+          h("button", { onclick: () => res("none") }, "↩ не дарить"))));
       return "wait";
     }
     case "battle": {
@@ -472,7 +510,7 @@ function pvStep() {
         h("div", { class: "row" },
           h("button", { onclick: () => res(true) }, "✔ победа → " + (scene(l.win)?.title || "дальше")),
           h("button", { onclick: () => res(false) }, "✘ проигрыш → " + (scene(l.lose)?.title || "дальше")),
-          (l.kind === "lock" || l.kind === "radio") && (l.need || l.pickItem) ? h("button", { onclick: () => { PV.waiting = null; if (l.needTo) pvGo(l.needTo, "→ " + (scene(l.needTo)?.title || "")); else { PV.idx++; pvRun(); } } }, "🔑 условие не выполнено → " + (scene(l.needTo)?.title || "дальше")) : null,
+          VNGen.gameGated(l.kind) && (l.need || l.pickItem || l.kind === "cook" && (l.ings || []).some(q => q.item)) ? h("button", { onclick: () => { PV.waiting = null; if (l.needTo) pvGo(l.needTo, "→ " + (scene(l.needTo)?.title || "")); else { PV.idx++; pvRun(); } } }, "🔑 условие не выполнено → " + (scene(l.needTo)?.title || "дальше")) : null,
           ...(l.kind === "touch" ? (l.objs || []).filter(o => scene(o.goto)).map(o => h("button", { onclick: () => { PV.waiting = null; pvGo(o.goto, "→ " + scene(o.goto).title); } }, `👆 ${o.name || "место"} → ${scene(o.goto).title}`)) : []))));
       return "wait";
     }

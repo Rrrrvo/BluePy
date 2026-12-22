@@ -357,12 +357,19 @@ function storyCheck() {
         else if (k === "puzzle" && l.mode === "torn" && !(l.torn && l.torn.src === l.image)) add("error", `${n}: порванный пазл ещё не порван — откройте сцену, куски сделаются сами.`, s.id);
         if (k === "touch" && !l.bg) add("error", `${n}: в «Касаниях» не выбрана картинка.`, s.id);
         else if (k === "touch" && !(l.objs || []).length) add("error", `${n}: в «Касаниях» не отмечено ни одного места.`, s.id);
+        if (k === "rune" && VNGen.runePts(l).length < 2) add("error", `${n}: в «Рисовании знака» не нарисован свой знак.`, s.id);
+        if (k === "cook" && !(l.steps || []).length) add("error", `${n}: в «Рецепте» нет ни одного шага.`, s.id);
+        else if (k === "cook") l.steps.forEach((x, q) => { if ((VNGen.COOK_ACTS.find(a => a[0] === x.act) || [])[2] && !(l.ings || []).some(y => y.id === x.ing)) add("error", `${n}: в «Рецепте» у шага ${q + 1} не выбран продукт.`, s.id); });
         if (k === "lock" && l.type2 === "term" && VNGen.hackWords(l).total < 2) add("error", `${n}: во «Взломе компьютера» нужно хотя бы два слова одной длины.`, s.id);
         if (k === "radio" && !String(l.text || "").trim()) add("warn", `${n}: в «Поиске волны» не написано, что услышит игрок.`, s.id);
         for (const x of [l, ...(l.objs || [])]) if (x.need && !VNGen.ifCond(x.need, P).code) add("error", `${n}: в мини-игре условие не настроено.`, s.id);
         if (k === "present" && !(l.right || []).some(id => P.items.some(x => x.id === id))) add("error", `${n}: в «Предъявить улику» не отмечена верная улика.`, s.id);
         if (k === "board" && ((l.cards || []).length < 2 || !(l.links || []).length)) add("error", `${n}: на доске улик нужно хотя бы 2 карточки и одна правильная связь.`, s.id);
       }
+      for (const r of rollsOf(l)) for (const m of r.mods || []) if (!VNGen.ifCond(m.need || {}, P).code) add("error", `${n}: в проверке навыка у прибавки не настроено условие.`, s.id);
+      if (l.type === "roll" && !l.win && !l.lose && !String(l.okSay || "").trim() && !String(l.noSay || "").trim() && !l.critWin && !l.critLose && !s.lines.slice(i + 1).some(x => JSON.stringify(x).includes("vne_won"))) add("warn", `${n}: после проверки навыка успех и провал ничем не отличаются.`, s.id);
+      if (l.type === "gift" && !P.characters.some(x => x.id === l.char)) add("error", `${n}: в команде «Подарок» не выбран персонаж.`, s.id);
+      if (l.type === "gift" && !P.items.length) add("error", `${n}: «Подарок», но в игре нет предметов.`, s.id);
       if (l.type === "map" && !P.maps.some(m => m.id === l.map)) add("error", `${n}: не выбрана карта.`, s.id);
       if (l.type === "item" && !P.items.some(x => x.id === l.item)) add("error", `${n}: не выбран предмет.`, s.id);
       if (l.type === "shop" && !P.shops.some(x => x.id === l.shop)) add("error", `${n}: не выбран магазин.`, s.id);
@@ -385,7 +392,7 @@ function storyCheck() {
   // то, что создано, но нигде не используется
   const lines = P.scenes.flatMap(s => s.lines);
   const codeText = lines.filter(l => l.type === "set" || l.type === "raw").map(l => l.code || "").join("\n");
-  for (const st of P.stats) if (!lines.some(l => l.type === "stat" && l.stat === st.id || l.type === "game" && (l.winStat === st.id || l.kind === "touch" && (l.objs || []).some(o => o.stat === st.id || o.dstat === st.id))) && !codeText.includes(st.var)
+  for (const st of P.stats) if (!lines.some(l => l.type === "stat" && l.stat === st.id || l.type === "game" && (l.winStat === st.id || l.kind === "touch" && (l.objs || []).some(o => o.stat === st.id || o.dstat === st.id)) || l.type === "gift" && P.characters.some(c => c.id === l.char && c.gifts?.stat === st.id)) && !codeText.includes(st.var)
     && !(moduleOn("items") && P.shops.some(sh => sh.currency === st.id)))
     add("info", `Стат «${st.name || st.var}» нигде не меняется.`);
   if (moduleOn("items")) for (const it of P.items)

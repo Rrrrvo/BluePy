@@ -313,7 +313,7 @@ function needBlock(l, title, ph) {
       changed(true);
     } }), h("span", {}, " " + title, h("small", {}, " без галочки попробовать может любой"))),
     l.need ? h("div", { class: "z-need" }, ...ifEditor(l.need, { branches: false, note: " — игра начинается" })) : null,
-    l.need || (l.kind === "lock" && l.pickItem && l.type2 !== "term") ? h("div", { class: "z-need" },
+    l.need || (l.kind === "lock" && l.pickItem && l.type2 !== "term") || (l.kind === "cook" && l.ings?.some(q => q.item && l.steps?.some(s => s.ing === q.id))) ? h("div", { class: "z-need" },
       h("label", { class: "field-label" }, "Если не выполнено — сказать", inp(l, "needText", { placeholder: ph })),
       h("label", { class: "field-label" }, "…и перейти в", sceneSelect(l, "needTo", "— продолжить эту сцену —"))) : null];
 }

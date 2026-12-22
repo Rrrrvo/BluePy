@@ -613,11 +613,11 @@ function mgForm(g, kind, redraw) {
   return [
     onScene ? h("p", { class: "hint" }, "Эта игра идёт поверх картинки из команды — фон здесь не задаётся.") : null,
     onScene ? null : h("h3", {}, "Фон"),
-    onScene ? null : h("div", { class: "grid3" }, h("label", {}, "Цвет фона", colorIn(g, "back", D.back, redraw)), n("backAlpha", "Непрозрачность фона, %", { min: "0", max: "100" }), has("code", "present") ? n("dim", "Затемнение поверх картинки, %", { min: "0", max: "100" }) : h("span")),
+    onScene ? null : h("div", { class: "grid3" }, h("label", {}, "Цвет фона", colorIn(g, "back", D.back, redraw)), n("backAlpha", "Непрозрачность фона, %", { min: "0", max: "100" }), has("code", "present", "gift") ? n("dim", "Затемнение поверх картинки, %", { min: "0", max: "100" }) : h("span")),
     onScene ? null : img("backImage", all ? "Картинка фона (для всех игр без своего фона)" : "Картинка фона", "пусто — цвет"),
-    has("code", "present") ? h("h3", {}, "Панель") : null,
-    has("code", "present") ? h("div", { class: "grid3" }, h("label", {}, "Цвет панели", colorIn(g, "panel", D.panel, redraw)), n("panelAlpha", "Непрозрачность панели, %", { min: "0", max: "100" }), n("panelBorder", "Края рамки панели, px", { min: "0" })) : null,
-    has("code", "present") ? img("panelImage", "Картинка-рамка панели", "пусто — цвет") : null,
+    has("code", "present", "roll", "gift") ? h("h3", {}, "Панель") : null,
+    has("code", "present", "roll", "gift") ? h("div", { class: "grid3" }, h("label", {}, "Цвет панели", colorIn(g, "panel", D.panel, redraw)), n("panelAlpha", "Непрозрачность панели, %", { min: "0", max: "100" }), n("panelBorder", "Края рамки панели, px", { min: "0" })) : null,
+    has("code", "present", "roll", "gift") ? img("panelImage", "Картинка-рамка панели", "пусто — цвет") : null,
     h("h3", {}, "Надписи"),
     h("div", { class: "grid3" }, col("title", "заголовок"), col("text", "текст"), col("muted", "подсказки")),
     h("div", { class: "grid3" }, col("accent", "выделенное"), col("ok", "успех"), col("bad", "ошибка, таймер")),
@@ -654,7 +654,7 @@ function mgPreview() {
   const bgImg = onScene ? null : imgUrlOf((g.images || {})[shown] || g.backImage);
   const stage = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;display:block;` + (kind === "board" ? `background:${v("boardBg")}` : bgImg ? `background:url("${bgImg}") center/cover` : "") });
   if (onScene) stage.style.background = "linear-gradient(160deg,#4a5a6e,#2a3140 60%,#3a2e2a)";
-  else if (kind !== "board") stage.append(h("div", { class: "winpv-dim", style: `background:${v("back")}${aH(bgImg || kind === "code" || kind === "present" ? v("dim") : v("backAlpha"))}` }));
+  else if (kind !== "board") stage.append(h("div", { class: "winpv-dim", style: `background:${v("back")}${aH(bgImg || kind === "code" || kind === "present" || kind === "gift" ? v("dim") : v("backAlpha"))}` }));
   const abs = (el, css) => { el.style.cssText += ";position:absolute;" + css; return el; };
   stage.append(abs(T("Заголовок игры", Number(v("titleSize")) || 40, v("title"), "text-shadow:0 0 3px #000"), "top:3%;left:0;right:0;text-align:center"));
   const btnCss = (hover) => {
@@ -739,6 +739,22 @@ function mgPreview() {
     stage.append(abs(h("div", { style: `width:${px(GH() * 0.34)};height:${px(GH() * 0.34)};border-radius:50%;background:#d8dae2;color:#22252c;display:flex;align-items:center;justify-content:center;font-size:${px(50)}` }, "Жми!"), "left:50%;top:42%;transform:translate(-50%,-50%)"),
       abs(h("div", { style: `width:${px(GW() * 0.55)};height:${px(GH() * 0.055)};background:#0b0c10` }, h("div", { style: `width:60%;height:100%;background:${v("accent")}` })), "left:50%;top:74%;transform:translateX(-50%)"));
   }
+  if (kind === "rune") {
+    const svg = runeSvg(VNGen.RUNES[0][2]); svg.setAttribute("style", `width:${px(GH() * 0.64)};height:${px(GH() * 0.64)};--rn:${v("accent")}`);
+    stage.append(abs(h("div", {}, svg), "left:50%;top:50%;transform:translate(-50%,-50%)"), abs(T("Проведите по знаку", 26, v("text")), "left:0;right:0;top:86%;text-align:center"));
+  }
+  if (kind === "cook") {
+    const card = (t, on) => h("div", { style: `background:${on ? "#3a6b4a" : v("btn")};width:${px(150)};height:${px(150)};display:flex;align-items:center;justify-content:center;font-size:${px(24)};color:${v("text")}` }, t);
+    stage.append(abs(h("div", { style: panelCss() + `padding:${px(14)};display:grid;gap:${px(10)}` }, card("Корень", true), card("Мята"), card("Роса")), "left:2%;top:48%;transform:translateY(-50%)"),
+      abs(h("div", { style: `width:${px(GH() * 0.42)};height:${px(GH() * 0.34)};background:linear-gradient(90deg,#22252e,#565c6b 35%,#191b22);border-radius:12% 12% 48% 48%;border-top:${px(40)} solid #6fd19a` }), "left:50%;top:54%;transform:translate(-50%,-50%)"),
+      abs(h("div", { style: panelCss() + `padding:${px(16)}` }, T("Рецепт", 32, v("accent")), T("1. Положить: Мята", 26, v("ok")), T("2. Нарезать: Корень", 26, v("accent")), T("3. Помешать ×3", 26, v("muted"))), "right:2%;top:20%"),
+      abs(h("div", { class: "row", style: `gap:${px(10)}` }, ...["Положить", "Нарезать", "Помешать"].map((t, i) => h("div", { style: btnCss(i === 1) }, t))), "left:50%;bottom:4%;transform:translateX(-50%)"));
+  }
+  if (kind === "roll") panel([T("Убеждение", 38, v("accent")), T("Сложность: 12", 26, v("text")), T("⬡ 15", 90, v("ok"), "line-height:1.1"), T("Харизма +3", 24, v("ok")), T("Шанс успеха: 60%", 24, v("muted")), h("div", { style: btnCss(false) }, "Бросить")], "top:46%");
+  if (kind === "gift") {
+    const card = (t, w, c) => h("div", { style: `background:${v("btn")};width:${px(180)};height:${px(220)};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${px(8)}` }, h("div", { style: `width:${px(110)};height:${px(110)};background:#ffffff18` }), T(t, 22, v("text")), T(w, 18, c));
+    panel([h("div", { style: `display:flex;gap:${px(14)}` }, card("Букет", "обожает", "#ff9fc8"), card("Книга", "нравится", v("ok")), card("Гвоздь", "", v("muted")))]);
+  }
   if (onScene) {
     const box = (x, y, w, hh, done) => stage.append(abs(h("div", { style: `border:2px ${done ? "solid" : "dashed"} ${done ? v("ok") : "#ffffff55"}` }), `left:${x}%;top:${y}%;width:${w}%;height:${hh}%`));
     box(14, 40, 14, 22, true); box(55, 52, 12, 18, false);
@@ -752,6 +768,6 @@ function mgPreview() {
       stage.append(abs(h("div", { style: btnCss(true) }, String(g.finish || "").trim() || VNGen.MG_DEFAULTS.finish), "bottom:4%;left:50%;transform:translateX(-50%)"));
     }
   }
-  stage.append(abs(h("div", { style: btnCss(false) }, String(g.quit || "").trim() || "Уйти"), QP));
+  if (kind !== "roll") stage.append(abs(h("div", { style: btnCss(false) }, kind === "gift" ? "Не дарить" : String(g.quit || "").trim() || "Уйти"), QP));
   return h("div", {}, seg, stage);
 }

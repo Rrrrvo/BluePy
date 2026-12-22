@@ -57,7 +57,7 @@ function releaseReport() {
     if (l.type === "choice") {
       if (!(l.options || []).length) add("bad", "Ошибки в сценах", `${where}: выбор без вариантов`, at(s.id, i));
       (l.options || []).forEach((o, k) => blank(o.text) && add("warn", "Пустые тексты", `${where}: вариант выбора №${k + 1} без текста`, at(s.id, i)));
-      if ((l.options || []).length && l.options.every(o => !blank(o.cond))) add("warn", "Ошибки в сценах", `${where}: у всех вариантов есть условие. Если ни одно не выполнится, выбор молча пропустится`, at(s.id, i));
+      if ((l.options || []).length && l.options.every(o => !blank(o.cond) || o.roll?.once)) add("warn", "Ошибки в сценах", `${where}: у всех вариантов есть условие. Если ни одно не выполнится, выбор молча пропустится`, at(s.id, i));
     }
     if (l.type === "phone") (l.msgs || []).forEach((m, k) => blank(m.text) && blank(m.image) && add("warn", "Пустые тексты", `${where}: сообщение №${k + 1} в телефоне пустое`, at(s.id, i)));
   });

@@ -32,9 +32,10 @@ function itemUsage(id) {
   let n = 0;
   for (const s of P.scenes) for (const l of s.lines) {
     if (l.type === "item" && l.item === id) n++;
-    if (l.type === "game" && (l.winItem === id || l.pickItem === id || (l.right || []).includes(id) || (l.objs || []).some(o => o.item === id))) n++;
+    if (l.type === "game" && (l.winItem === id || l.pickItem === id || (l.right || []).includes(id) || (l.objs || []).some(o => o.item === id) || l.kind === "cook" && (l.ings || []).some(q => q.item === id))) n++;
     if (condsOf(l).some(c => c.what === "i:" + id)) n++;
   }
+  for (const c of P.characters) if ((c.gifts?.items?.[id]?.deg || "ok") !== "ok") n++;
   for (const sh of P.shops) if (sh.items.some(r => r.item === id)) n++;
   for (const r of P.recipes) if (r.result === id || r.needs.some(x => x.item === id)) n++;
   return n;
@@ -49,6 +50,7 @@ function renderItems() {
 }
 
 function itemsSection() {
+  const gifts = P.characters.some(c => c.gifts) || P.scenes.some(s => s.lines.some(l => l.type === "gift"));
   const rows = P.items.map(it => h("tr", {},
     h("td", {}, h("div", { class: "row" }, itemIcon(it), h("button", { class: "mini fixed", title: "Загрузить иконку", onclick: () => uploadItemIcon(it) }, "📁"))),
     h("td", {}, inp(it, "name", { placeholder: "Название" })),
@@ -60,6 +62,7 @@ function itemsSection() {
       h("select", { style: "width:auto", onchange: e => { it.bkind = e.target.value; changed(true); } },
         h("option", { value: "" }, "—"), ...VNGen.BATTLE_ITEM_KINDS.map(([k, t]) => h("option", { value: k, selected: it.bkind === k }, t))),
       it.bkind ? inp(it, "bpow", { type: "number", min: "1", class: "num", placeholder: "30", title: "Сколько" }) : null)) : null,
+    gifts ? h("td", { style: "text-align:center" }, h("input", { type: "checkbox", style: "width:auto", checked: it.gift !== false, title: "Снимите с ключей и важных вещей — игрок не сможет их раздарить", onchange: e => { if (e.target.checked) delete it.gift; else it.gift = false; changed(false); } })) : null,
     h("td", {}, h("button", { class: "mini danger", onclick: () => {
       const u = itemUsage(it.id);
       if (u && !confirm(`Предмет «${it.name}» используется в ${u} местах. Удалить?`)) return;
@@ -72,7 +75,7 @@ function itemsSection() {
   return h("section", { class: "v-form" },
     h("h2", {}, "Предметы", h("button", { class: "mini", style: "margin-left:10px", onclick: () => { newItem(); changed(true); } }, "+ предмет")),
     P.items.length ? h("table", { class: "stats items" },
-      h("thead", {}, h("tr", {}, ...["Иконка", "Название", "Код", "Цена", "В начале", "Описание", ...(moduleOn("battle") ? ["В бою"] : []), ""].map(t => h("th", {}, t)))),
+      h("thead", {}, h("tr", {}, ...["Иконка", "Название", "Код", "Цена", "В начале", "Описание", ...(moduleOn("battle") ? ["В бою"] : []), ...(gifts ? ["Можно дарить"] : []), ""].map(t => h("th", {}, t)))),
       h("tbody", {}, ...rows)) : h("p", { class: "muted" }, "Пока нет предметов. Подарки, еда, ключи, букет — всё, что игрок может получить или купить."),
     panelButtonNote("bag", "Сумка"),
     h("div", { class: "help" }, h("b", {}, "Как пользоваться"), h("ul", {},

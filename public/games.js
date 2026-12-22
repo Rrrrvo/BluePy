@@ -4,7 +4,7 @@ const GAME_KINDS = {
   code: { name: "Кодовый замок", icon: "🔒", hint: "Игрок набирает код на панели с цифрами. Подсказку к коду спрячьте в сюжете — в записке, на стене, в реплике." },
   find: { name: "Поиск предметов", icon: "🔍", hint: "На картинке надо найти и кликнуть все отмеченные предметы. Обведите их мышкой на картинке ниже." },
   puzzle: { name: "Пазл", icon: "🧩", hint: "Картинка режется на кусочки и перемешивается — собрать обратно. Для порванного письма загрузите картинку письма." },
-  search: { name: "Обыск", icon: "🔦", hint: "Игрок осматривает локацию: кликает по местам (ящик, шкаф, картина), читает, что там, и забирает найденные предметы. Обыскал всё — победа." },
+  search: { name: "Обыск", icon: "🗄", hint: "Игрок осматривает локацию: кликает по местам (ящик, шкаф, картина), читает, что там, и забирает найденные предметы. Обыскал всё — победа." },
   present: { name: "Предъявить улику", icon: "🗂", hint: "Допрос: игрок открывает сумку и выбирает предмет, который докажет его правоту. Поставьте команду сразу после реплики вроде «Докажи!»." },
   pipes: { name: "Трубы и провода", icon: "🔧", hint: "Поле из кусков трубы или провода: клик поворачивает кусок. Нужно провести воду (или ток) от входа слева до выхода справа. Каждый раз поле новое и всегда решаемое." },
   board: { name: "Доска улик", icon: "📌", hint: "Карточки с фактами на доске: игрок соединяет нитками те, что связаны. Все правильные связи найдены — победа." },
@@ -15,6 +15,8 @@ const GAME_KINDS = {
   lock: { name: "Взлом", icon: "🗝", hint: "Три вида: круговой замок с отмычкой, замок со штифтами и подбор пароля в компьютере." },
   radio: { name: "Поиск волны", icon: "📻", hint: "Поймать станцию на шкале радио или подогнать волну под образец — из шума проступает сообщение." },
   mash: { name: "Кликер", icon: "👊", hint: "Быстро-быстро кликать, чтобы заполнить шкалу, пока она убывает." },
+  rune: { name: "Рисование знака", icon: "✨", hint: "Игрок ведёт мышкой по светящемуся контуру, как на уроке заклинаний. Чем точнее — тем выше процент." },
+  cook: { name: "Рецепт", icon: "🧪", hint: "Приготовить зелье, блюдо или коктейль по шагам: положить, нарезать, растолочь, налить, помешать, нагреть." },
   touch: { name: "Касания", icon: "👆", hint: "Игрок касается разных мест на картинке: где-то будет реакция, а где-то пока нельзя — например, пока мало доверия." },
 };
 const PUZZLE_MODES = [
@@ -24,16 +26,25 @@ const PUZZLE_MODES = [
 ];
 const puzzleMode = l => PUZZLE_MODES.find(m => m[0] === l.mode) || PUZZLE_MODES.find(m => m[0] === "swap");
 const gameKindOf = l => GAME_KINDS[l.kind] ? l.kind : "code";
-function gameTitle(l) { const k = GAME_KINDS[gameKindOf(l)]; return `${k.icon} ${k.name}`; }
+function gameTitle(l) { const k = GAME_KINDS[gameKindOf(l)]; return l.light && ["find", "search"].includes(l.kind) ? `🔦 ${k.name} с фонариком` : `${k.icon} ${k.name}`; }
+// поиск, обыск и фонарик — одна кнопка, вид выбирается внутри
+const SEEK = ["find", "search"];
 
 function gameEditor(l) {
   const kind = gameKindOf(l);
   const out = [
-    h("div", { class: "seg wrap" }, ...Object.entries(GAME_KINDS).map(([k, g]) =>
-      h("button", { class: kind === k ? "on" : "", onclick: () => { l.kind = k; changed(true); } }, `${g.icon} ${g.name}`))),
+    h("div", { class: "seg wrap" }, ...Object.entries(GAME_KINDS).filter(([k]) => k !== "search").map(([k, g]) => k === "find"
+      ? h("button", { class: SEEK.includes(kind) ? "on" : "", onclick: () => { if (!SEEK.includes(l.kind)) { l.kind = "find"; changed(true); } } }, "🔍 Поиск и обыск")
+      : h("button", { class: kind === k ? "on" : "", onclick: () => { l.kind = k; changed(true); } }, `${g.icon} ${g.name}`))),
+    SEEK.includes(kind) ? h("div", { class: "seg wrap" }, ...[["find", "🔍 Найти предметы"], ["search", "🗄 Обыск"], ["light", "🔦 С фонариком"]].map(([k, t]) =>
+      h("button", { class: (l.light ? "light" : kind) === k ? "on" : "", onclick: () => { if (k === "light") l.light = true; else { l.light = false; l.kind = k; } changed(true); } }, t))) : null,
+    SEEK.includes(kind) && l.light ? h("div", {}, h("label", { class: "field-label" }, "Что делать в темноте", h("div", { class: "seg wrap" }, ...[["find", "искать предметы"], ["search", "осматривать места"]].map(([k, t]) =>
+        h("button", { class: kind === k ? "on" : "", onclick: () => { l.kind = k; changed(true); } }, t)))),
+      h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr" }, numF(l, "lightR", "Пятно света, %", "18", { min: "5", max: "60", title: "Радиус в процентах высоты экрана" }), numF(l, "dark", "Темнота, %", "96", { min: "30", max: "100", title: "100 — вокруг не видно ничего" })),
+      h("div", { class: "muted", style: "font-size:11px" }, "Экран тёмный, свет идёт за мышкой. На телефоне: первое касание светит, второе — нажимает.")) : null,
     h("div", { class: "muted", style: "font-size:11px" }, GAME_KINDS[kind].hint),
     h("label", { class: "field-label" }, kind === "present" ? "Вопрос сверху" : "Заголовок сверху (необязательно)",
-      inp(l, "title", { placeholder: { code: "Сейф в кабинете", lock: "Дверь кладовой", radio: "Поймайте волну", mash: "Выбейте дверь", touch: "Погладьте кошку", find: "Найдите улики", puzzle: "Соберите письмо", search: "Обыщите кабинет", pipes: "Почините водопровод", present: "Чем вы это докажете?", board: "Что здесь связано?" }[kind] })),
+      inp(l, "title", { placeholder: { code: "Сейф в кабинете", lock: "Дверь кладовой", radio: "Поймайте волну", mash: "Выбейте дверь", rune: "Начертите знак", cook: "Сонное зелье", touch: "Погладьте кошку", find: "Найдите улики", puzzle: "Соберите письмо", search: "Обыщите кабинет", pipes: "Почините водопровод", present: "Чем вы это докажете?", board: "Что здесь связано?" }[kind] })),
   ];
   if (kind === "present") out.push(...presentFields(l));
   if (kind === "board") out.push(...boardFields(l));
@@ -49,6 +60,8 @@ function gameEditor(l) {
   if (kind === "lock") out.push(...lockFields(l));
   if (kind === "radio") out.push(...radioFields(l));
   if (kind === "mash") out.push(...mashFields(l));
+  if (kind === "rune") out.push(...runeFields(l));
+  if (kind === "cook") out.push(...cookFields(l));
   if (kind === "touch") out.push(...touchGameFields(l));
   out.push(...resultFields(l));
   return out;

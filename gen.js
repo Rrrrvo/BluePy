@@ -154,9 +154,9 @@ const MG_DEFAULTS = { back: "#15161c", backAlpha: 96, backImage: "", dim: 67, im
   btn: "#2a2d38", btnHover: "#3d4256", btnImage: "", btnHoverImage: "", btnBorder: 12, btnText: "#ffffff", btnTextHover: "#ffd27a", btnSize: 28,
   quit: "Уйти", finish: "Закончить обыск", quitPos: "br",
   display: "#0b0c10", boardBg: "#6b4c33", card: "#f3ead2", thread: "#d33a2c" };
-const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"]];
+const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["rune", "Рисование знака"], ["cook", "Рецепт"], ["roll", "Проверка навыка"], ["gift", "Подарок"]];
 // все игры с собственным видом (у поиска и обыска фон — картинка сцены)
-const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["touch", "Касания"]];
+const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["touch", "Касания"], ["rune", "Рисование знака"], ["cook", "Рецепт"], ["roll", "Проверка навыка"], ["gift", "Подарок"]];
 // вид конкретной игры: общий вид + её собственные настройки, если включено «Свой вид»
 function mgLook(MG, kind) {
   const own = (MG.kinds || {})[kind];
@@ -168,6 +168,42 @@ function mgLook(MG, kind) {
 }
 // области мини-игр произвольной формы: контур — точки в процентах рамки, в игру идут доли
 const zonePoly = o => Array.isArray(o.poly) && o.poly.length >= 3 ? `[${o.poly.map(p => `(${p.map(v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4)).join(", ")})`).join(", ")}]` : "";
+// игры с необязательным условием входа («условие взлома»)
+const gameGated = k => ["lock", "radio", "rune", "cook"].includes(k);
+// рисование знака: готовые контуры, точки 0…100 в квадрате
+const RUNES = (() => {
+  const arc = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n).map(v => Math.round(v * 10) / 10)), T = Math.PI * 2;
+  const poly = (n, step, r, a0) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + T * step * i / n; return [Math.round((50 + r * Math.cos(a)) * 10) / 10, Math.round((52 + r * Math.sin(a)) * 10) / 10]; });
+  return [
+    ["loop", "Петля", arc(72, t => [8 + 84 * t + 27 * Math.sin(T * t), 86 - 74 * Math.sin(Math.PI * t) ** 2])],
+    ["omega", "Омега", arc(60, t => { const a = Math.PI * 0.75 + t * T * 0.98; return t < 0.12 ? [6 + t / 0.12 * 24, 78 - t / 0.12 * 8] : t > 0.88 ? [70 + (t - 0.88) / 0.12 * 24, 70 + (t - 0.88) / 0.12 * 8] : (u => [50 - 20 * Math.cos(Math.PI * u) - 34 * Math.sin(T * u), 70 - 56 * Math.sin(Math.PI * u)])((t - 0.12) / 0.76); })],
+    ["spiral", "Спираль", arc(80, t => { const a = t * T * 2.25 - Math.PI / 2, r = 5 + 40 * t; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)]; })],
+    ["bolt", "Молния", [[62, 4], [26, 50], [56, 50], [36, 96]]],
+    ["wave", "Волна", arc(60, t => [5 + 90 * t, 50 - 30 * Math.sin(t * T * 1.5)])],
+    ["star", "Звезда", poly(5, 2, 46, -Math.PI / 2)],
+    ["triangle", "Треугольник", poly(3, 1, 46, -Math.PI / 2)],
+    ["circle", "Круг", poly(48, 1, 42, -Math.PI / 2)],
+    ["infinity", "Бесконечность", arc(72, t => { const a = t * T + Math.PI / 2, k = 1 + Math.sin(a) ** 2; return [50 + 44 * Math.cos(a) / k, 50 + 62 * Math.sin(a) * Math.cos(a) / k]; })],
+    ["heart", "Сердце", arc(60, t => { const a = t * T; return [50 + 2.7 * 16 * Math.sin(a) ** 3, 46 - 2.7 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; })],
+    ["hourglass", "Часы", [[14, 8], [86, 8], [14, 92], [86, 92], [14, 8]]],
+    ["crown", "Корона", [[8, 84], [8, 22], [30, 54], [50, 14], [70, 54], [92, 22], [92, 84], [8, 84]]],
+  ];
+})();
+const runePts = l => l.shape === "own" ? (l.pts || []).filter(p => Array.isArray(p) && p.length === 2) : (RUNES.find(r => r[0] === l.shape) || RUNES[0])[2];
+// рецепт: действия; ing — действию нужен продукт; число — сколько и по умолчанию
+const COOK_ACTS = [["add", "Положить", true], ["chop", "Нарезать", true, "Кусочков", 5], ["grind", "Растолочь", true, "Ударов", 8], ["pour", "Налить", true], ["stir", "Помешать", false, "Кругов", 3], ["heat", "Нагреть", false, "Секунд", 4]];
+const cookIngs = (l, items) => (l.ings || []).map(q => { const it = q.item && (items || []).find(x => x.id === q.item); return { id: q.id, name: String(q.name || (it && it.name) || "").trim() || "продукт", img: q.img || (it && it.icon) || "", it }; });
+function cookText(s, ings) {
+  if (String(s.text || "").trim()) return String(s.text).trim();
+  const a = COOK_ACTS.find(x => x[0] === s.act) || COOK_ACTS[0], q = ings.find(x => x.id === s.ing), n = Math.max(1, Math.floor(num(s.n, a[4])));
+  if (a[0] === "stir") return `Помешать${{ cw: " по часовой", ccw: " против часовой" }[s.dir] || ""} ×${n}`;
+  if (a[0] === "heat") return `Нагреть: ${n} с`;
+  return `${a[1]}: ${q ? q.name : "?"}`;
+}
+// проверка навыка: кубики и как стат превращается в прибавку
+const ROLL_DICE = [["d20", "d20 (как в D&D)"], ["2d6", "2d6"], ["pct", "проценты"]];
+const ROLL_HOW = [["raw", "как есть"], ["dnd", "(стат − 10) / 2, как в D&D"], ["ten", "стат / 10"]];
+const GIFT_DEGS = [["love", "обожает", 10, "Это же моё любимое! Спасибо!"], ["like", "нравится", 5, "Как мило, спасибо."], ["ok", "всё равно", 1, "О… спасибо."], ["bad", "не нравится", -5, "Э-э… и что мне с этим делать?"], ["no", "не возьмёт", 0, "Извини, я не могу это взять."]];
 // взлом компьютера: слова-пароли по языкам, если автор не задал свои
 const HACK_WORDS = {
   ru: "код вход сеть файл диск шифр порт база цель луна зима снег огонь замок ключи волна город башня ветер искра берег тропа камень сигнал сектор сервер доступ пароль охрана работа память победа корень проект система станция граница паутина карамель комната телефон свобода история формула секунда кабинет архив отчет агент схема токен метро экран проверка терминал лабиринт источник горизонт механизм документ оператор контроль материал компания движение хранение программа",
@@ -568,6 +604,8 @@ function generate(project) {
     ignore.push("gui.main_menu_background", "gui.game_menu_background");
   }
   const game = project.game || {};
+  // «50% сегодня» в реплике Ren'Py принимает за старую подстановку %(имя)s и падает
+  if (/%/.test(JSON.stringify(project, (k, v) => k === "code" || k === "cond" ? undefined : v).replace(/%%/g, ""))) { out.push("define config.old_substitutions = False"); ignore.push("config.old_substitutions"); }
   if (game.title) { out.push(`define config.name = ${str(game.title)}`); ignore.push("config.name"); }
   if (game.version) { out.push(`define config.version = ${str(game.version)}`); ignore.push("config.version"); }
   if (game.icon) { out.push(`define config.window_icon = ${str(game.icon)}`); ignore.push("config.window_icon"); }
@@ -1959,7 +1997,12 @@ function generate(project) {
   }
 
   // --- мини-игры: экраны подключаются, только если в сюжете есть команда «Мини-игра» ---
-  if (scenes.some(s => (s.lines || []).some(l => l.type === "game"))) {
+  const rolls = allLines.flatMap(l => l.type === "roll" ? [l] : l.type === "choice" ? (l.options || []).map(o => o.roll).filter(Boolean) : []);
+  const rollUsed = rolls.length > 0, giftUsed = allLines.some(l => l.type === "gift" && chars.some(c => c.id === l.char));
+  // бросок: итог в vne_won, точнее — в vne_rl_res (2 и -1 — критические)
+  const rollCall = r => ["$ vne_mg_begin()", `call screen vne_mg_roll(${rolls.indexOf(r)}, snd=${r.sound === false ? "False" : "True"}, bg=${r.bg ? py(r.bg) : "None"})`, "$ vne_mg_end()", "$ vne_rl_res = _return", "$ vne_won = _return > 0"];
+  const mgOn = allLines.some(l => l.type === "game") || rollUsed || giftUsed;
+  if (mgOn) {
     out.push("default vne_won = False");
     out.push("");
     const MG = uiConf(project, "mg", MG_DEFAULTS), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
@@ -2260,10 +2303,13 @@ init python:
         return Transform(VNEPolyShape(pts, color[:7]), alpha=int(color[7:9] or "ff", 16) / 255.0)`.split("\n").slice(1));
       out.push("");
     }
+    const lit = mgCmds.some(l => (l.kind === "find" || l.kind === "search") && l.light);
+    const litLines = lit ? ["if light:", "    add Transform(VNELight(lst, sh * light[0]), alpha=light[1])"] : [];
     // поиск предметов: objs = [(имя, x, y, w, h, картинка или None)] в долях экрана
-    out.push("screen vne_mg_find(bg, objs, limit=0, title=\"\", cancel=True, showlist=True):");
+    out.push(`screen vne_mg_find(bg, objs, limit=0, title="", cancel=True, showlist=True${lit ? ", light=None" : ""}):`);
     for (const l of [
       "modal True", "zorder 150",
+      ...(lit ? ["default lst = {'pos': None, 'down': None, 'lit': False}"] : []),
       "default found = []", "default t = limit",
       `$ sw, sh = ${W}, ${H}`,
       "$ done = len(found) >= len(objs)",
@@ -2285,6 +2331,7 @@ init python:
       '                add Transform(o[5], fit="contain", xysize=(ow, oh)) align (0.5, 0.5)',
       "            else:",
       "                null",
+      ...litLines,
       'use vne_mg_top(title, t if limit and not done else None, "" if showlist else "Найдено: %d / %d" % (len(found), len(objs)))',
       "if showlist:",
       "    frame:",
@@ -2302,9 +2349,10 @@ init python:
     out.push("");
     // обыск: objs = [(имя, x, y, w, h, картинка, текст, предмет[, главное])]
     // главное место: как только все главные найдены — обыск окончен (победа), остальное больше не осматривается
-    out.push('screen vne_mg_search(bg, objs, title="", cancel=True, glow=True):');
+    out.push(`screen vne_mg_search(bg, objs, title="", cancel=True, glow=True${lit ? ", light=None" : ""}):`);
     for (const l of [
       "modal True", "zorder 150",
+      ...(lit ? ["default lst = {'pos': None, 'down': None, 'lit': False}"] : []),
       "default found = []", 'default msg = ""',
       `$ sw, sh = ${W}, ${H}`,
       "$ keys = [i for i, o in enumerate(objs) if len(o) > 8 and o[8]]",
@@ -2323,6 +2371,7 @@ init python:
       '            add Transform(o[5], fit="contain", xysize=(ow, oh)) align (0.5, 0.5)',
       "        else:",
       "            null",
+      ...litLines,
       'use vne_mg_top(title, None, "Осмотрено: %d / %d" % (len(found), len(objs)))',
       "if over:",
       "    button:",
@@ -2905,7 +2954,21 @@ init python:
     const lockUsed = mgAll.some(l => l.kind === "lock"), radioUsed = mgAll.some(l => l.kind === "radio");
     const mashUsed = mgAll.some(l => l.kind === "mash"), touchUsed = mgAll.some(l => l.kind === "touch");
     const TOUCH = 'renpy.variant("touch")';
-    if (lockUsed || radioUsed || mashUsed || touchUsed) {
+    const lightUsed = mgAll.some(l => (l.kind === "find" || l.kind === "search") && l.light), runeUsed = mgAll.some(l => l.kind === "rune"), cookUsed = mgAll.some(l => l.kind === "cook");
+    const giftChars = chars.filter(c => allLines.some(l => l.type === "gift" && l.char === c.id));
+    const rollRow = r => {
+      const T = t => py(String(t || "").replace(/\[/g, "[[").replace(/\{/g, "{{")), die = ROLL_DICE.some(d => d[0] === r.die) ? r.die : "d20", mods = [];
+      const st = r.stat && statVar[r.stat];
+      if (st) mods.push(`(${T((stats.find(s => s.id === r.stat) || {}).name || st)}, "stat", ${py(st)}, ${py(ROLL_HOW.some(h => h[0] === r.how) ? r.how : "raw")})`);
+      for (const m of r.mods || []) {
+        const q = ifCond({ ...m.need, conds: ((m.need || {}).conds || []).filter(x => x.what !== "chance") }, project);
+        for (const p of q.problems) warnings.push(`Проверка навыка «${r.name || ""}»: в прибавке — ${p}.`);
+        if (q.code && num(m.n)) mods.push(`(${T(m.name || "бонус")}, "if", ${py(q.code)}, ${Math.round(num(m.n))})`);
+      }
+      const dc = String(r.dc ?? "").trim() === "" ? (die === "pct" ? 50 : die === "2d6" ? 8 : 12) : Math.round(num(r.dc));
+      return `(${T(r.name || "Проверка")}, ${py(die)}, ${dc}, [${mods.join(", ")}], ${py(["adv", "dis"].includes(r.adv) ? r.adv : "none")}, ${r.crit === false ? "False" : "True"})`;
+    };
+    if (lockUsed || radioUsed || mashUsed || touchUsed || lightUsed || runeUsed || cookUsed || rollUsed) {
       out.push(...String.raw`
 init python:
     import math as vne_math
@@ -3660,6 +3723,734 @@ init python:
         "elif cancel or any(z[13] and z[7] for z in zones):", '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96']) emit(1, l);
       out.push("");
     }
+    // ---- фонарик, рисование знака, рецепт, проверка навыка, подарки ----
+    if (lightUsed) {
+      out.push(...String.raw`
+init python:
+    VNE_LIGHT = vne_svg('light', 512, 512, '<defs><radialGradient id="a" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="256"><stop offset="0" stop-color="#000000" stop-opacity="0"/><stop offset="0.6" stop-color="#000000" stop-opacity="0.12"/><stop offset="0.85" stop-color="#000000" stop-opacity="0.7"/><stop offset="1" stop-color="#000000" stop-opacity="1"/></radialGradient></defs><rect x="0" y="0" width="512" height="512" fill="url(#a)"/>')
+    class VNELight(renpy.Displayable):
+        # темнота с пятном света вокруг указателя; на телефоне первое касание светит, второе — нажимает
+        def __init__(self, st, r, **kw):
+            super(VNELight, self).__init__(**kw)
+            self.st, self.r = st, max(20, int(r))
+        def __eq__(self, o):
+            return type(self) is type(o) and self.st is o.st and self.r == o.r
+        __hash__ = renpy.Displayable.__hash__
+        def event(self, ev, x, y, at):
+            import pygame
+            st = self.st
+            left = getattr(ev, 'button', 1) == 1
+            if ev.type == pygame.MOUSEBUTTONDOWN and left:
+                p = st['pos']
+                st['down'], st['lit'] = (x, y), p is not None and vne_math.hypot(x - p[0], y - p[1]) < self.r * 0.8
+            if ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+                st['pos'] = (x, y)
+                renpy.redraw(self, 0)
+            if ev.type == pygame.MOUSEBUTTONUP and left and st['down'] and renpy.variant("touch"):
+                d, st['down'] = st['down'], None
+                if not st['lit'] or vne_math.hypot(x - d[0], y - d[1]) > self.r * 0.3: raise renpy.IgnoreEvent()
+        def render(self, w, h, at, sat):
+            rv = renpy.Render(w, h)
+            if self.st['pos'] is None and not renpy.variant("touch"): self.st['pos'] = renpy.get_mouse_pos()
+            px, py = self.st['pos'] or (w / 2, h / 2)
+            r = self.r
+            x0, y0 = int(px) - r, int(py) - r
+            x1, y1 = x0 + 2 * r, y0 + 2 * r
+            def box(a, b, c, d):
+                a, b, c, d = max(0, a), max(0, b), min(int(w), c), min(int(h), d)
+                if c > a and d > b: rv.blit(renpy.render(Solid("#000000", xysize=(c - a, d - b)), c - a, d - b, 0, 0), (a, b))
+            box(0, 0, w, y0)
+            box(0, y1, w, h)
+            box(0, y0, x0, y1)
+            box(x1, y0, w, y1)
+            rv.blit(renpy.render(Transform(VNE_LIGHT, xysize=(2 * r, 2 * r)), 2 * r, 2 * r, 0, 0), (x0, y0))
+            return rv`.split("\n").slice(1));
+      out.push("");
+    }
+    if (runeUsed || cookUsed || rollUsed) {
+      out.push(...String.raw`
+init python:
+    def vne_dot(color):
+        # круглая точка и мягкое сияние нужного цвета
+        c = color[:7]
+        return vne_svg('dot' + c[1:], 64, 64, '<circle cx="32" cy="32" r="31" fill="%s"/>' % c)
+    def vne_glow(color):
+        c = color[:7]
+        return vne_svg('glow' + c[1:], 128, 128, '<defs><radialGradient id="a" gradientUnits="userSpaceOnUse" cx="64" cy="64" r="64"><stop offset="0" stop-color="%s" stop-opacity="1"/><stop offset="0.25" stop-color="%s" stop-opacity="0.55"/><stop offset="1" stop-color="%s" stop-opacity="0"/></radialGradient></defs><rect x="0" y="0" width="128" height="128" fill="url(#a)"/>' % (c, c, c))`.split("\n").slice(1));
+      out.push("");
+    }
+    if (runeUsed) {
+      out.push(...String.raw`
+default vne_score = 0
+init python:
+    def vne_rn_path(pts, n):
+        # контур из n + 1 точек через равные промежутки
+        ln = [0.0]
+        for a, b in zip(pts, pts[1:]): ln.append(ln[-1] + vne_math.hypot(b[0] - a[0], b[1] - a[1]))
+        r, k = [], 0
+        for i in range(n + 1):
+            d = ln[-1] * i / n
+            while k < len(pts) - 2 and ln[k + 1] < d: k += 1
+            s = ln[k + 1] - ln[k]
+            t = (d - ln[k]) / s if s > 0 else 0.0
+            r.append((pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t))
+        return r
+    def vne_rn_new(pts, tol, need, tries, limit, memory, snd):
+        return {'p': vne_rn_path(pts, 240), 'tol': tol, 'need': need, 'tries': tries or None, 'memory': memory, 'show': memory, 'i': -1, 'hit': set(), 'on': 0, 'off': 0, 'q': None, 'draw': False, 'trail': [], 'sp': [], 'score': None, 'until': 0.0, 'msg': '', 'clk': 0.0, 'limit': limit, 'left': limit, 'snd': snd, 'done': False, 'lost': False}
+    def vne_rn_reset(st):
+        st['i'], st['hit'], st['on'], st['off'], st['q'], st['draw'], st['trail'], st['score'] = -1, set(), 0, 0, None, False, [], None
+    def vne_rn_spark(st, x, y, n, power):
+        import random
+        for i in range(n):
+            a, v = random.uniform(0, 6.283), random.uniform(0.2, 1.0) * power
+            st['sp'].append([x, y, vne_math.cos(a) * v, vne_math.sin(a) * v - power * 0.3, random.uniform(0.35, 0.9)])
+        del st['sp'][:-160]
+    def vne_rn_begin(st, x, y):
+        a = st['p'][0]
+        if vne_math.hypot(x - a[0], y - a[1]) > max(st['tol'] * 2.2, 0.09):
+            st['msg'] = "Начните с горящей точки"
+            renpy.restart_interaction()
+            return
+        vne_rn_reset(st)
+        st['draw'], st['i'], st['q'], st['msg'], st['trail'] = True, 0, a, "", [a]
+        st['hit'].add(0)
+        renpy.restart_interaction()
+    def vne_rn_move(st, x, y):
+        p, n, tol = st['p'], len(st['p']) - 1, st['tol']
+        ox, oy = st['q']
+        d = vne_math.hypot(x - ox, y - oy)
+        m = max(1, int(vne_math.ceil(d / (tol * 0.4)))) if d > 0.002 else 0
+        if not m: return
+        for j in range(1, m + 1):
+            qx, qy = ox + (x - ox) * j / m, oy + (y - oy) * j / m
+            best, bd = None, tol
+            # контур ведут по порядку: смотрим только немного вперёд
+            for k in range(st['i'], min(n, st['i'] + 18) + 1):
+                e = vne_math.hypot(p[k][0] - qx, p[k][1] - qy)
+                if e <= tol: st['hit'].add(k)
+                if e <= bd: best, bd = k, e
+            if best is None: st['off'] += 1
+            else:
+                st['on'] += 1
+                st['i'] = max(st['i'], best)
+            if st['i'] >= n - 1:
+                x, y = qx, qy
+                break
+        st['q'] = (x, y)
+        st['trail'].append((x, y))
+        vne_rn_spark(st, x, y, 2, 0.12)
+        if st['i'] >= n - 1: vne_rn_finish(st)
+    def vne_rn_finish(st):
+        n = len(st['p'])
+        st['draw'] = False
+        if st['i'] < n * 0.12:
+            # едва начал и отпустил — попытка не тратится
+            vne_rn_reset(st)
+            return
+        hits = len([k for k in st['hit'] if k <= st['i']])
+        st['score'] = int(round(100.0 * hits / n * st['on'] / max(1, st['on'] + st['off'])))
+        renpy.store.vne_score = st['score']
+        if st['score'] >= st['need']:
+            st['done'] = True
+            vne_mg_snd(st, 'ok')
+            for k in range(0, n, 6): vne_rn_spark(st, st['p'][k][0], st['p'][k][1], 3, 0.35)
+        else:
+            vne_mg_snd(st, 'deny')
+            if st['tries'] is not None:
+                st['tries'] -= 1
+                if st['tries'] <= 0: st['lost'] = True
+            st['until'] = st['clk'] + 1.5
+        renpy.restart_interaction()
+    def vne_rn_tick(st):
+        now, dt = vne_mg_step(st)
+        st['clk'] = now
+        if st['score'] is not None and not st['done'] and not st['lost'] and now >= st['until']:
+            vne_rn_reset(st)
+            st['show'] = now + st['memory']
+            renpy.restart_interaction()
+        if dt > 0:
+            for s in st['sp']:
+                s[0] += s[2] * dt
+                s[1] += s[3] * dt
+                s[3] += 0.5 * dt
+                s[4] -= dt
+            st['sp'][:] = [s for s in st['sp'] if s[4] > 0]
+    class VNERuneView(VNEMgView):
+        tick = staticmethod(vne_rn_tick)
+        def geo(self):
+            s = config.screen_height * 0.64
+            return config.screen_width / 2.0 - s / 2, config.screen_height * 0.5 - s / 2, s
+        def act(self, ev, x, y, pg):
+            st, (gx, gy, s) = self.st, self.geo()
+            if st['score'] is not None: return
+            q = (x - gx) / s, (y - gy) / s
+            if ev.type == pg.MOUSEBUTTONDOWN and ev.button == 1 and -0.1 < q[0] < 1.1 and -0.1 < q[1] < 1.1:
+                vne_rn_begin(st, *q)
+                return True
+            if st['draw'] and ev.type == pg.MOUSEMOTION:
+                vne_rn_move(st, *q)
+                return True
+            if st['draw'] and ev.type == pg.MOUSEBUTTONUP and ev.button == 1:
+                vne_rn_move(st, *q)
+                if st['draw']: vne_rn_finish(st)
+                return True
+        def render(self, w, h, at, sat):
+            st, (acc, ok, bad) = self.st, self.cols
+            W, H = config.screen_width, config.screen_height
+            rv = renpy.Render(W, H)
+            gx, gy, s = self.geo()
+            P, now = st['p'], st['clk']
+            def dots(color, size, pts, kind=vne_dot):
+                size = max(4, int(size))
+                r = renpy.render(Transform(kind(color), xysize=(size, size)), size, size, 0, 0)
+                for x, y in pts: rv.blit(r, (int(gx + x * s - size / 2), int(gy + y * s - size / 2)))
+            hidden = st['memory'] and now >= st['show'] and st['score'] is None
+            if not hidden:
+                dots("#1b2136", H * 0.034, P)
+                dots("#5d6b96", H * 0.02, P)
+            if st['i'] >= 0:
+                part = P[:st['i'] + 1]
+                col = ok if st['done'] else bad if st['score'] is not None else acc
+                dots(col, H * 0.05, part[::7], vne_glow)
+                dots(col, H * 0.018, [q for k, q in enumerate(part) if k in st['hit']])
+            elif not hidden and st['score'] is None:
+                # бегущий огонёк показывает, куда вести
+                k = int((now * 0.3 % 1.0) * (len(P) - 1))
+                dots(acc, H * 0.07, [P[max(0, k - j * 4)] for j in range(4)], vne_glow)
+            if st['trail']:
+                dots("#ffffff", H * 0.007, st['trail'][-400:])
+                if st['draw']: dots(acc, H * 0.11, [st['trail'][-1]], vne_glow)
+            if st['i'] < 0 and st['score'] is None:
+                dots(acc, H * (0.1 + 0.02 * vne_math.sin(now * 5)), [P[0]], vne_glow)
+                dots("#ffffff", H * 0.02, [P[0]])
+            if st['sp']: dots(ok if st['done'] else acc, H * 0.02, [(a[0], a[1]) for a in st['sp']], vne_glow)
+            if st['score'] is not None: self.txt(rv, "%d%%" % st['score'], W / 2.0, H * 0.43, int(H * 0.1), ok if st['done'] else bad)
+            renpy.redraw(self, 0)
+            return rv`.split("\n").slice(1));
+      out.push("");
+      out.push('screen vne_mg_rune(pts, tol=0.05, need=70, tries=3, limit=0, memory=0, snd=True, title="", cancel=True, bg=None):');
+      for (const l of ["modal True", "zorder 150",
+        "default st = vne_rn_new(pts, tol, need, tries, limit, memory, snd)",
+        "if bg:", `    add Transform(bg, xysize=(${W}, ${H}))`, 'add Solid("#000000aa")',
+        'add VNERuneView(st, ("#ffd27a", "#7affb0", "#ff7a7a"))',
+        'use vne_mg_top(title, st["left"] if limit and not (st["done"] or st["lost"]) else None, ("Попыток: %d" % st["tries"]) if st["tries"] is not None else "")',
+        'text (("Получилось!" if st["done"] else "Нужно хотя бы %d%%" % need) if st["score"] is not None else "Время вышло" if st["lost"] else st["msg"] or ("Запомните знак и повторите его, не отпуская кнопку" if memory else "Проведите по знаку, не отрывая палец" if ' + TOUCH + ' else "Зажмите кнопку мыши и проведите по знаку")) size 26 color ("#7affb0" if st["done"] else "#ff7a7a" if st["score"] is not None or st["lost"] else "#ffffff") xalign 0.5 yalign 0.9 outlines [(2, "#000000aa", 0, 0)]',
+        'if st["done"]:', "    timer 1.6 action Return(True)", 'if st["lost"]:', "    timer 1.6 action Return(False)",
+        'if cancel and not (st["done"] or st["lost"]):', '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96']) emit(1, l);
+      out.push("");
+    }
+    if (cookUsed) {
+      if (!runeUsed) { out.push("default vne_score = 0"); out.push(""); }
+      out.push(...String.raw`
+init python:
+    # шаг: (действие, номер продукта или None, сколько, куда мешать, подпись); продукт: (имя, картинка, предмет сумки, сколько его нужно)
+    VNE_CK = {'add': "Положить", 'chop': "Нарезать", 'grind': "Растолочь", 'pour': "Налить", 'stir': "Помешать", 'heat': "Нагреть"}
+    VNE_CK_WHAT = {'add': "что положить", 'chop': "что нарезать", 'grind': "что растолочь", 'pour': "что налить"}
+    VNE_CK_HUES = ("#5fa863", "#c9785a", "#5b8fd0", "#c7a54a", "#a46bc4", "#4fb0a5", "#cf6f94", "#8b93a5")
+    VNE_CK_ICO = {
+        'add': vne_svg('ck_add', 64, 64, '<path d="M 32 6 L 32 34 M 20 24 L 32 37 L 44 24" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M 8 38 L 12 58 L 52 58 L 56 38" fill="none" stroke="#ffffff" stroke-width="6"/>'),
+        'chop': vne_svg('ck_chop', 64, 64, '<path d="M 6 14 L 42 14 L 42 36 L 18 36 Q 6 30 6 14 Z" fill="#ffffff"/><path d="M 44 18 L 60 18 L 60 28 L 44 28 Z" fill="#c98f55"/><path d="M 6 52 L 58 52" stroke="#ffffff" stroke-width="6"/>'),
+        'grind': vne_svg('ck_grind', 64, 64, '<path d="M 8 30 L 56 30 Q 54 56 32 56 Q 10 56 8 30 Z" fill="#ffffff"/><path d="M 34 28 L 50 6" stroke="#c98f55" stroke-width="9"/>'),
+        'pour': vne_svg('ck_pour', 64, 64, '<path d="M 14 10 L 46 10 L 42 40 L 18 40 Z" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M 32 46 L 38 55 Q 38 62 32 62 Q 26 62 26 55 Z" fill="#7cc4ff"/>'),
+        'stir': vne_svg('ck_stir', 64, 64, '<path d="M 50 20 A 22 22 0 1 0 54 38" fill="none" stroke="#ffffff" stroke-width="6"/><path d="M 40 22 L 58 24 L 56 6 Z" fill="#ffffff"/>'),
+        'heat': vne_svg('ck_heat', 64, 64, '<path d="M 32 4 Q 54 26 50 42 Q 46 60 32 60 Q 18 60 14 42 Q 12 32 22 22 Q 24 32 30 32 Q 36 22 32 4 Z" fill="#ff9d4d"/><path d="M 32 34 Q 42 46 32 56 Q 22 46 32 34 Z" fill="#ffe08a"/>'),
+    }
+    # посуда: задняя стенка, передняя стенка; отверстие — эллипс (cx, cy, rx, ry) на поле 600 x 560
+    VNE_CK_POT = {
+        'cauldron': ((300, 150, 225, 58), vne_svg('ck_c1', 600, 560, '<ellipse cx="300" cy="150" rx="252" ry="72" fill="#4a4f5c"/><ellipse cx="300" cy="150" rx="228" ry="60" fill="#15171d"/>'),
+            vne_svg('ck_c2', 600, 560, '<defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="560" y2="0"><stop offset="0" stop-color="#22252e"/><stop offset="0.35" stop-color="#565c6b"/><stop offset="1" stop-color="#191b22"/></linearGradient></defs><path d="M 150 470 L 120 548 L 156 548 L 190 490 Z" fill="#22252e"/><path d="M 450 470 L 480 548 L 444 548 L 410 490 Z" fill="#191b22"/><path d="M 72 150 A 228 60 0 0 0 528 150 L 552 150 Q 590 330 500 430 Q 420 510 300 510 Q 180 510 100 430 Q 10 330 48 150 Z" fill="url(#a)"/><path d="M 72 150 A 228 60 0 0 0 528 150 L 552 150 A 252 72 0 0 1 48 150 Z" fill="#6a7080"/>')),
+        'pot': ((300, 170, 215, 50), vne_svg('ck_p1', 600, 560, '<ellipse cx="300" cy="170" rx="232" ry="60" fill="#aeb6c4"/><ellipse cx="300" cy="170" rx="217" ry="51" fill="#2b2f39"/>'),
+            vne_svg('ck_p2', 600, 560, '<defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="68" y1="0" x2="532" y2="0"><stop offset="0" stop-color="#7d8696"/><stop offset="0.3" stop-color="#e4e9f1"/><stop offset="0.6" stop-color="#a4acbb"/><stop offset="1" stop-color="#6b7383"/></linearGradient></defs><path d="M 66 250 L 14 250 Q 4 250 4 262 L 4 290 Q 4 302 14 302 L 66 302 L 66 284 L 24 284 L 24 268 L 66 268 Z" fill="#3a3f4b"/><path d="M 534 250 L 586 250 Q 596 250 596 262 L 596 290 Q 596 302 586 302 L 534 302 L 534 284 L 576 284 L 576 268 L 534 268 Z" fill="#3a3f4b"/><path d="M 83 170 A 217 51 0 0 0 517 170 L 532 170 L 526 470 Q 520 505 480 505 L 120 505 Q 80 505 74 470 L 68 170 Z" fill="url(#a)"/>')),
+        'glass': ((300, 130, 150, 34), vne_svg('ck_g1', 600, 560, '<ellipse cx="300" cy="130" rx="158" ry="38" fill="#c9dcf0" fill-opacity="0.35"/>'),
+            vne_svg('ck_g2', 600, 560, '<path d="M 142 130 L 180 500 Q 184 524 210 524 L 390 524 Q 416 524 420 500 L 458 130" fill="#cfe2f5" fill-opacity="0.12" stroke="#dcebfa" stroke-width="8"/><path d="M 142 130 A 158 38 0 0 0 458 130" fill="none" stroke="#dcebfa" stroke-width="5"/><path d="M 186 190 L 208 470" stroke="#ffffff" stroke-opacity="0.45" stroke-width="12"/>')),
+    }
+    VNE_CK_SPOON = vne_svg('ck_spoon', 60, 420, '<path d="M 24 0 L 36 0 L 38 330 L 22 330 Z" fill="#b98a55"/><ellipse cx="30" cy="370" rx="24" ry="46" fill="#a97a47"/>')
+    VNE_CK_BOARD = vne_svg('ck_board', 900, 420, '<rect x="0" y="0" width="900" height="420" rx="36" fill="#7a5230"/><rect x="12" y="12" width="876" height="396" rx="28" fill="#c0905a"/><path d="M 20 110 L 880 100 M 20 210 L 880 222 M 20 320 L 880 312" stroke="#a87a48" stroke-width="4"/>')
+    VNE_CK_KNIFE = vne_svg('ck_knife', 160, 560, '<path d="M 60 0 L 100 0 L 100 190 L 60 190 Z" fill="#5a3b22"/><path d="M 56 190 L 126 190 L 126 520 Q 60 500 56 420 Z" fill="#dfe5ee"/><path d="M 108 196 L 126 196 L 126 520 L 108 514 Z" fill="#a9b2c0"/>')
+    VNE_CK_MORTAR = vne_svg('ck_mortar', 600, 420, '<ellipse cx="300" cy="70" rx="250" ry="52" fill="#3c4049"/><path d="M 50 70 A 250 52 0 0 0 550 70 Q 548 330 380 360 L 400 400 L 200 400 L 220 360 Q 52 330 50 70 Z" fill="#8c93a1"/><path d="M 50 70 A 250 52 0 0 0 550 70 L 546 104 A 246 52 0 0 1 54 104 Z" fill="#aab1bf"/>')
+    VNE_CK_PESTLE = vne_svg('ck_pestle', 100, 460, '<path d="M 36 0 L 64 0 L 68 330 L 32 330 Z" fill="#b8bfcc"/><ellipse cx="50" cy="380" rx="40" ry="72" fill="#d2d8e2"/>')
+    VNE_CK_JUG = vne_svg('ck_jug', 300, 520, '<path d="M 30 10 L 270 10 L 250 480 Q 248 510 220 510 L 80 510 Q 52 510 50 480 Z" fill="#cfe2f5" fill-opacity="0.15" stroke="#dcebfa" stroke-width="8"/>')
+    VNE_CK_FIRE = vne_svg('ck_fire', 300, 160, '<path d="M 10 160 Q 0 100 40 60 Q 50 100 74 96 Q 80 40 130 6 Q 130 60 164 78 Q 190 60 190 30 Q 240 80 226 112 Q 254 104 260 80 Q 300 120 290 160 Z" fill="#ff8a3d"/><path d="M 60 160 Q 60 120 92 110 Q 110 130 120 120 Q 126 90 150 74 Q 160 110 184 122 Q 200 124 206 116 Q 240 136 236 160 Z" fill="#ffd66b"/>')
+    def vne_ck_liquid(c, theme):
+        cx, cy, rx, ry = VNE_CK_POT[theme][0]
+        if theme == 'glass':
+            return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<path d="M 160 218 L 188 494 Q 190 512 212 512 L 388 512 Q 410 512 412 494 L 440 218 Z" fill="%s" fill-opacity="0.85"/><ellipse cx="300" cy="218" rx="140" ry="30" fill="%s"/><ellipse cx="300" cy="216" rx="126" ry="24" fill="#ffffff" fill-opacity="0.18"/>' % (c, c))
+        return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="%s"/><ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="#ffffff" fill-opacity="0.14"/>' % (cx, cy + 14, rx - 10, ry - 12, c, cx - 40, cy + 8, rx - 90, ry - 30))
+    def vne_ck_new(steps, ings, mistakes, minq, limit, snd):
+        return {'i': 0, 'sel': None, 'bad': 0, 'max': mistakes, 'minq': minq, 'mg': None, 'q': [], 'msg': "", 'err': False, 'score': None, 'drop': [], 'clk': 0.0, 'steps': steps, 'ings': ings, 'limit': limit, 'left': limit, 'snd': snd, 'done': False, 'lost': False}
+    def vne_ck_say(st, msg, err=False):
+        st['msg'], st['err'] = msg, err
+        renpy.restart_interaction()
+    def vne_ck_have(st, k):
+        # продукт из сумки: хватает ли его ещё
+        it = st['ings'][k][2]
+        return not it or vne_has(it)
+    def vne_ck_pick(st, k):
+        if st['mg'] or st['done'] or st['lost']: return
+        st['sel'] = None if st['sel'] == k else k
+        vne_mg_snd(st, 'key')
+        vne_ck_say(st, "")
+    def vne_ck_do(st, act):
+        import random
+        if st['mg'] or st['done'] or st['lost']: return
+        need = act in VNE_CK_WHAT
+        if need and st['sel'] is None: return vne_ck_say(st, "Сначала выберите, " + VNE_CK_WHAT[act], True)
+        s = st['steps'][st['i']]
+        if s[0] != act or (need and s[1] != st['sel']):
+            st['bad'] += 1
+            vne_mg_snd(st, 'deny')
+            if st['max'] is not None and st['bad'] > st['max']:
+                st['lost'] = True
+                return vne_ck_say(st, "Всё испорчено…", True)
+            return vne_ck_say(st, "Нет, по рецепту сейчас не это", True)
+        m = {'a': act, 'ing': s[1] if need else None, 'n': s[2], 'dir': s[3], 'p': 0.0, 'q': 100.0, 'hold': False, 'v': 0.0, 'x': 0.0, 'cut': [], 'last': None, 'at': st['clk'], 'warn': 0.0, 'y': 0.5}
+        if act == 'pour': m['goal'] = random.uniform(0.45, 0.85)
+        st['mg'] = m
+        t = renpy.variant("touch")
+        vne_ck_say(st, {'add': "", 'chop': "Режьте, когда нож над светлой чертой: " + ("коснитесь экрана" if t else "щелчок или пробел"),
+            'grind': "Водите %s вверх и вниз" % ("пальцем" if t else "мышкой"), 'pour': "Держите — льётся. Отпустите у зелёной черты",
+            'stir': "Водите %s по кругу%s" % ("пальцем" if t else "мышкой", {'cw': " — по часовой стрелке", 'ccw': " — против часовой стрелки"}.get(s[3], "")),
+            'heat': "Держите — огонь сильнее. Не выпускайте стрелку из зелёной зоны"}[act])
+    def vne_ck_next(st):
+        # шаг выполнен: продукт потрачен, качество записано
+        m, s = st['mg'], st['steps'][st['i']]
+        st['q'].append(max(0.0, min(100.0, m['q'])))
+        if m['ing'] is not None and st['ings'][m['ing']][2]: vne_take(st['ings'][m['ing']][2], 1)
+        st['mg'], st['sel'] = None, None
+        st['i'] += 1
+        if st['i'] < len(st['steps']):
+            vne_mg_snd(st, 'click')
+            return vne_ck_say(st, "Отлично!" if m['q'] >= 90 else "Готово" if m['q'] >= 60 else "Сойдёт…")
+        st['score'] = int(round(sum(st['q']) / len(st['q'])))
+        renpy.store.vne_score = st['score']
+        if st['score'] >= st['minq']:
+            st['done'] = True
+            vne_mg_snd(st, 'ok')
+            vne_ck_say(st, "Готово! Качество: %d%%" % st['score'])
+        else:
+            st['lost'] = True
+            vne_mg_snd(st, 'deny')
+            vne_ck_say(st, "Качество %d%%, а нужно %d%%" % (st['score'], st['minq']), True)
+    def vne_ck_tick(st):
+        now, dt = vne_mg_step(st)
+        st['clk'] = now
+        m = st['mg']
+        if not m or st['done'] or st['lost']: return
+        m['warn'] = max(0.0, m['warn'] - dt)
+        a = m['a']
+        if a == 'add':
+            m['p'] = min(1.0, m['p'] + dt / 0.7)
+        elif a == 'chop':
+            # нож ходит туда-сюда над продуктом
+            k = (now - m['at']) * 0.45 % 2.0
+            m['x'] = k if k <= 1 else 2 - k
+        elif a == 'pour':
+            if m['hold']:
+                m['v'] += dt * 0.38
+                if m['v'] >= 1.0:
+                    m['hold'], m['q'], m['p'] = False, 30.0, 1.0
+        elif a == 'heat':
+            m['v'] = max(0.0, min(1.0, m['v'] + (0.5 if m['hold'] else -0.38) * dt))
+            if 0.55 <= m['v'] <= 0.8: m['p'] = min(1.0, m['p'] + dt / max(0.5, m['n']))
+            elif m['v'] > 0.8:
+                m['q'] -= 18 * dt
+                m['warn'] = 0.2
+        elif a == 'stir' and m['hold'] in (1, -1): vne_ck_turn(m, m['hold'] * dt * 5.0)
+        if m['p'] >= 1.0: vne_ck_next(st)
+    def vne_ck_turn(m, d):
+        # d — на сколько повернули, радианы; по часовой — плюс
+        if m['dir'] == 'cw' and d < 0 or m['dir'] == 'ccw' and d > 0:
+            m['q'] -= abs(d) * 3
+            m['warn'] = 0.3
+        else: m['p'] = min(1.0, m['p'] + abs(d) / (6.2832 * max(1, m['n'])))
+        m['x'] += d
+    def vne_ck_press(st):
+        m = st['mg']
+        if m['a'] == 'chop':
+            n = max(1, int(m['n']))
+            free = [k for k in range(n) if k not in m['cut']]
+            if not free: return
+            k = min(free, key=lambda k: abs(m['x'] - (k + 1.0) / (n + 1)))
+            if abs(m['x'] - (k + 1.0) / (n + 1)) <= min(0.055, 0.45 / (n + 1)):
+                m['cut'].append(k)
+                m['v'] = st['clk'] + 0.12
+                vne_mg_snd(st, 'pin')
+                m['p'] = len(m['cut']) / float(n)
+            else:
+                m['q'] -= 40.0 / n
+                m['warn'] = 0.35
+                vne_mg_snd(st, 'deny')
+        elif m['a'] in ('pour', 'heat'): m['hold'] = True
+    def vne_ck_release(st):
+        m = st['mg']
+        if m['a'] == 'pour' and m['hold']:
+            d = m['v'] - m['goal']
+            if d >= -0.045:
+                m['q'], m['p'] = 100.0 if d <= 0.045 else max(30.0, 100.0 - (d - 0.045) * 350), 1.0
+        m['hold'] = False
+    class VNECookView(VNEMgView):
+        tick = staticmethod(vne_ck_tick)
+        def __init__(self, st, cols, theme, color, **kw):
+            super(VNECookView, self).__init__(st, cols, **kw)
+            self.theme, self.color = theme, color
+        def geo(self):
+            # поле посуды: левый верхний угол и масштаб
+            k = config.screen_height * 0.56 / 560.0
+            return config.screen_width * 0.5 - 300 * k, config.screen_height * 0.27, k
+        def act(self, ev, x, y, pg):
+            st, m = self.st, self.st['mg']
+            if not m: return
+            a = m['a']
+            down = ev.type == pg.MOUSEBUTTONDOWN and ev.button == 1
+            up = ev.type == pg.MOUSEBUTTONUP and ev.button == 1
+            if a in ('chop', 'pour', 'heat'):
+                if down or (ev.type == pg.KEYDOWN and self.key(ev, 'SPACE', 'RETURN')):
+                    if ev.type != pg.KEYDOWN or not getattr(ev, 'repeat', False): vne_ck_press(st)
+                    return True
+                if up or (ev.type == pg.KEYUP and self.key(ev, 'SPACE', 'RETURN')):
+                    vne_ck_release(st)
+                    return True
+            if a == 'stir':
+                if ev.type in (pg.KEYDOWN, pg.KEYUP) and self.key(ev, 'LEFT', 'RIGHT', 'a', 'd'):
+                    m['hold'] = False if ev.type == pg.KEYUP else 1 if self.key(ev, 'RIGHT', 'd') else -1
+                    return True
+                if ev.type == pg.MOUSEMOTION or down:
+                    gx, gy, k = self.geo()
+                    cx, cy, rx, ry = VNE_CK_POT[self.theme][0]
+                    dx, dy = x - gx - cx * k, (y - gy - cy * k) * rx / ry * 0.5
+                    if vne_math.hypot(dx, dy) > rx * k * 0.12:
+                        an = vne_math.atan2(dy, dx)
+                        if m['last'] is not None and not down:
+                            d = (an - m['last'] + vne_math.pi) % (2 * vne_math.pi) - vne_math.pi
+                            if abs(d) < 1.6: vne_ck_turn(m, d)
+                        m['last'] = m['ang'] = an
+                    return True
+            if a == 'grind':
+                if ev.type == pg.KEYDOWN and self.key(ev, 'UP', 'DOWN', 'w', 's') and not getattr(ev, 'repeat', False):
+                    want = self.key(ev, 'UP', 'w')
+                    if m['last'] != want: m['p'], m['last'], m['y'] = min(1.0, m['p'] + 0.5 / max(1, m['n'])), want, 0.0 if want else 1.0
+                    return True
+                if ev.type == pg.MOUSEMOTION or down:
+                    if m['last'] not in (None, True, False) and not down:
+                        H = config.screen_height
+                        m['p'] = min(1.0, m['p'] + min(0.2, abs(y - m['last']) / (H * 0.5)) / max(1, m['n']))
+                        m['y'] = max(0.0, min(1.0, m['y'] + (y - m['last']) / (H * 0.25)))
+                    m['last'] = float(y)
+                    return True
+        def mix(self, t):
+            # цвет варева: от воды к готовому
+            a, b = Color("#6fa8c9").rgb, Color(self.color).rgb
+            return "#%02x%02x%02x" % tuple(int(255 * (p + (q - p) * t)) for p, q in zip(a, b))
+        def ing(self, rv, k, cx, cy, s):
+            n, im = self.st['ings'][k][:2]
+            if im:
+                r = renpy.render(Transform(im, fit="contain", xysize=(int(s), int(s))), int(s), int(s), 0, 0)
+                rv.blit(r, (int(cx - r.width / 2), int(cy - r.height / 2)))
+            else:
+                self.pic(rv, vne_dot(VNE_CK_HUES[k % 8]), cx, cy, s * 0.8, s * 0.8)
+                self.txt(rv, n[:1].upper(), cx, cy - s * 0.26, int(s * 0.42), "#ffffff")
+        def bar(self, rv, v, y, color, zone=None):
+            W, H = config.screen_width, config.screen_height
+            bw, bh, x = W * 0.3, H * 0.026, W * 0.35
+            self.box(rv, "#0b0c10", x - 3, y - 3, bw + 6, bh + 6)
+            if zone: self.box(rv, "#2f7a55", x + bw * zone[0], y, bw * (zone[1] - zone[0]), bh)
+            if zone: self.box(rv, color, x + bw * v - 4, y - 5, 8, bh + 10)
+            else: self.box(rv, color, x, y, bw * v, bh)
+        def render(self, w, h, at, sat):
+            import random
+            st, (acc, ok, bad) = self.st, self.cols
+            W, H = config.screen_width, config.screen_height
+            rv = renpy.Render(W, H)
+            m, now = st['mg'], st['clk']
+            a = m and m['a']
+            if a in ('chop', 'grind', 'pour'):
+                cx, cy = W * 0.5, H * 0.52
+                sx = random.uniform(-5, 5) if m['warn'] > 0 else 0
+                if a == 'chop':
+                    bw = H * 0.72
+                    self.pic(rv, VNE_CK_BOARD, cx + sx, cy + H * 0.05, bw, bw * 0.467)
+                    s, x0 = bw * 0.36, cx - bw * 0.36
+                    for j in range(2): self.ing(rv, m['ing'], cx - bw * 0.18 + j * bw * 0.36 + sx, cy + H * 0.05, s)
+                    n = max(1, int(m['n']))
+                    for k in range(n):
+                        kx = x0 + bw * 0.72 * (k + 1.0) / (n + 1)
+                        self.box(rv, "#3a2a1c" if k in m['cut'] else "#ffffff", kx - 2 + sx, cy - H * 0.06, 6 if k in m['cut'] else 3, H * 0.22)
+                    ky = cy - H * 0.11 + (H * 0.09 if now < m['v'] else 0)
+                    self.pic(rv, VNE_CK_KNIFE, x0 + bw * 0.72 * m['x'] - H * 0.005, ky, H * 0.09, H * 0.315)
+                elif a == 'grind':
+                    s = H * 0.42
+                    self.ing(rv, m['ing'], cx, cy + s * 0.02, s * 0.36 * (1 - 0.5 * m['p']))
+                    self.pic(rv, VNE_CK_PESTLE, cx, cy - s * 0.36 + s * 0.3 * m['y'], s * 0.17, s * 0.78)
+                    self.pic(rv, VNE_CK_MORTAR, cx, cy + s * 0.25, s, s * 0.7)
+                else:
+                    jw, jh = H * 0.24, H * 0.42
+                    x0, y1 = cx - jw * 0.36, cy + jh * 0.46
+                    lv = jh * 0.9
+                    self.box(rv, self.color, x0, y1 - lv * m['v'], jw * 0.72, lv * m['v'])
+                    if m['hold']: self.box(rv, self.color, cx - H * 0.008, cy - jh * 0.75, H * 0.016, y1 - lv * m['v'] - cy + jh * 0.75)
+                    self.box(rv, ok, cx - jw * 0.62, y1 - lv * (m['goal'] + 0.045), jw * 1.24, lv * 0.09 * 0.18)
+                    self.box(rv, ok, cx - jw * 0.62, y1 - lv * (m['goal'] - 0.045), jw * 1.24, lv * 0.09 * 0.18)
+                    self.pic(rv, VNE_CK_JUG, cx, cy, jw, jh)
+                    self.ing(rv, m['ing'], cx, cy - jh * 0.68, H * 0.09)
+            else:
+                gx, gy, k = self.geo()
+                (cx, cy, rx, ry), back, front = VNE_CK_POT[self.theme]
+                lift = random.uniform(-1.5, 1.5) if a == 'heat' and m['v'] > 0.5 else 0
+                def lay(d): self.pic(rv, d, gx + 300 * k, gy + 280 * k + lift, 600 * k, 560 * k)
+                if a == 'heat':
+                    f = 0.35 + m['v'] * 0.8 + 0.06 * vne_math.sin(now * 17)
+                    self.pic(rv, VNE_CK_FIRE, gx + 300 * k, gy + 540 * k - 60 * k * f, 330 * k, 160 * k * f)
+                lay(back)
+                t = min(1.0, (st['i'] + (m['p'] if m else 0)) / float(len(st['steps'])))
+                lq = 88 if self.theme == 'glass' else 14
+                lay(vne_ck_liquid(self.mix(round(t * 12) / 12.0), self.theme))
+                if a == 'heat' and m['v'] > 0.35 or st['done']:
+                    for j in range(7):
+                        ph = (now * (0.7 + j * 0.13) + j * 0.37) % 1.0
+                        bs = H * 0.02 * (0.4 + ph)
+                        self.pic(rv, vne_dot("#ffffff"), gx + (cx + rx * 0.7 * vne_math.cos(j * 2.4)) * k, gy + (cy + lq - 30 * ph + ry * 0.4 * vne_math.sin(j * 2.4)) * k, bs * 0.5, bs * 0.5)
+                if a == 'stir':
+                    an = m.get('ang', m['x']) if not m['hold'] else m['x']
+                    bx, by = gx + (cx + rx * 0.55 * vne_math.cos(an)) * k, gy + (cy + lq + ry * 0.45 * vne_math.sin(an)) * k
+                    self.pic(rv, VNE_CK_SPOON, bx, by - 150 * k, 54 * k, 378 * k)
+                if a == 'add':
+                    p = m['p']
+                    if p < 0.8: self.ing(rv, m['ing'], gx + cx * k, gy + (cy + lq) * k - H * 0.28 * (1 - (p / 0.8) ** 2), H * 0.13)
+                    else:
+                        for j in range(6):
+                            q = (p - 0.8) / 0.2
+                            self.pic(rv, vne_dot(self.mix(t)), gx + (cx + (j - 2.5) * 46 * (0.6 + q)) * k, gy + (cy + lq - 90 * vne_math.sin(q * 3.14)) * k, H * 0.014, H * 0.014)
+                lay(front)
+                if st['done']:
+                    for j in range(3): self.pic(rv, vne_glow(ok), gx + cx * k, gy + (cy + lq) * k, H * 0.5, H * 0.24)
+            if m and a != 'add':
+                y = H * 0.215
+                if a == 'heat':
+                    self.bar(rv, m['v'], y, bad if m['v'] > 0.8 else "#ffffff", (0.55, 0.8))
+                    self.bar(rv, m['p'], y + H * 0.045, ok)
+                elif a != 'pour': self.bar(rv, m['p'], y, bad if m['warn'] > 0 else acc)
+            renpy.redraw(self, 0)
+            return rv`.split("\n").slice(1));
+      out.push("");
+      out.push('screen vne_mg_cook(steps, ings, tools, theme="cauldron", color="#6fd19a", guide="list", note="", mistakes=None, minq=0, limit=0, snd=True, title="", cancel=True, bg=None):');
+      for (const l of ["modal True", "zorder 150",
+        "default st = vne_ck_new(steps, ings, mistakes, minq, limit, snd)", 'default book = guide == "list"',
+        `$ sw, sh = ${W}, ${H}`, '$ over = st["done"] or st["lost"]',
+        "if bg:", "    add Transform(bg, xysize=(sw, sh))", 'add Solid("#000000aa")',
+        'add VNECookView(st, ("#ffd27a", "#7affb0", "#ff7a7a"), theme, color)',
+        'use vne_mg_top(title, st["left"] if limit and not over else None, ("Ошибок: %d / %d" % (st["bad"], mistakes)) if mistakes else "")',
+        "frame:", "    xpos int(sw * 0.015) yalign 0.48 padding (14, 14)", '    background Solid("#1e2026f2")',
+        "    vpgrid:", "        cols 2 spacing 10 draggable True mousewheel True", "        xsize int(sw * 0.088) * 2 + 10 ysize min(int(sh * 0.7), (len(ings) + 1) // 2 * (int(sh * 0.17) + 10) - 10)",
+        "        for k, q in enumerate(ings):",
+        '            $ have = not q[2] or vne_has(q[2])',
+        "            button:", "                xysize (int(sw * 0.088), int(sh * 0.17)) padding (6, 6)",
+        '                background (Solid("#3a6b4a") if st["sel"] == k else Solid("#2a2d38"))', '                hover_background (Solid("#3a6b4a") if st["sel"] == k else Solid("#3d4256"))',
+        '                sensitive have and not st["mg"] and not over',
+        "                action Function(vne_ck_pick, st, k)",
+        "                has vbox", "                spacing 4 align (0.5, 0.5)",
+        "                if q[1]:", '                    add Transform(q[1], xysize=(int(sh * 0.1), int(sh * 0.1)), fit="contain") xalign 0.5',
+        "                else:", "                    fixed:", "                        xysize (int(sh * 0.08), int(sh * 0.08)) xalign 0.5", "                        add Transform(vne_dot(VNE_CK_HUES[k % 8]), xysize=(int(sh * 0.08), int(sh * 0.08)))", '                        text q[0][:1].upper() size int(sh * 0.042) color "#ffffff" align (0.5, 0.5)',
+        '                text (q[0] + (" ×%d" % vne_count(q[2]) if q[2] else "")) size int(sh * 0.022) color ("#ffffff" if have else "#8a8fa0") xalign 0.5 text_align 0.5 layout "subtitle"',
+        "hbox:", "    xalign 0.5 yalign 0.965 spacing 10",
+        "    for a in tools:",
+        "        button:", '            style "vne_mg_btn" padding (12, 8) xminimum int(sw * 0.082)', '            sensitive not st["mg"] and not over',
+        "            action Function(vne_ck_do, st, a)",
+        "            has vbox", "            spacing 2 xalign 0.5",
+        "            add Transform(VNE_CK_ICO[a], xysize=(int(sh * 0.045), int(sh * 0.045))) xalign 0.5",
+        '            text VNE_CK[a] style "vne_mg_btn_text" size int(sh * 0.023) xalign 0.5',
+        'if st["msg"]:', '    text st["msg"] size int(sh * 0.028) color ("#ff7a7a" if st["err"] else "#7affb0" if st["done"] else "#ffffff") xalign 0.5 ypos 0.13 outlines [(2, "#000000aa", 0, 0)]',
+        'if guide == "book" and not over:', '    textbutton ("Закрыть рецепт" if book else "Рецепт") style "vne_mg_btn" action ToggleScreenVariable("book") xalign 0.985 ypos 0.1',
+        "if book:", "    frame:", "        xalign 0.985 ypos 0.19 padding (18, 16) xsize int(sw * 0.235)", '        background Solid("#1e2026f2")',
+        "        vbox:", "            spacing 8",
+        '            text "Рецепт" size int(sh * 0.032) color "#ffd27a"',
+        "            if note:", '                text note size int(sh * 0.024) color "#c8ccd8"',
+        "            for k, s in enumerate(steps):",
+        // отметки о сделанном видны только в открытом списке; в книге рецепт просто записан
+        '                text ("%d. %s" % (k + 1, s[4])) size int(sh * 0.026) color ("#ffffff" if guide != "list" else "#7affb0" if k < st["i"] else "#ffd27a" if k == st["i"] else "#8a8fa0")',
+        'if st["done"]:', "    timer 2.2 action Return(True)", 'if st["lost"]:', "    timer 2.0 action Return(False)",
+        'if cancel and not over:', '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96']) emit(1, l);
+      out.push("");
+    }
+    if (rollUsed) {
+      out.push("default vne_roll = 0");
+      out.push("default vne_rl_failed = set()");
+      out.push("");
+      // проверка: (название, кубик, сложность, [(подпись, вид, стат или условие, как считать или сколько)], преимущество, крит, номер)
+      out.push("init python:");
+      emit(1, `VNE_ROLLS = [${rolls.map(rollRow).join(", ")}]`);
+      out.push(...String.raw`
+    def vne_rl_mods(i):
+        r = []
+        for name, kind, a, n in VNE_ROLLS[i][3]:
+            if kind == 'stat':
+                v = getattr(renpy.store, a, 0)
+                r.append((name, int((v - 10) // 2 if n == 'dnd' else v // 10 if n == 'ten' else v)))
+            else:
+                try: ok = bool(renpy.python.py_eval(a))
+                except Exception: ok = False
+                if ok: r.append((name, n))
+        return r
+    def vne_rl_ok(i, v, plus):
+        # выпало v с прибавками plus: 2 — критический успех, 1 — успех, 0 — провал, -1 — критический провал
+        q, die, dc, m, adv, crit = VNE_ROLLS[i][:6]
+        if die == 'pct':
+            if crit and v <= 5: return 2
+            if crit and v > 95: return -1
+            return 1 if v <= dc + plus else 0
+        top, low = (12, 2) if die == '2d6' else (20, 1)
+        if crit and v == top: return 2
+        if crit and v == low: return -1
+        return 1 if v + plus >= dc else 0
+    def vne_rl_chance(i):
+        die, adv = VNE_ROLLS[i][1], VNE_ROLLS[i][4]
+        plus = sum(n for a, n in vne_rl_mods(i))
+        f = list(range(1, 101)) if die == 'pct' else [a + b for a in range(1, 7) for b in range(1, 7)] if die == '2d6' else list(range(1, 21))
+        p = len([v for v in f if vne_rl_ok(i, v, plus) > 0]) / float(len(f))
+        if adv == 'adv': p = 1 - (1 - p) ** 2
+        if adv == 'dis': p = p ** 2
+        return int(round(p * 100))
+    def vne_rl_lbl(i):
+        return "%s — %d%%" % (VNE_ROLLS[i][0], vne_rl_chance(i))
+    def vne_rl_throw(die):
+        R = renpy.random.randint
+        return (R(1, 100),) if die == 'pct' else (R(1, 6), R(1, 6)) if die == '2d6' else (R(1, 20),)
+    def vne_rl_new(i, snd):
+        m = vne_rl_mods(i)
+        return {'r': i, 'm': m, 'plus': sum(n for a, n in m), 'p': vne_rl_chance(i), 'roll': None, 'v': [], 'use': 0, 'res': None, 't0': None, 'clk': 0.0, 'limit': 0, 'left': 0, 'snd': snd, 'done': False, 'lost': False}
+    def vne_rl_go(st):
+        if st['roll'] is not None: return
+        q, die, dc, m, adv = VNE_ROLLS[st['r']][:5]
+        v = [vne_rl_throw(die) for k in range(1 if adv == 'none' else 2)]
+        s = [sum(a) for a in v]
+        good = min if (die == 'pct') == (adv == 'adv') else max
+        st['v'], st['use'], st['t0'] = v, s.index(good(s)) if len(s) > 1 else 0, st['clk']
+        st['roll'] = s[st['use']]
+        vne_mg_snd(st, 'pin')
+        renpy.restart_interaction()
+    def vne_rl_tick(st):
+        now, dt = vne_mg_step(st)
+        st['clk'] = now
+        if st['t0'] is not None and st['res'] is None and now - st['t0'] > 1.1:
+            st['res'] = vne_rl_ok(st['r'], st['roll'], st['plus'])
+            renpy.store.vne_roll = st['roll']
+            vne_mg_snd(st, 'ok' if st['res'] > 0 else 'deny')
+            renpy.restart_interaction()
+    def vne_rl_skip(st):
+        if st['t0'] is not None and st['res'] is None: st['t0'] = -99.0
+    def vne_rl_die(die, c):
+        c = c[:7]
+        if die == '2d6': return vne_svg('die6' + c[1:], 200, 200, '<rect x="14" y="14" width="172" height="172" rx="30" fill="#f1ede2"/><rect x="14" y="14" width="172" height="172" rx="30" fill="none" stroke="%s" stroke-width="8"/>' % c)
+        return vne_svg('die20' + c[1:], 200, 200, '<path d="M 100 6 L 182 53 L 182 147 L 100 194 L 18 147 L 18 53 Z" fill="#2b3350" stroke="%s" stroke-width="7"/><path d="M 100 44 L 150 132 L 50 132 Z" fill="#3a4670" stroke="%s" stroke-width="4"/><path d="M 100 6 L 100 44 M 182 53 L 100 44 L 18 53 M 182 53 L 150 132 L 182 147 M 18 53 L 50 132 L 18 147 M 50 132 L 100 194 L 150 132" fill="none" stroke="%s" stroke-width="4"/>' % (c, c, c))
+    class VNERollView(VNEMgView):
+        tick = staticmethod(vne_rl_tick)
+        def size(self):
+            return int(config.screen_width * 0.5), int(config.screen_height * 0.3)
+        def act(self, ev, x, y, pg):
+            return False
+        def render(self, w, h, at, sat):
+            import random
+            st, (acc, ok, bad) = self.st, self.cols
+            w, h = self.size()
+            rv = renpy.Render(w, h)
+            die = VNE_ROLLS[st['r']][1]
+            # ряды кубиков: при преимуществе или помехе их два, лишний бледнее
+            groups = st['v'] or [(None,) * (2 if die == '2d6' else 1)] * (1 if VNE_ROLLS[st['r']][4] == 'none' else 2)
+            spin = st['t0'] is not None and st['res'] is None
+            size = h * 0.82 if len(groups) * len(groups[0]) < 3 else h * 0.6
+            n, x = sum(len(g) for g in groups), 0
+            step = size * 1.12
+            x = w / 2.0 - step * (n - 1) / 2.0 - (size * 0.2 if len(groups) > 1 else 0)
+            for gi, g in enumerate(groups):
+                dull = st['res'] is not None and gi != st['use']
+                for a in g:
+                    col = "#5a6070" if dull else acc if st['res'] is None else ok if st['res'] > 0 else bad
+                    rot = (st['clk'] - st['t0']) * 620 % 360 if spin else None
+                    j = random.uniform(-6, 6) if spin else 0
+                    self.pic(rv, vne_rl_die(die, col), x + j, h / 2.0 - j, size, size, rot)
+                    s = "?" if a is None else str(random.randint(1, 100 if die == 'pct' else 6 if die == '2d6' else 20) if spin else a)
+                    self.txt(rv, s, x, h / 2.0 - size * (0.19 if die == '2d6' else 0.135), int(size * (0.32 if die == '2d6' else 0.24 if len(s) < 3 else 0.19)), "#22252c" if die == '2d6' else "#ffffff")
+                    x += step
+                x += size * 0.4
+            renpy.redraw(self, 0)
+            return rv`.split("\n").slice(1));
+      out.push("");
+      out.push('screen vne_mg_roll(i, snd=True, bg=None):');
+      for (const l of ["modal True", "zorder 150",
+        "default st = vne_rl_new(i, snd)", "$ q = VNE_ROLLS[i]",
+        "if bg:", `    add Transform(bg, xysize=(${W}, ${H}))`, 'add Solid("#000000aa")',
+        "button:", `    xysize (${W}, ${H}) background None`, '    action (Return(st["res"]) if st["res"] is not None else Function(vne_rl_skip, st))',
+        "frame:", `    align (0.5, 0.46) padding (36, 26) xminimum int(${W} * 0.5)`, '    background Solid("#1e2026f2")',
+        "    vbox:", "        spacing 14 xfill False",
+        '        text q[0] size 38 color "#ffd27a" xalign 0.5',
+        '        text (("Нужно выбросить не больше %d" % (q[2] + st["plus"])) if q[1] == "pct" else "Сложность: %d" % q[2]) size 26 color "#ffffff" xalign 0.5',
+        '        add VNERollView(st, ("#ffd27a", "#7affb0", "#ff7a7a")) xalign 0.5',
+        '        if q[4] != "none":', '            text ("Преимущество: засчитан лучший бросок" if q[4] == "adv" else "Помеха: засчитан худший бросок") size 22 color "#c8ccd8" xalign 0.5',
+        '        if st["m"]:', "            hbox:", `                spacing 24 xalign 0.5 box_wrap True xmaximum int(${W} * 0.6)`,
+        '                for nm, n in st["m"]:', '                    text ("%s %s%d" % (nm, "+" if n >= 0 else "−", abs(n))) size 24 color ("#7affb0" if n > 0 else "#ff7a7a" if n < 0 else "#c8ccd8")',
+        '        if st["res"] is None:',
+        '            text ("Шанс успеха: %d%%" % st["p"]) size 24 color "#c8ccd8" xalign 0.5',
+        '            textbutton "Бросить" style "vne_mg_btn" xalign 0.5 action Function(vne_rl_go, st) sensitive st["roll"] is None',
+        "        else:",
+        '            text (("%d" % st["roll"]) if q[1] == "pct" else "%d %s %d = %d" % (st["roll"], "+" if st["plus"] >= 0 else "−", abs(st["plus"]), st["roll"] + st["plus"])) size 26 color "#ffffff" xalign 0.5',
+        '            text {2: "Критический успех!", 1: "Успех!", 0: "Провал", -1: "Критический провал"}[st["res"]] size 40 color ("#7affb0" if st["res"] > 0 else "#ff7a7a") xalign 0.5',
+        'if st["roll"] is None:', '    key "K_RETURN" action Function(vne_rl_go, st)', '    key "K_SPACE" action Function(vne_rl_go, st)',
+        'elif st["res"] is not None:', '    key "K_RETURN" action Return(st["res"])', '    key "K_SPACE" action Return(st["res"])']) emit(1, l);
+      out.push("");
+    }
+    if (giftUsed) {
+      out.push("default vne_gifted = {}");
+      out.push("default vne_gift_known = {}");
+      out.push("default vne_gi = None");
+      out.push('default vne_gd = "none"');
+      out.push("");
+      const noGift = items.filter(it => it.gift === false);
+      out.push("init python:");
+      emit(1, `VNE_GIFT_NO = set([${noGift.map(it => py(itemKey(it))).join(", ")}])`);
+      emit(1, `VNE_GIFTS = {${giftChars.map(c => `${py(charVar[c.id])}: {${items.filter(it => (((c.gifts || {}).items || {})[it.id] || {}).deg).map(it => `${py(itemKey(it))}: ${py(c.gifts.items[it.id].deg)}`).join(", ")}}`).join(", ")}}`);
+      out.push(...String.raw`
+    VNE_GIFT_WORD = {'love': ("обожает", "#ff9fc8"), 'like': ("нравится", "#7affb0"), 'ok': ("всё равно", "#c8ccd8"), 'bad': ("не нравится", "#ff7a7a"), 'no': ("не возьмёт", "#ff7a7a")}
+    def vne_gift_left(who, n):
+        # сколько подарков ещё можно сегодня
+        day = getattr(renpy.store, 'vne_day', 1)
+        d, k = renpy.store.vne_gifted.get(who, (day, 0))
+        return 1 if n <= 0 else n - (k if d == day else 0)
+    def vne_gift_give(who, item):
+        # итог подарка; предмет уходит из сумки, если его взяли
+        deg = VNE_GIFTS[who].get(item, 'ok')
+        known = dict(renpy.store.vne_gift_known)
+        known[(who, item)] = deg
+        renpy.store.vne_gift_known = known
+        if deg != 'no':
+            vne_take(item, 1)
+            day = getattr(renpy.store, 'vne_day', 1)
+            d, k = renpy.store.vne_gifted.get(who, (day, 0))
+            g = dict(renpy.store.vne_gifted)
+            g[who] = (day, (k if d == day else 0) + 1)
+            renpy.store.vne_gifted = g
+        return deg`.split("\n").slice(1));
+      out.push("");
+      out.push('screen vne_mg_gift(who, title=""):');
+      for (const l of ["modal True", "zorder 150",
+        "$ have = [k for k in VNE_ITEMS if vne_inv.get(k, 0) > 0 and k not in VNE_GIFT_NO]",
+        'add Solid("#000000c0")', "use vne_mg_top(title)",
+        "frame:", `    xalign 0.5 yalign 0.5 padding (30, 24) xmaximum int(${W} * 0.84)`, '    background Solid("#1e2026f2")',
+        "    vbox:", "        spacing 16",
+        "        if not have:", '            text "В сумке нет ничего, что можно подарить." size 26 color "#c8ccd8" xalign 0.5',
+        "        viewport:", `            draggable True mousewheel True xsize max(420, min(int(${W} * 0.8), len(have) * 194 - 14)) ysize min(int(${H} * 0.66), max(1, (len(have) * 194 + int(${W} * 0.8) - 1) // int(${W} * 0.8)) * 244)`,
+        "            hbox:", `                box_wrap True spacing 14 box_wrap_spacing 14 xalign 0.5 xmaximum int(${W} * 0.8)`,
+        "                for k in have:",
+        "                    $ nm, ic, ds = VNE_ITEMS[k]", "                    $ kn = vne_gift_known.get((who, k))",
+        "                    button:", "                        xysize (180, 230) padding (8, 10)",
+        '                        background Solid("#2a2d38")', '                        hover_background Solid("#3d4256")',
+        "                        action Return(k)",
+        "                        has vbox", "                        spacing 6 xalign 0.5 yalign 0.5",
+        "                        if ic:", '                            add Transform(ic, xysize=(110, 110), fit="contain") xalign 0.5',
+        "                        else:", "                            fixed:", "                                xysize (110, 110) xalign 0.5", '                                text nm[:1].upper() size 64 color "#ffd27a" align (0.5, 0.5)',
+        '                        text (nm + (" ×%d" % vne_inv[k] if vne_inv[k] > 1 else "")) size 22 color "#ffffff" xalign 0.5 text_align 0.5 xmaximum 164',
+        "                        if kn:", "                            text VNE_GIFT_WORD[kn][0] size 18 color VNE_GIFT_WORD[kn][1] xalign 0.5",
+        'textbutton "Не дарить" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96']) emit(1, l);
+      out.push("");
+    }
     // оформление из «Интерфейс → Мини-игры»: подменяем цвета и фоны в экранах выше
     let kind = "", MG0 = MG;
     for (let i = mgFrom; i < out.length; i++) {
@@ -3684,8 +4475,8 @@ init python:
         l = l.replace(/^(\s*use vne_mg_top\(.*)\)\s*$/, (_, a) => `${a}, tc="${mc("title")}", ts=${Math.max(10, Math.floor(num(MG.titleSize, 40)))}, tx="${mc("text")}", tb="${mc("bad")}")`);
       }
       if (["torn", "pipes", "puzzle"].includes(kind)) l = l.replace('add Solid("#15161cf4")', `add ${backOf(kind)}`);
-      if (["code", "timing", "qte", "memory", "cipher", "lock", "radio", "mash"].includes(kind)) l = l.replace('add Solid("#000000aa")', (MG.images || {})[kind] || MG.backImage ? `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${backOf(kind)})\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")`);
-      if (kind === "present") l = l.replace('add Solid("#000000c0")', (MG.images || {}).present || MG.backImage ? `add ${backOf("present")}\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), 75)}")`);
+      if (["code", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "rune", "cook", "roll"].includes(kind)) l = l.replace('add Solid("#000000aa")', (MG.images || {})[kind] || MG.backImage ? `add (Transform(bg, xysize=(${W}, ${H})) if bg else ${backOf(kind)})\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")`);
+      if (kind === "present" || kind === "gift") l = l.replace('add Solid("#000000c0")', (MG.images || {})[kind] || MG.backImage ? `add ${backOf(kind)}\n    add Solid("${hexA(mc("back"), MG.dim === "" ? 67 : MG.dim)}")` : `add Solid("${hexA(mc("back"), 75)}")`);
       if (kind === "code") l = l.replace(/"#0b0c10"/, `"${mc("display")}"`);
       if (kind === "board") l = l.replace('"#6b4c33"', `"${mc("boardBg")}"`).replace(/"#f3ead2"|"#fff8e4"/g, `"${mc("card")}"`).replace(/"#d33a2c"|"#b52a1f"/g, `"${mc("thread")}"`);
       l = l.replace('background Solid("#1e2026f2")', `background ${panelBg}`)
@@ -3724,7 +4515,7 @@ init python:
     const BI_KINDS = ["heal", "mp", "dmg", "all"];
     out.push("default vne_bt = None");
     out.push('default vne_bres = ""');
-    if (!scenes.some(s => (s.lines || []).some(l => l.type === "game"))) out.push("default vne_won = False");
+    if (!mgOn) out.push("default vne_won = False");
     out.push(`default vne_skills = set([${skills.filter(x => x.start).map(x => py(skillKey(x))).join(", ")}])`);
     out.push("");
     out.push("init python:");
@@ -4960,8 +5751,10 @@ init python:
           if (l.type === "jump") r.push(l.target);
           if (l.type === "phone" && l.mode !== "notify") for (const q of l.replies || []) r.push(q.target);
           if (l.type === "battle") r.push(l.win, l.lose, l.flee !== false ? l.fleeTo : null);
-          if (l.type === "game") r.push(l.win, l.lose, ...(l.kind === "lock" || l.kind === "radio" ? [l.needTo] : []), ...(l.kind === "touch" ? (l.objs || []).map(o => o.goto) : []));
-          if (l.type === "choice") { for (const o of l.options || []) r.push(o.target); if (Number(l.timer) > 0) r.push(l.timeoutTo); }
+          if (l.type === "game") r.push(l.win, l.lose, ...(gameGated(l.kind) ? [l.needTo] : []), ...(l.kind === "touch" ? (l.objs || []).map(o => o.goto) : []));
+          if (l.type === "roll") r.push(l.win, l.lose, l.critWin, l.critLose);
+          if (l.type === "gift") r.push(...Object.values(l.to || {}));
+          if (l.type === "choice") { for (const o of l.options || []) r.push(o.target, o.roll ? o.failTo : null); if (Number(l.timer) > 0) r.push(l.timeoutTo); }
         }
         return r;
       };
@@ -5649,11 +6442,25 @@ init python:
           const body = o => {
             if (o.code) emit(3, `$ ${o.code}`);
             const t = o.target ? target(o.target, where) : null;
+            if (o.roll) {
+              const f = o.failTo ? target(o.failTo, where) : null;
+              for (const x of rollCall(o.roll)) emit(3, x);
+              if (t) { emit(3, "if vne_won:"); emit(4, `jump ${t}`); }
+              if (o.roll.once || f) {
+                emit(3, "if not vne_won:");
+                if (o.roll.once) emit(4, `$ vne_rl_failed.add(${py(o.roll.id || o.text)})`);
+                if (f) emit(4, `jump ${f}`);
+              }
+              if (!t || !f) allJump = false;
+              return;
+            }
             if (t) emit(3, `jump ${t}`);
             else { if (!o.code) emit(3, "pass"); allJump = false; }
           };
           for (const o of opts) {
-            emit(2, `${str(o.text || "…")}${String(o.cond || "").trim() ? " if " + fixCond(o.cond) : ""}:`);
+            const cs = [String(o.cond || "").trim() ? fixCond(o.cond) : "", o.roll?.once ? `${py(o.roll.id || o.text)} not in vne_rl_failed` : ""].filter(Boolean);
+            const hint = o.roll && o.roll.show !== false ? ` {size=*0.8}([vne_rl_lbl(${rolls.indexOf(o.roll)})]){/size}` : "";
+            emit(2, `${str((o.text || "…") + hint)}${cs.length ? " if " + (cs.length > 1 ? `(${cs[0]}) and ${cs[1]}` : cs[0]) : ""}:`);
             body(o);
           }
           if (secs > 0 && opts.length) {
@@ -5663,6 +6470,50 @@ init python:
             else body({ target: ln.timeoutTo, code: "" });
           }
           terminated = allJump;
+          break;
+        }
+        case "roll": {
+          for (const x of rollCall(ln)) emit(1, x);
+          const T = id => id ? target(id, where) : null, w = T(ln.win), l = T(ln.lose), cw = T(ln.critWin), cl = T(ln.critLose);
+          const okS = String(ln.okSay || "").trim(), noS = String(ln.noSay || "").trim();
+          if (cw) { emit(1, "if vne_rl_res == 2:"); emit(2, `jump ${cw}`); }
+          if (cl) { emit(1, "if vne_rl_res == -1:"); emit(2, `jump ${cl}`); }
+          if (w || okS) { emit(1, "if vne_won:"); if (okS) emit(2, str(okS)); if (w) emit(2, `jump ${w}`); }
+          if (l || noS) { emit(1, w || okS ? "else:" : "if not vne_won:"); if (noS) emit(2, str(noS)); if (l) emit(2, `jump ${l}`); }
+          if (w && l) terminated = true;
+          break;
+        }
+        case "gift": {
+          const ch = chars.find(x => x.id === ln.char);
+          if (!ch) { warnings.push(`${where}: в команде «Подарок» не выбран персонаж.`); break; }
+          if (!items.length) { warnings.push(`${where}: в игре нет предметов — дарить нечего.`); break; }
+          const G = ch.gifts || {}, key = py(charVar[ch.id]), n = Math.max(0, Math.floor(num(G.day)));
+          const sayG = (ind, deg, text) => { const e = String((G.emo || {})[deg] || "").trim(); emit(ind, `${charVar[ch.id]}${e && String(ch.image || "").trim() ? " " + e : ""} ${str(text)}`); };
+          emit(1, "$ vne_gi, vne_gd = None, \"none\"");
+          emit(1, `if vne_gift_left(${key}, ${n}) > 0:`);
+          emit(2, "$ vne_mg_begin()");
+          emit(2, `call screen vne_mg_gift(who=${key}, title=${py(ln.title || `Подарок: ${ch.name || ch.var}`)})`);
+          emit(2, "$ vne_mg_end()");
+          emit(2, "$ vne_gi = _return or None");
+          emit(2, `$ vne_gd = vne_gift_give(${key}, vne_gi) if vne_gi else "none"`);
+          emit(1, "else:"); sayG(2, "full", String(G.fullSay || "").trim() || "Хватит на сегодня подарков, правда!");
+          emit(1, '$ vne_won = vne_gd not in ("none", "no")');
+          const gv = G.stat && statVar[G.stat];
+          if (G.stat && !gv) warnings.push(`Подарки «${ch.name}»: выбранный стат удалён.`);
+          GIFT_DEGS.forEach(([deg, , val, say], i) => {
+            emit(1, `${i ? "elif" : "if"} vne_gd == ${py(deg)}:`);
+            const v = String((G.vals || {})[deg] ?? "").trim() === "" ? val : num(G.vals[deg]);
+            if (gv && v) emit(2, relStats.some(s => s.id === G.stat) ? `$ vne_rel(${py(gv)}, "+", ${v})` : `$ ${gv} += ${v}`);
+            const own = items.filter(it => { const q = (G.items || {})[it.id] || {}; return (q.deg || "ok") === deg && String(q.say || "").trim(); });
+            own.forEach((it, k) => { emit(2, `${k ? "elif" : "if"} vne_gi == ${py(itemKey(it))}:`); sayG(3, deg, G.items[it.id].say); });
+            if (own.length) emit(2, "else:");
+            sayG(own.length ? 3 : 2, deg, String((G.say || {})[deg] || "").trim() || say);
+            const t = (ln.to || {})[deg] ? target(ln.to[deg], where) : null;
+            if (t) emit(2, `jump ${t}`);
+          });
+          const tn = (ln.to || {}).none ? target(ln.to.none, where) : null;
+          if (tn) { emit(1, "else:"); emit(2, `jump ${tn}`); }
+          terminated = GIFT_DEGS.every(d => (ln.to || {})[d[0]] && labelOf[ln.to[d[0]]]) && !!tn;
           break;
         }
         case "if": {
@@ -5679,7 +6530,7 @@ init python:
           break;
         }
         case "game": {
-          const k = ["code", "find", "puzzle", "present", "board", "search", "pipes", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "touch"].includes(ln.kind) ? ln.kind : "code";
+          const k = ["code", "find", "puzzle", "present", "board", "search", "pipes", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "touch", "rune", "cook"].includes(ln.kind) ? ln.kind : "code";
           const common = `title=${py(ln.title || "")}, cancel=${ln.cancel === false ? "False" : "True"}`;
           let call = null;
           const need = [], gotos = [], mgStart = out.length; // условия входа и переходы прямо из игры
@@ -5690,7 +6541,22 @@ init python:
           };
           const bgArg = `bg=${ln.bg ? py(ln.bg) : "None"}`;
           const N = (v, d, lo, hi) => Math.max(lo, Math.min(hi, num(v === "" || v == null ? d : v, d)));
-          if (k === "timing") {
+          const lightArg = ln.light ? `, light=(${(N(ln.lightR, 18, 5, 60) / 100).toFixed(3)}, ${(N(ln.dark, 96, 30, 100) / 100).toFixed(2)})` : "";
+          if (k === "rune") {
+            const pts = runePts(ln);
+            if (pts.length < 2) { skipGame(`в «Рисовании знака» не нарисован свой знак`); break; }
+            call = `call screen vne_mg_rune(pts=[${pts.map(p => `(${p.map(v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(3)).join(", ")})`).join(", ")}], tol=${(N(ln.tol, 5, 1, 20) / 100).toFixed(3)}, need=${Math.floor(N(ln.score, 70, 1, 100))}, tries=${Math.floor(N(ln.tries, 3, 0, 99))}, limit=${Math.floor(N(ln.limit, 0, 0, 3600))}, memory=${ln.byHeart ? N(ln.memory, 3, 0.5, 60) : 0}, snd=${ln.sound === false ? "False" : "True"}, ${common}, ${bgArg})`;
+          } else if (k === "cook") {
+            const ings = cookIngs(ln, items), steps = (ln.steps || []).map(s => ({ s, a: COOK_ACTS.find(x => x[0] === s.act) || COOK_ACTS[0] }));
+            const bad = steps.findIndex(({ s, a }) => a[2] && !ings.some(q => q.id === s.ing));
+            if (!steps.length) { skipGame(`в «Рецепте» нет ни одного шага`); break; }
+            if (bad >= 0) { skipGame(`в «Рецепте» у шага ${bad + 1} не выбран продукт`); break; }
+            const esc = t => py(String(t || "").replace(/\[/g, "[[").replace(/\{/g, "{{"));
+            const uses = q => steps.filter(({ s, a }) => a[2] && s.ing === q.id).length;
+            const acts = COOK_ACTS.map(a => a[0]).filter(a => ln.allTools || steps.some(x => x.a[0] === a));
+            for (const q of ings) if (q.it && uses(q)) need.push(uses(q) > 1 ? `vne_has(${py(itemKey(q.it))}, ${uses(q)})` : `vne_has(${py(itemKey(q.it))})`);
+            call = `call screen vne_mg_cook(steps=[${steps.map(({ s, a }) => `(${py(a[0])}, ${a[2] ? ings.findIndex(q => q.id === s.ing) : "None"}, ${N(s.n, a[4] || 1, 1, 60)}, ${s.dir === "cw" || s.dir === "ccw" ? py(s.dir) : "None"}, ${esc(cookText(s, ings))})`).join(", ")}], ings=[${ings.map(q => `(${esc(q.name)}, ${q.img ? py(q.img) : "None"}, ${q.it ? py(itemKey(q.it)) : "None"})`).join(", ")}], tools=[${acts.map(py).join(", ")}], theme=${py(["pot", "glass"].includes(ln.theme) ? ln.theme : "cauldron")}, color=${py(/^#[0-9a-f]{6}$/i.test(ln.color || "") ? ln.color : "#6fd19a")}, guide=${py(["book", "none"].includes(ln.guide) ? ln.guide : "list")}, note=${esc(ln.note)}, mistakes=${String(ln.mistakes ?? "").trim() === "" ? "None" : Math.max(0, Math.floor(num(ln.mistakes)))}, minq=${Math.floor(N(ln.score, 0, 0, 100))}, limit=${Math.floor(N(ln.limit, 0, 0, 3600))}, snd=${ln.sound === false ? "False" : "True"}, ${common}, ${bgArg})`;
+          } else if (k === "timing") {
             call = `call screen vne_mg_timing(zone=${(N(ln.zone, 15, 3, 60) / 100).toFixed(3)}, speed=${N(ln.speed, 1.5, 0.3, 5)}, hits=${Math.floor(N(ln.hits, 1, 1, 20))}, tries=${Math.floor(N(ln.tries, 3, 0, 99))}, ${common}, ${bgArg})`;
           } else if (k === "qte") {
             const mode = ["arrows", "letters", "click"].includes(ln.mode) ? ln.mode : "arrows";
@@ -5786,13 +6652,13 @@ init python:
               const it = o.item && items.find(x => x.id === o.item);
               return `(${esc(o.name || "место " + (i + 1))}, ${f(o.x)}, ${f(o.y)}, ${f(o.w)}, ${f(o.h)}, ${o.img ? py(o.img) : "None"}, ${esc(o.say || "")}, ${it ? py(itemKey(it)) : "None"}${zonePoly(o) ? `, ${o.key ? "True" : "False"}, ${zonePoly(o)}` : o.key ? ", True" : ""})`;
             });
-            call = `call screen vne_mg_search(bg=${py(ln.bg)}, objs=[${list.join(", ")}], ${common}, glow=${ln.glow === false ? "False" : "True"})`;
+            call = `call screen vne_mg_search(bg=${py(ln.bg)}, objs=[${list.join(", ")}], ${common}, glow=${ln.glow === false ? "False" : "True"}${lightArg})`;
           } else if (k === "find") {
             const objs = (ln.objs || []).filter(o => num(o.w) > 0 && num(o.h) > 0);
             if (!ln.bg || !objs.length) { skipGame(`в «Поиске предметов» нет картинки или предметов`); break; }
             const f = v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4);
             const list = objs.map((o, i) => `(${py(String(o.name || "предмет " + (i + 1)).replace(/\[/g, "[[").replace(/\{/g, "{{"))}, ${f(o.x)}, ${f(o.y)}, ${f(o.w)}, ${f(o.h)}, ${o.img ? py(o.img) : "None"}${zonePoly(o) ? ", " + zonePoly(o) : ""})`);
-            call = `call screen vne_mg_find(bg=${py(ln.bg)}, objs=[${list.join(", ")}], limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common}, showlist=${ln.showList === false ? "False" : "True"})`;
+            call = `call screen vne_mg_find(bg=${py(ln.bg)}, objs=[${list.join(", ")}], limit=${Math.max(0, Math.floor(num(ln.limit)))}, ${common}, showlist=${ln.showList === false ? "False" : "True"}${lightArg})`;
           } else {
             if (!ln.image) { skipGame(`у пазла не выбрана картинка`); break; }
             const cl = v => Math.max(2, Math.min(8, Math.floor(num(v, 3))));
@@ -5808,7 +6674,7 @@ init python:
           }
           // «условие взлома»: не выполнено — игра не начинается
           let gate = null, tDeny = null;
-          if (k === "lock" || k === "radio") {
+          if (gameGated(k)) {
             if (ln.need && (ln.need.conds || []).length) {
               const r = ifCond(ln.need, project);
               for (const p of r.problems) warnings.push(`${where}: в условии мини-игры ${p}.`);
@@ -6192,14 +7058,15 @@ init python:
     for (const o of origin) o[0] = fix(o[0]);
   }
   // звуки новых мини-игр (сервер кладёт их в game/audio)
+  const mgRolls = allLines.flatMap(l => l.type === "roll" ? [l] : l.type === "choice" ? (l.options || []).map(o => o.roll).filter(Boolean) : []).some(r => r.sound !== false);
   const mgUsed = scenes.flatMap(s => (s.lines || []).filter(l => l.type === "game" && l.sound !== false));
-  const sounds = [...new Set(mgUsed.flatMap(l => l.kind === "lock" ? (l.type2 === "term" ? ["key", "deny", "ok"] : ["pin", "click", "snap", "open"]) : l.kind === "radio" ? ["noise", "ok"] : l.kind === "mash" ? ["key", "ok"] : []))];
+  const sounds = [...new Set(mgUsed.flatMap(l => l.kind === "lock" ? (l.type2 === "term" ? ["key", "deny", "ok"] : ["pin", "click", "snap", "open"]) : l.kind === "radio" ? ["noise", "ok"] : l.kind === "mash" ? ["key", "ok"] : l.kind === "rune" ? ["ok", "deny"] : l.kind === "cook" ? ["key", "deny", "click", "ok", "pin"] : []).concat(mgRolls ? ["pin", "ok", "deny"] : []))];
   return { blips, sounds, code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf, deadLines, openEnds };
 }
 
 const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, RUNES, runePts, COOK_ACTS, cookIngs, cookText, ROLL_DICE, ROLL_HOW, GIFT_DEGS, gameGated, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

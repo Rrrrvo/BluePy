@@ -56,7 +56,7 @@ const TYPES = {
   say: "Реплика", bg: "Фон", show: "Показать", hide: "Скрыть", music: "Музыка", sound: "Звук",
   choice: "Выбор", if: "Условие", jump: "Переход", stat: "Стат", time: "Время", map: "Карта", set: "Переменная",
   hud: "HUD", pause: "Пауза", raw: "Код Ren'Py", end: "Конец",
-  item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
+  roll: "Проверка навыка", gift: "Подарок", item: "Предмет", shop: "Магазин", quest: "Задание", note: "Блокнот",
   fx: "Эффект", input: "Ввод имени", ambient: "Фоновый звук", credits: "Титры",
   battle: "Бой", skill: "Способность", ach: "Достижение", phone: "Телефон", outfit: "Одежда", codex: "Энциклопедия", profile: "Профиль", chapter: "Глава", weather: "Погода", cam: "Камера", filter: "Фильтр", video: "Видео",
   game: "Мини-игра", "game:code": "Кодовый замок", "game:find": "Поиск предметов", "game:puzzle": "Пазл",
@@ -345,13 +345,15 @@ function edgesOf(s) {
       if (l.lose) res.push({ to: l.lose, label: "✘ поражение", cond: true });
       if (l.fleeTo && l.flee !== false) res.push({ to: l.fleeTo, label: "↩ побег", cond: true });
     }
+    if (l.type === "roll") for (const [k, t] of [["win", "🎲 успех"], ["lose", "🎲 провал"], ["critWin", "✨ крит. успех"], ["critLose", "💀 крит. провал"]]) if (l[k]) res.push({ to: l[k], label: t, cond: true });
+    if (l.type === "gift") for (const [k, v] of Object.entries(l.to || {})) if (v) res.push({ to: v, label: "🎁 " + (k === "none" ? "не подарил" : VNGen.GIFT_DEGS.find(d => d[0] === k)?.[1] || ""), cond: true });
     if (l.type === "game") {
       if (l.win) res.push({ to: l.win, label: "✔ " + (GAME_KINDS[l.kind]?.name || "игра"), cond: true });
       if (l.lose) res.push({ to: l.lose, label: "✘ проигрыш", cond: true });
-      if ((l.kind === "lock" || l.kind === "radio") && l.needTo && (l.need || l.pickItem)) res.push({ to: l.needTo, label: "🔑 нельзя", cond: true });
+      if (VNGen.gameGated(l.kind) && l.needTo && (l.need || l.pickItem || l.kind === "cook")) res.push({ to: l.needTo, label: "🔑 нельзя", cond: true });
       if (l.kind === "touch") for (const o of l.objs || []) if (o.goto) res.push({ to: o.goto, label: "👆 " + (o.name || ""), cond: true });
     }
-    if (l.type === "choice") for (const o of l.options || []) if (o.target) res.push({ to: o.target, label: o.text, cond: !!o.cond });
+    if (l.type === "choice") for (const o of l.options || []) { if (o.target) res.push({ to: o.target, label: o.roll ? "🎲 " + o.text : o.text, cond: !!(o.cond || o.roll) }); if (o.roll && o.failTo) res.push({ to: o.failTo, label: "✘ " + o.text, cond: true }); }
     if (l.type === "choice" && Number(l.timer) > 0 && (l.timeout === "" || l.timeout == null) && l.timeoutTo) res.push({ to: l.timeoutTo, label: "⏱ промолчал", cond: true });
   }
   return res;
@@ -772,6 +774,10 @@ function lineBody(l, idx, s) {
       return ifEditor(l);
     case "game":
       return gameEditor(l);
+    case "roll":
+      return rollLineEditor(l);
+    case "gift":
+      return giftLineEditor(l);
     case "battle":
       return battleLineEditor(l);
     case "phone":
@@ -973,10 +979,11 @@ function lineBody(l, idx, s) {
         ...l.options.map((o, oi) => h("div", { class: "opt" },
           h("div", { class: "row" }, inp(o, "text", { placeholder: `Вариант ${oi + 1}`, class: "spell" }),
             h("button", { class: "mini fixed danger", title: "Удалить вариант", onclick: () => { l.options.splice(oi, 1); changed(true); } }, "✕")),
-          h("div", { class: "row" }, sceneSelect(o, "target")),
+          h("div", { class: "row" }, o.roll ? h("span", { class: "fixed muted" }, "✔ Успех →") : null, sceneSelect(o, "target")),
           h("div", { class: "row" },
             inp(o, "cond", { placeholder: "показывать если…", style: "font-family:var(--mono)" }),
-            inp(o, "code", { placeholder: "при выборе: $ …", style: "font-family:var(--mono)" })))),
+            inp(o, "code", { placeholder: "при выборе: $ …", style: "font-family:var(--mono)" })),
+          ...rollOption(o))),
         h("button", { onclick: () => { l.options.push({ text: "", target: "", cond: "", code: "" }); changed(true); } }, "+ вариант"),
         h("div", { class: "row" },
           h("span", { class: "fixed muted" }, "⏱ На время"),
@@ -1009,6 +1016,7 @@ function newLine(type) {
     if: { conds: [{ what: P.stats[0] ? "s:" + P.stats[0].id : "day", op: ">", val: "" }], join: "and", then: "", else: "" }, set: { code: "" }, pause: { seconds: "" }, raw: { code: "" }, end: {},
     stat: { stat: P.stats[0]?.id || "", op: "+", value: "1" }, time: { mode: "advance", n: "1", period: 0 },
     map: { map: P.maps[0]?.id || "" }, hud: { visible: true },
+    roll: { ...rollNew(), win: "", lose: "", okSay: "", noSay: "", bg: "" }, gift: { char: (P.characters.find(c => c.gifts) || P.characters.find(c => P.stats.some(s => s.owner === c.id)) || P.characters[0])?.id || "", title: "", to: {} },
     item: { item: P.items[0]?.id || "", op: "give", n: "1" }, shop: { shop: P.shops[0]?.id || "" },
     quest: { quest: P.quests[0]?.id || "", state: "active" },
     note: { note: "", op: "add" },
@@ -1123,11 +1131,11 @@ const CMD_GROUPS = [
   { name: "Режиссура", items: ["cam", "filter", "video", "weather", "fx"] },
   { name: "Главы", module: "chapters", items: ["chapter"] },
   { name: "Звук", items: ["music", "ambient", "sound"] },
-  { name: "Логика и переходы", items: ["if", "jump", "set", "end"] },
+  { name: "Логика и переходы", items: ["if", "roll", "jump", "set", "end"] },
   { name: "Мини-игры", items: ["game"] },
   { name: "Симулятор", module: "sim", items: ["stat", "time", "hud"] },
   { name: "Карты", module: "maps", items: ["map"] },
-  { name: "Предметы и магазин", module: "items", items: ["item", "shop"] },
+  { name: "Предметы и магазин", module: "items", items: ["item", "gift", "shop"] },
   { name: "Задания и блокнот", module: "quests", items: ["quest", "note"] },
   { name: "Бои", module: "battle", items: ["battle", "skill"] },
   { name: "Достижения", module: "extras", items: ["ach"] },
@@ -1142,7 +1150,8 @@ const CMD_HINT = {
   set: "изменить переменную", end: "закончить ветку (выход в меню)", stat: "прибавить или отнять стат",
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", cam: "приблизить лицо, провести по фону, покачать", filter: "воспоминание, чёрно-белый, размытый фон", video: "ролик на весь экран или живой фон", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
-  game: "взлом, замок, поиск предметов, обыск, касания, кликер, радио, пазл, улики, нажатия, шифр — вид выбирается внутри",
+  roll: "бросок кубика d20, 2d6 или проценты: успех или провал, как в D&D", gift: "подарить персонажу предмет из сумки",
+  game: "рецепт и зелье, рисование знака, взлом, замок, поиск предметов, обыск, фонарик, касания, кликер, радио, пазл, улики, нажатия, шифр — вид выбирается внутри",
   battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", outfit: "переодеть персонажа: дальше все его эмоции — в этом наряде", chapter: "заставка «Глава 2. Название»; глава появится в меню «Главы»", weather: "дождь, снег, сакура, листья, светлячки поверх сцены", codex: "открыть запись энциклопедии", profile: "открыть профиль персонажа или новый факт о нём", ach: "выдать игроку достижение", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
@@ -1325,12 +1334,14 @@ function deleteScene(id) {
     if (l.type === "if") { if (l.then === id) l.then = ""; if (l.else === id) l.else = ""; }
     if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.needTo === id) l.needTo = ""; for (const o of l.objs || []) if (o.goto === id) o.goto = ""; }
     if (l.type === "choice" && l.timeoutTo === id) l.timeoutTo = "";
+    if (l.type === "roll") for (const k of ["win", "lose", "critWin", "critLose"]) if (l[k] === id) l[k] = "";
+    if (l.type === "gift") for (const k in l.to || {}) if (l.to[k] === id) l.to[k] = "";
     if (l.type === "phone") for (const r of l.replies || []) if (r.target === id) r.target = "";
     if (l.type === "battle") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.fleeTo === id) l.fleeTo = ""; }
   }
   for (const c of P.characters) for (const e of c.schedule || []) if (e.target === id) e.target = "";
   for (const s of P.scenes) for (const l of s.lines) {
-    if (l.type === "choice") for (const o of l.options) if (o.target === id) o.target = "";
+    if (l.type === "choice") for (const o of l.options) { if (o.target === id) o.target = ""; if (o.failTo === id) o.failTo = ""; }
   }
   for (const m of P.maps) {
     for (const ev of m.events || []) if (ev.target === id) ev.target = "";
@@ -1387,7 +1398,9 @@ function ifText(l) {
   return parts.join(l.join === "or" ? " или " : " и ") || "?";
 }
 // условия внутри команды: у «Условия» — свои, у мини-игр — «условие взлома» и места касаний
-const condsOf = l => l.type === "if" ? l.conds || [] : l.type === "game" ? [l, ...(l.objs || [])].flatMap(x => x.need?.conds || []) : [];
+const condsOf = l => l.type === "if" ? l.conds || [] : l.type === "game" ? [l, ...(l.objs || [])].flatMap(x => x.need?.conds || []) : rollsOf(l).flatMap(r => (r.mods || []).flatMap(m => m.need?.conds || []));
+// все проверки навыка в команде: сама команда или варианты выбора
+const rollsOf = l => l.type === "roll" ? [l] : l.type === "choice" ? (l.options || []).map(o => o.roll).filter(Boolean) : [];
 function ifEditor(l, opts = {}) {
   l.conds ||= [];
   const branches = opts.branches !== false;

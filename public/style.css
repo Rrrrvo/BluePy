@@ -1001,3 +1001,14 @@ input.cond-ok { border-color: #4caf7a !important; }
 .cmd-menu [hidden] { display: none !important; } .cmd-menu { align-content: start; grid-auto-rows: max-content; }
 .v-form h2:not(:first-child) { margin-top: 18px; }
 #bottom.collapsed .tabs button.active { background: transparent; color: var(--muted); }
+/* рисование знака */
+.rn-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; }
+.rn-shapes button { display: grid; justify-items: center; gap: 2px; padding: 5px 3px; min-width: 0; } .rn-shapes button small { font-size: 10px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.rn-shapes button.on { outline: 2px solid var(--accent); background: #7aa2ff22; }
+.rn-svg { width: 44px; height: 44px; } .rn-svg polyline { fill: none; stroke: var(--rn, #ffd27a); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; } .rn-svg circle { fill: #fff; }
+.rn-plus { height: 44px; display: grid; place-items: center; font-size: 22px; }
+.rn-pad { width: 100%; max-width: 300px; aspect-ratio: 1; margin: 6px auto; background: #0b0c10; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; user-select: none; }
+.rn-pad .rn-svg { width: 100%; height: 100%; display: block; } .rn-pad .rn-svg polyline { stroke-width: 3; } .rn-pad .rn-svg circle { r: 3px; fill: #ffd27a; }
+.gifts .z-row { margin: 6px 0; } .gifts h3 { margin-top: 14px; }
+.opt .z-need { margin-top: 4px; }
+.gift-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 160px; gap: 6px 10px; align-items: center; } .gift-row > input { grid-column: 2 / 4; }
