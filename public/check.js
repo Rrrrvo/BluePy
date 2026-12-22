@@ -138,7 +138,7 @@ function releaseReport() {
   const raw = JSON.stringify(P).toLowerCase();
   const mb = n => (n / 1048576).toFixed(1) + " МБ";
   const spare = [...assets.images.filter(i => !/^images\/vne_/.test(i.rel) && !i.name.startsWith("face ") && !used.img.has(i.name) && !(i.name.includes(" ") && i.name.split(" ")[0] !== "bg" && usedTags.has(i.name.split(" ")[0])) && !usedTags.has(i.name) && !raw.includes(i.name)),
-    ...[...assets.audio, ...assets.video].filter(a => !/vne_blip_/.test(a.rel) && !raw.includes(a.rel.toLowerCase()))].filter(x => x.size);
+    ...[...assets.audio, ...assets.video].filter(a => !/vne_(blip|mg)_/.test(a.rel) && !raw.includes(a.rel.toLowerCase()))].filter(x => x.size);
   if (spare.length) add("info", "К сведению", `В редакторе нигде не используются ${plural(spare.length, "файл", "файла", "файлов")}, ${mb(spare.reduce((n, x) => n + x.size, 0))}: ${spare.sort((a, b) => b.size - a.size).slice(0, 5).map(x => x.rel.split("/").pop()).join(", ")}${spare.length > 5 ? "…" : ""}. Они тоже попадут в сборку`);
   const heavy = [...assets.images, ...assets.audio, ...assets.video.filter(v => v.size > 60 * 1048576)].filter(x => x.size > 8 * 1048576).sort((a, b) => b.size - a.size);
   if (heavy.length) add("info", "К сведению", `Тяжёлые файлы: ${heavy.slice(0, 5).map(x => `${x.rel.split("/").pop()} (${mb(x.size)})`).join(", ")}${heavy.length > 5 ? "…" : ""}`);

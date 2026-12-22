@@ -355,6 +355,11 @@ function storyCheck() {
         else if (k === "search" && !(l.objs || []).length) add("error", `${n}: в «Обыске» не отмечено ни одного места.`, s.id);
         if (k === "puzzle" && !l.image) add("error", `${n}: у пазла не выбрана картинка.`, s.id);
         else if (k === "puzzle" && l.mode === "torn" && !(l.torn && l.torn.src === l.image)) add("error", `${n}: порванный пазл ещё не порван — откройте сцену, куски сделаются сами.`, s.id);
+        if (k === "touch" && !l.bg) add("error", `${n}: в «Касаниях» не выбрана картинка.`, s.id);
+        else if (k === "touch" && !(l.objs || []).length) add("error", `${n}: в «Касаниях» не отмечено ни одного места.`, s.id);
+        if (k === "lock" && l.type2 === "term" && VNGen.hackWords(l).total < 2) add("error", `${n}: во «Взломе компьютера» нужно хотя бы два слова одной длины.`, s.id);
+        if (k === "radio" && !String(l.text || "").trim()) add("warn", `${n}: в «Поиске волны» не написано, что услышит игрок.`, s.id);
+        for (const x of [l, ...(l.objs || [])]) if (x.need && !VNGen.ifCond(x.need, P).code) add("error", `${n}: в мини-игре условие не настроено.`, s.id);
         if (k === "present" && !(l.right || []).some(id => P.items.some(x => x.id === id))) add("error", `${n}: в «Предъявить улику» не отмечена верная улика.`, s.id);
         if (k === "board" && ((l.cards || []).length < 2 || !(l.links || []).length)) add("error", `${n}: на доске улик нужно хотя бы 2 карточки и одна правильная связь.`, s.id);
       }
@@ -380,11 +385,11 @@ function storyCheck() {
   // то, что создано, но нигде не используется
   const lines = P.scenes.flatMap(s => s.lines);
   const codeText = lines.filter(l => l.type === "set" || l.type === "raw").map(l => l.code || "").join("\n");
-  for (const st of P.stats) if (!lines.some(l => l.type === "stat" && l.stat === st.id) && !codeText.includes(st.var)
+  for (const st of P.stats) if (!lines.some(l => l.type === "stat" && l.stat === st.id || l.type === "game" && (l.winStat === st.id || l.kind === "touch" && (l.objs || []).some(o => o.stat === st.id || o.dstat === st.id))) && !codeText.includes(st.var)
     && !(moduleOn("items") && P.shops.some(sh => sh.currency === st.id)))
     add("info", `Стат «${st.name || st.var}» нигде не меняется.`);
   if (moduleOn("items")) for (const it of P.items)
-    if (!(Number(it.start) > 0) && !lines.some(l => l.type === "item" && l.item === it.id && l.op !== "take") && !P.shops.some(sh => sh.items.some(r => r.item === it.id)))
+    if (!(Number(it.start) > 0) && !lines.some(l => l.type === "item" && l.item === it.id && l.op !== "take") && !lines.some(l => l.type === "game" && (l.winItem === it.id || l.kind === "search" && (l.objs || []).some(o => o.item === it.id))) && !P.shops.some(sh => sh.items.some(r => r.item === it.id)))
       add("info", `Предмет «${it.name}» игрок нигде не может получить.`);
   if (moduleOn("quests")) for (const q of P.quests) if (!lines.some(l => l.type === "quest" && l.quest === q.id && (l.state || "active") === "active"))
     add("info", `Задание «${q.name}» нигде не выдаётся.`);

@@ -586,7 +586,7 @@ function mgSection(redraw) {
       h("p", { class: "hint" }, "Без своего вида игра берёт кнопки, надписи и фон из «Общего вида». Детали труб и проводов настраиваются ниже."));
     if (!K.own) return h("section", { class: "v-form" }, pick, h("h2", {}, name), toggle,
       h("p", { class: "hint" }, `Сейчас «${name}» выглядит как «Общий вид». Включите галочку — и всё (фон, панель, надписи, кнопки) можно будет настроить отдельно для этой игры.`),
-      kind === "find" || kind === "search" ? null : h("label", {}, "Свой фон (без остального)", h("div", { class: "row" }, ...imageField(G.images, kind, "общий фон", () => "ui minigame bg " + kind))));
+      ["find", "search", "touch"].includes(kind) ? null : h("label", {}, "Свой фон (без остального)", h("div", { class: "row" }, ...imageField(G.images, kind, "общий фон", () => "ui minigame bg " + kind))));
     return h("section", { class: "v-form" }, pick, h("h2", {}, name), toggle,
       h("div", { class: "row" }, h("button", { class: "mini", onclick: () => {
         if (!confirm(`Вернуть «${name}» к общему виду? Свои настройки игры сбросятся.`)) return;
@@ -609,7 +609,7 @@ function mgForm(g, kind, redraw) {
   const col = (key, label) => h("label", { class: "row" }, colorIn(g, key, D[key], redraw), h("span", {}, " " + label));
   const n = (key, label, extra = {}) => h("label", {}, label, inp(g, key, { type: "number", placeholder: String(D[key]), after: redraw, ...extra }));
   const img = (key, label, ph) => h("label", {}, label, h("div", { class: "row" }, ...imageField(g, key, ph, () => "ui minigame " + (all ? "" : kind + " ") + key)));
-  const onScene = kind === "find" || kind === "search";
+  const onScene = ["find", "search", "touch"].includes(kind);
   return [
     onScene ? h("p", { class: "hint" }, "Эта игра идёт поверх картинки из команды — фон здесь не задаётся.") : null,
     onScene ? null : h("h3", {}, "Фон"),
@@ -650,7 +650,7 @@ function mgPreview() {
   const SW = 380, k = SW / GW(), SH = Math.round(GH() * k), px = x => Math.max(1, Math.round(x * k)) + "px";
   const aH = a => Math.round(Math.max(0, Math.min(100, Number(a) || 0)) * 2.55).toString(16).padStart(2, "0");
   const T = (t, size, color, extra = "") => h("div", { style: `font-size:${px(size)};color:${color};${extra}` }, t);
-  const onScene = kind === "find" || kind === "search";
+  const onScene = ["find", "search", "touch"].includes(kind);
   const bgImg = onScene ? null : imgUrlOf((g.images || {})[shown] || g.backImage);
   const stage = h("div", { class: "winpv-stage", style: `width:${SW}px;height:${SH}px;display:block;` + (kind === "board" ? `background:${v("boardBg")}` : bgImg ? `background:url("${bgImg}") center/cover` : "") });
   if (onScene) stage.style.background = "linear-gradient(160deg,#4a5a6e,#2a3140 60%,#3a2e2a)";
@@ -724,12 +724,29 @@ function mgPreview() {
       T("Выберите букву шифра и нажмите, какая это буква", 22, v("muted")),
       h("div", { style: `display:grid;grid-template-columns:repeat(11,${px(56)});gap:${px(6)}` }, ..."АБВГДЕЁЖЗИЙ".split("").map((c, i) => h("div", { style: btnCss(i === 3) + `;padding:0;height:${px(52)};display:flex;align-items:center;justify-content:center;font-size:${px(26)}` }, c)))]);
   }
+  if (kind === "lock") {
+    const s = GH() * 0.6;
+    stage.append(abs(h("div", { style: `width:${px(s)};height:${px(s)};border-radius:50%;background:radial-gradient(circle,#14100a 9%,#c79a4c 10% 62%,#0b0c0f 63% 68%,#6b707c 69%)` }), "left:50%;top:47%;transform:translate(-50%,-50%)"),
+      abs(h("div", { style: `width:${px(8)};height:${px(s * 0.48)};background:#dfe4ee;transform-origin:bottom;transform:rotate(35deg)` }), `left:50%;bottom:53%`),
+      abs(h("div", { style: `width:${px(s * 0.6)};height:${px(12)};background:${v("accent")}` }), "left:50%;top:80%;transform:translateX(-50%)"), abs(T("Отмычек: 3", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;right:3%"));
+  }
+  if (kind === "radio") {
+    const w = GW() * 0.62;
+    panel([h("div", { style: `position:relative;width:${px(w)};height:${px(GH() * 0.26)};background:#0b0c10;text-align:center` }, T("104.5", 64, v("accent")), h("div", { style: `position:absolute;left:5%;right:5%;top:62%;border-top:1px solid ${v("muted")}` }), h("div", { style: `position:absolute;left:78%;top:40%;width:${px(6)};height:45%;background:${v("bad")}` })),
+      T("Гов#р?т м%як…", 30, v("text")), T("Мышь или ← → — крутить шкалу", 22, v("muted"))]);
+  }
+  if (kind === "mash") {
+    stage.append(abs(h("div", { style: `width:${px(GH() * 0.34)};height:${px(GH() * 0.34)};border-radius:50%;background:#d8dae2;color:#22252c;display:flex;align-items:center;justify-content:center;font-size:${px(50)}` }, "Жми!"), "left:50%;top:42%;transform:translate(-50%,-50%)"),
+      abs(h("div", { style: `width:${px(GW() * 0.55)};height:${px(GH() * 0.055)};background:#0b0c10` }, h("div", { style: `width:60%;height:100%;background:${v("accent")}` })), "left:50%;top:74%;transform:translateX(-50%)"));
+  }
   if (onScene) {
     const box = (x, y, w, hh, done) => stage.append(abs(h("div", { style: `border:2px ${done ? "solid" : "dashed"} ${done ? v("ok") : "#ffffff55"}` }), `left:${x}%;top:${y}%;width:${w}%;height:${hh}%`));
     box(14, 40, 14, 22, true); box(55, 52, 12, 18, false);
     if (kind === "find") {
       stage.append(abs(T("Время: 42", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;left:3%"));
       stage.append(abs(h("div", { style: `display:flex;gap:${px(24)}` }, T("✔ Кресло", 26, v("ok")), T("Костёр", 26, v("text")), T("Люстра", 26, v("text"))), "bottom:12%;left:0;right:0;justify-content:center;display:flex"));
+    } else if (kind === "touch") {
+      stage.append(abs(h("div", { style: `background:#000000c8;padding:${px(14)} ${px(26)}` }, T("Имя", 26, v("accent")), T("Пока нельзя", 28, v("bad"))), "bottom:4%;left:50%;transform:translateX(-50%)"));
     } else {
       stage.append(abs(T("Осмотрено: 1 / 2", 30, v("text"), "text-shadow:0 0 3px #000"), "top:3%;right:3%"));
       stage.append(abs(h("div", { style: btnCss(true) }, String(g.finish || "").trim() || VNGen.MG_DEFAULTS.finish), "bottom:4%;left:50%;transform:translateX(-50%)"));

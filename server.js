@@ -11,7 +11,7 @@ const { generate, OUT_FILE } = require("./gen");
 const PORT = Number(process.env.PORT) || 4317;
 // Версия программы. Новую версию выкладывают в GitHub Releases с тегом vX.Y.Z и файлом BluePy.exe —
 // при запуске редактор сам её найдёт и предложит обновиться.
-const APP_VERSION = "1.9.25";
+const APP_VERSION = "1.9.26";
 const UPDATE_API = process.env.VNE_UPDATE_API || "https://api.github.com/repos/Rrrrvo/BluePy/releases/latest";
 // Запуск из собранного BluePy.exe: интерфейс лежит внутри exe, настройки и данные — рядом с ним
 let SEA = null;
@@ -561,9 +561,35 @@ function writeScript(s, proj) {
     const f = path.join(st.gameDir, "audio", `vne_blip_${hz}.wav`);
     if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, blipWav(hz)); }
   }
+  for (const k of gen.sounds || []) {
+    const f = path.join(st.gameDir, "audio", `vne_mg_${k}.wav`);
+    if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, mgWav(k)); }
+  }
   return { gen, conflicts: findStartConflicts(st.gameDir), gameDir: st.gameDir };
 }
 
+// звуки мини-игр (взлом, поиск волны, кликер): считаем сами, чтобы не тащить чужие файлы
+function mgWav(kind) {
+  const rate = 22050, TAU = Math.PI * 2;
+  let seed = 12345; // одинаковый файл при каждой генерации
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x3fffffff - 1; };
+  const tone = (t, f, at, len, vol) => t < at || t > at + len ? 0 : Math.sin(TAU * f * (t - at)) * Math.exp(-(t - at) * 5 / len) * Math.min(1, (t - at) / 0.002) * vol;
+  const hit = (t, at, len, vol) => t < at || t > at + len ? 0 : rnd() * Math.exp(-(t - at) * 7 / len) * vol;
+  let low = 0;
+  const S = {
+    pin: [0.09, t => tone(t, 2300, 0, 0.08, 0.3) + tone(t, 3450, 0, 0.05, 0.12)],
+    click: [0.12, t => hit(t, 0, 0.02, 0.5) + tone(t, 1500, 0.004, 0.09, 0.4)],
+    snap: [0.22, t => hit(t, 0, 0.06, 0.8) + tone(t, 900, 0, 0.1, 0.3) + hit(t, 0.07, 0.12, 0.2)],
+    open: [0.45, t => hit(t, 0, 0.05, 0.6) + tone(t, 300, 0, 0.12, 0.5) + hit(t, 0.17, 0.08, 0.7) + tone(t, 190, 0.17, 0.25, 0.6)],
+    key: [0.05, t => tone(t, 750, 0, 0.045, 0.3)],
+    deny: [0.3, t => (tone(t, 190, 0, 0.13, 0.5) + tone(t, 170, 0.15, 0.14, 0.5))],
+    ok: [0.36, t => tone(t, 660, 0, 0.16, 0.35) + tone(t, 990, 0.13, 0.22, 0.35)],
+    noise: [2, () => { const w = rnd(); low = low * 0.82 + w * 0.18; return low * 0.9 + w * 0.12; }],
+  }[kind];
+  const n = Math.round(rate * S[0]), data = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, S[1](i / rate))) * 32000), i * 2);
+  return wavOf(data, rate);
+}
 // звук печати: короткий мягкий «бип» + тишина (ритм при зацикливании ~12 раз в секунду)
 function blipWav(hz) {
   const rate = 22050, on = Math.round(rate * 0.035), total = Math.round(rate * 0.08);
@@ -573,6 +599,9 @@ function blipWav(hz) {
     const v = (Math.sin(2 * Math.PI * hz * t) * 0.75 + Math.sin(4 * Math.PI * hz * t) * 0.2 + Math.sin(6 * Math.PI * hz * t) * 0.05) * env * 0.55;
     data.writeInt16LE(Math.round(v * 32767), i * 2);
   }
+  return wavOf(data, rate);
+}
+function wavOf(data, rate) {
   const head = Buffer.alloc(44);
   head.write("RIFF", 0); head.writeUInt32LE(36 + data.length, 4); head.write("WAVE", 8); head.write("fmt ", 12);
   head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(rate, 24);

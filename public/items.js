@@ -32,7 +32,8 @@ function itemUsage(id) {
   let n = 0;
   for (const s of P.scenes) for (const l of s.lines) {
     if (l.type === "item" && l.item === id) n++;
-    if (l.type === "if" && (l.conds || []).some(c => c.what === "i:" + id)) n++;
+    if (l.type === "game" && (l.winItem === id || l.pickItem === id || (l.right || []).includes(id) || (l.objs || []).some(o => o.item === id))) n++;
+    if (condsOf(l).some(c => c.what === "i:" + id)) n++;
   }
   for (const sh of P.shops) if (sh.items.some(r => r.item === id)) n++;
   for (const r of P.recipes) if (r.result === id || r.needs.some(x => x.item === id)) n++;

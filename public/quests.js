@@ -11,7 +11,7 @@ function questUsage(id) {
   let n = 0;
   for (const s of P.scenes) for (const l of s.lines) {
     if (l.type === "quest" && l.quest === id) n++;
-    if (l.type === "if" && (l.conds || []).some(c => c.what === "q:" + id)) n++;
+    if (condsOf(l).some(c => c.what === "q:" + id)) n++;
   }
   return n;
 }
@@ -28,7 +28,7 @@ function noteUsage(id) {
   let n = 0;
   for (const s of P.scenes) for (const l of s.lines) {
     if (l.type === "note" && l.note === id) n++;
-    if (l.type === "if" && (l.conds || []).some(c => c.what === "n:" + id)) n++;
+    if (condsOf(l).some(c => c.what === "n:" + id)) n++;
   }
   return n;
 }

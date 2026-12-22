@@ -471,7 +471,9 @@ function pvStep() {
         h("div", { class: "muted" }, "В превью мини-игра не запускается (её видно в игре, кнопка ▶). Чем закончилась?"),
         h("div", { class: "row" },
           h("button", { onclick: () => res(true) }, "✔ победа → " + (scene(l.win)?.title || "дальше")),
-          h("button", { onclick: () => res(false) }, "✘ проигрыш → " + (scene(l.lose)?.title || "дальше")))));
+          h("button", { onclick: () => res(false) }, "✘ проигрыш → " + (scene(l.lose)?.title || "дальше")),
+          (l.kind === "lock" || l.kind === "radio") && (l.need || l.pickItem) ? h("button", { onclick: () => { PV.waiting = null; if (l.needTo) pvGo(l.needTo, "→ " + (scene(l.needTo)?.title || "")); else { PV.idx++; pvRun(); } } }, "🔑 условие не выполнено → " + (scene(l.needTo)?.title || "дальше")) : null,
+          ...(l.kind === "touch" ? (l.objs || []).filter(o => scene(o.goto)).map(o => h("button", { onclick: () => { PV.waiting = null; pvGo(o.goto, "→ " + scene(o.goto).title); } }, `👆 ${o.name || "место"} → ${scene(o.goto).title}`)) : []))));
       return "wait";
     }
     case "jump":

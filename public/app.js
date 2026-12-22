@@ -208,6 +208,7 @@ function changed(structural = false) {
   renderCode();
   if (structural) {
     renderInspector();
+    ZED?.sync();
     if (currentView !== "story") VIEWS[currentView]?.render();
   }
 }
@@ -347,6 +348,8 @@ function edgesOf(s) {
     if (l.type === "game") {
       if (l.win) res.push({ to: l.win, label: "✔ " + (GAME_KINDS[l.kind]?.name || "игра"), cond: true });
       if (l.lose) res.push({ to: l.lose, label: "✘ проигрыш", cond: true });
+      if ((l.kind === "lock" || l.kind === "radio") && l.needTo && (l.need || l.pickItem)) res.push({ to: l.needTo, label: "🔑 нельзя", cond: true });
+      if (l.kind === "touch") for (const o of l.objs || []) if (o.goto) res.push({ to: o.goto, label: "👆 " + (o.name || ""), cond: true });
     }
     if (l.type === "choice") for (const o of l.options || []) if (o.target) res.push({ to: o.target, label: o.text, cond: !!o.cond });
     if (l.type === "choice" && Number(l.timer) > 0 && (l.timeout === "" || l.timeout == null) && l.timeoutTo) res.push({ to: l.timeoutTo, label: "⏱ промолчал", cond: true });
@@ -1139,7 +1142,7 @@ const CMD_HINT = {
   set: "изменить переменную", end: "закончить ветку (выход в меню)", stat: "прибавить или отнять стат",
   time: "сдвинуть время / следующий день", hud: "показать или скрыть панели экрана игры (все или одну)", map: "отправить игрока на карту",
   credits: "бегущие титры (настраиваются в «Интерфейсе»)", fx: "тряска, вспышка, затемнение", cam: "приблизить лицо, провести по фону, покачать", filter: "воспоминание, чёрно-белый, размытый фон", video: "ролик на весь экран или живой фон", input: "игрок вводит своё имя", ambient: "дождь, улица, кафе — поверх музыки",
-  game: "замок, поиск предметов, пазл, улики, доска улик — вид выбирается внутри",
+  game: "взлом, замок, поиск предметов, обыск, касания, кликер, радио, пазл, улики, нажатия, шифр — вид выбирается внутри",
   battle: "бой с врагами: пошаговый или на реакцию", phone: "переписка в телефоне: сообщения и ответы игрока", outfit: "переодеть персонажа: дальше все его эмоции — в этом наряде", chapter: "заставка «Глава 2. Название»; глава появится в меню «Главы»", weather: "дождь, снег, сакура, листья, светлячки поверх сцены", codex: "открыть запись энциклопедии", profile: "открыть профиль персонажа или новый факт о нём", ach: "выдать игроку достижение", skill: "герой выучивает (или забывает) способность",
   "game:present": "допрос: предъявить предмет из сумки", "game:board": "соединить нитками связанные факты",
   "game:code": "набрать код на замке или сейфе", "game:find": "найти предметы на картинке", "game:puzzle": "собрать картинку или порванное письмо",
@@ -1320,7 +1323,7 @@ function deleteScene(id) {
   for (const x of P.scenes) for (const l of x.lines) {
     if (l.type === "jump" && l.target === id) l.target = "";
     if (l.type === "if") { if (l.then === id) l.then = ""; if (l.else === id) l.else = ""; }
-    if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; }
+    if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.needTo === id) l.needTo = ""; for (const o of l.objs || []) if (o.goto === id) o.goto = ""; }
     if (l.type === "choice" && l.timeoutTo === id) l.timeoutTo = "";
     if (l.type === "phone") for (const r of l.replies || []) if (r.target === id) r.target = "";
     if (l.type === "battle") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.fleeTo === id) l.fleeTo = ""; }
@@ -1383,6 +1386,8 @@ function ifText(l) {
     : `${ifSubject(c.what)} ${c.op} ${ifValText(c)}`);
   return parts.join(l.join === "or" ? " или " : " и ") || "?";
 }
+// условия внутри команды: у «Условия» — свои, у мини-игр — «условие взлома» и места касаний
+const condsOf = l => l.type === "if" ? l.conds || [] : l.type === "game" ? [l, ...(l.objs || [])].flatMap(x => x.need?.conds || []) : [];
 function ifEditor(l, opts = {}) {
   l.conds ||= [];
   const branches = opts.branches !== false;
@@ -1394,7 +1399,7 @@ function ifEditor(l, opts = {}) {
     summary.innerHTML = "";
     summary.append(
       h("div", {}, h("b", {}, branches ? "Если " : "Когда "), ifText(l).replace(/>=/g, "≥").replace(/<=/g, "≤").replace(/!=/g, "≠").replace(/==/g, "="),
-        ...(branches ? [" → ", h("b", {}, t(l.then) || "продолжить сцену"), ", иначе → ", h("b", {}, t(l.else) || "продолжить сцену")] : [" — достижение выдаётся само"])),
+        ...(branches ? [" → ", h("b", {}, t(l.then) || "продолжить сцену"), ", иначе → ", h("b", {}, t(l.else) || "продолжить сцену")] : [opts.note || " — достижение выдаётся само"])),
       h("code", {}, "if " + (code || "…")));
   };
   const rows = l.conds.map((c, ci) => {
