@@ -174,6 +174,7 @@ const MG_PARTS = {
   cook: [["sel", "выбранный продукт", "#3a6b4a"], ["water", "жидкость в начале", "#6fa8c9"], ["display", "шкалы", "#0b0c10"], ["zone", "нужная зона нагрева", "#2f7a55"]],
   roll: [["die", "кубик d20", "#2b3350", /#2b3350/g], ["dieMid", "грань d20", "#3a4670", /#3a4670/g], ["dieText", "число на d20", "#ffffff", /(?<=else )"#ffffff"(?=\)$)/g], ["die6", "кубик 2d6", "#f1ede2", /#f1ede2/g], ["die6Text", "число на 2d6", "#22252c"]],
   gift: [["love", "надпись «обожает»", "#ff9fc8"]],
+  stalk: [["plate", "плашка под текстом", "#000000", /"#000000(b0|c8)"/g], ["display", "полоса пути", "#0b0c10"]],
 };
 // свои картинки вместо нарисованных: [ключ, подпись, чему заменять, подсказка о размере]
 const svgOf = name => new RegExp("(" + name + ")vne_svg\\(.*\\)(,?)$");
@@ -188,6 +189,7 @@ const MG_ARTS = {
     ["tile", "Карточка продукта", "tile", "рамка, края не искажаются"]],
   roll: [["die20", "Кубик d20", /()vne_svg\('die20'.*$()/, "квадрат, число ляжет сверху"], ["die6Image", "Кубик 2d6", /()vne_svg\('die6'.*$()/, "квадрат, число ляжет сверху"]],
   gift: [["tile", "Карточка предмета", "tile", "рамка, края не искажаются"]],
+  stalk: [["stalkBack", "Цель спиной", svgOf("'back': "), "в полный рост, прозрачный фон"], ["stalkFace", "Цель смотрит на вас", svgOf("'face': "), "в полный рост, прозрачный фон"]],
 };
 const MG_PART_KEYS = k => [...(MG_PARTS[k] || []), ...(MG_ARTS[k] || [])].map(x => x[0]);
 // что в игре есть: панель, затемнение сцены, сплошной фон
@@ -195,7 +197,7 @@ const MG_HAS = {
   panel: ["code", "present", "timing", "qte", "cipher", "lock", "radio", "cook", "roll", "gift"],
   dim: ["code", "present", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "rune", "cook", "roll", "gift"],
   back: ["puzzle", "torn", "pipes"],
-  scene: ["find", "search", "touch"],
+  scene: ["find", "search", "touch", "stalk"],
 };
 // готовые темы: только цвета, картинки и надписи остаются свои
 const MG_THEMES = [
@@ -213,12 +215,13 @@ const MG_THEMES = [
   ["light", "Светлая", { back: "#1b2233", panel: "#ffffff", panelAlpha: "97", dim: "55", title: "#ffffff", text: "#23283a", sceneText: "#ffffff", muted: "#7b849c", accent: "#3d6df0", ok: "#1f9d5b", bad: "#d9413a", btn: "#e3e8f4", btnHover: "#cdd7f0", btnText: "#23283a", btnTextHover: "#2450c8", btnOff: "#eef1f7", btnOffText: "#a9b0c2", display: "#d3daea" },
     { find: { plate: "#ffffff" }, search: { plate: "#ffffff" }, touch: { plate: "#ffffff" }, timing: { needle: "#23283a" }, memory: { memOpen: "#f5f7fc", memDone: "#cfeedd" }, present: { sel: "#b9d2ff" }, cook: { sel: "#b9d2ff", zone: "#7fd0a3" }, rune: { runeLine: "#8fa3d8", runeEdge: "#ffffff" }, roll: { die: "#3d6df0", dieMid: "#6a90ff" }, board: { boardBg: "#8a6f4a", card: "#ffffff", thread: "#d9413a" } }],
 ];
+for (const t of MG_THEMES) if (t[3] && t[3].find) t[3].stalk = { ...t[3].find };
 const MG_KINDS = [["code", "Кодовый замок"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["rune", "Рисование знака"], ["cook", "Рецепт"], ["roll", "Проверка навыка"], ["gift", "Подарок"]];
 // все игры с собственным видом (у поиска и обыска фон — картинка сцены)
-const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["touch", "Касания"], ["rune", "Рисование знака"], ["cook", "Рецепт"], ["roll", "Проверка навыка"], ["gift", "Подарок"]];
+const MG_LOOK_KINDS = [["code", "Кодовый замок"], ["find", "Поиск предметов"], ["search", "Обыск"], ["present", "Предъявить улику"], ["board", "Доска улик"], ["puzzle", "Пазл"], ["torn", "Порванный пазл"], ["pipes", "Трубы и провода"], ["timing", "Шкала-тайминг"], ["qte", "Быстрые нажатия"], ["memory", "Мемори"], ["cipher", "Шифр"], ["lock", "Взлом"], ["radio", "Поиск волны"], ["mash", "Кликер"], ["touch", "Касания"], ["stalk", "Слежка"], ["rune", "Рисование знака"], ["cook", "Рецепт"], ["roll", "Проверка навыка"], ["gift", "Подарок"]];
 // вид конкретной игры: общий вид + её собственные настройки, если включено «Свой вид»
 function mgLook(MG, kind) {
-  const own = (MG.kinds || {})[kind];
+  const K = MG.kinds || {}, own = kind === "stalk" && (K.find || {}).plate ? { plate: K.find.plate, ...K.stalk } : K[kind]; // тема могла быть выбрана до появления «Слежки»
   if (!own) return MG;
   const r = Object.assign({}, MG), det = MG_PART_KEYS(kind);
   for (const [k, v] of Object.entries(own)) if (k !== "own" && v !== "" && v != null && (own.own || det.includes(k))) r[k] = v;
@@ -226,7 +229,7 @@ function mgLook(MG, kind) {
   return r;
 }
 // строка → игра, которой она принадлежит (классы и функции движка идут между экранами)
-const MG_PREFIX = [["lock", /^(VNELock|VNEPins|VNE_LK|vne_(lk|pn|tr|hack)_)/], ["radio", /^(VNERadio|VNESignal|VNE_RD|vne_(rd|sg)_)/], ["mash", /^(VNEMash|VNE_MS|vne_ms_)/], ["touch", /^vne_tc_/], ["rune", /^(VNERune|vne_rn_)/], ["cook", /^(VNECook|VNE_CK|vne_ck_)/],
+const MG_PREFIX = [["lock", /^(VNELock|VNEPins|VNE_LK|vne_(lk|pn|tr|hack)_)/], ["radio", /^(VNERadio|VNESignal|VNE_RD|vne_(rd|sg)_)/], ["mash", /^(VNEMash|VNE_MS|vne_ms_)/], ["touch", /^vne_tc_/], ["stalk", /^(VNEStalk|VNE_SL|vne_sl_)/], ["rune", /^(VNERune|vne_rn_)/], ["cook", /^(VNECook|VNE_CK|vne_ck_)/],
   ["", /^(VNE_ROLLS|VNE_GIFTS|VNE_GIFT_NO|VNE_ITEMS)/], ["roll", /^(VNERoll|vne_rl_)/], ["gift", /^(VNE_GIFT|vne_gift)/], ["timing", /^vne_tm_/], ["qte", /^(VNE_QTE|vne_qte)/], ["memory", /^(VNE_MEM|vne_mem)/], ["cipher", /^(VNE_ABC|vne_cf)/],
   ["puzzle", /^vne_pz/], ["torn", /^vne_tp/], ["pipes", /^(VNE_PP|vne_pp)/], ["board", /^vne_bd/], ["search", /^vne_search/], ["base", /./]];
 // надписи внутри игр: русские строки из экранов и движка, их можно переписать
@@ -243,7 +246,7 @@ let mgPhrasesCache = null;
 function mgPhrases() {
   if (mgPhrasesCache) return mgPhrasesCache;
   const bg = "bg a", objs = [{ name: "a", x: 1, y: 1, w: 9, h: 9, say: "x" }], mk = o => ({ type: "game", cancel: true, bg, image: bg, objs, code: "12", right: ["i"], cards: [{ id: "a", text: "a" }, { id: "b", text: "b" }], links: [["a", "b"]], text: "привет", ...o });
-  const lines = [...["code", "find", "search", "present", "board", "puzzle", "pipes", "timing", "qte", "memory", "cipher", "mash", "rune", "touch"].map(kind => mk({ kind })), ...["wheel", "pins", "term"].map(type2 => mk({ kind: "lock", type2, words: "слово\nслива\nсапог" })), ...["radio", "signal"].map(type2 => mk({ kind: "radio", type2 })),
+  const lines = [...["code", "find", "search", "present", "board", "puzzle", "pipes", "timing", "qte", "memory", "cipher", "mash", "rune", "touch"].map(kind => mk({ kind, skip: true })), ...["follow", "sneak"].map(type2 => mk({ kind: "stalk", type2 })), ...["wheel", "pins", "term"].map(type2 => mk({ kind: "lock", type2, words: "слово\nслива\nсапог" })), ...["radio", "signal"].map(type2 => mk({ kind: "radio", type2 })),
     mk({ kind: "torn", mode: "torn" }), mk({ kind: "cook", ings: [{ id: "q", name: "м" }], steps: [{ act: "add", ing: "q" }, { act: "chop", ing: "q" }, { act: "grind", ing: "q" }, { act: "pour", ing: "q" }, { act: "stir" }, { act: "heat" }] }), { type: "roll", id: "r", name: "x" }, { type: "gift", char: "c", to: {} }];
   const by = {};
   generate({ scenes: [{ id: "s", label: "s", lines }], characters: [{ id: "c", name: "C", var: "c" }], items: [{ id: "i", name: "I", var: "it", start: 1 }], modules: { items: true }, startScene: "s", _phrases: by });
@@ -256,6 +259,17 @@ function mgPhrases() {
 // области мини-игр произвольной формы: контур — точки в процентах рамки, в игру идут доли
 const zonePoly = o => Array.isArray(o.poly) && o.poly.length >= 3 ? `[${o.poly.map(p => `(${p.map(v => (Math.max(0, Math.min(100, num(v))) / 100).toFixed(4)).join(", ")})`).join(", ")}]` : "";
 // игры с необязательным условием входа («условие взлома»)
+// пропуск мини-игры. errs — проиграть по ошибкам нельзя, поэтому неудача — каждая ошибка; time — проиграть нельзя вообще,
+// кнопка появляется по времени; again — после проигрыша есть смысл предлагать «Ещё раз» (у касаний и обыска эффекты уже сработали)
+function gameSkip(ln) {
+  const no = v => !(Math.floor(num(v)) > 0), k = ln.kind || "code", dflt = (v, d) => String(v ?? "").trim() === "" ? d : v;
+  const errs = { code: () => no(ln.tries), present: () => no(ln.tries), board: () => no(ln.mistakes), timing: () => no(dflt(ln.tries, 3)), memory: () => no(ln.mistakes),
+    lock: () => ln.type2 === "term" ? no(dflt(ln.tries, 4)) : no(dflt(ln.picks, 3)) && !ln.pickItem, rune: () => no(dflt(ln.tries, 3)),
+    cook: () => String(ln.mistakes ?? "").trim() === "", touch: () => String(ln.mistakes ?? "").trim() === "" }[k];
+  const e = !!(errs && errs());
+  const time = !errs && (k === "cipher" || k === "search" || (["puzzle", "pipes", "find", "radio"].includes(k) && no(ln.limit)) || (k === "mash" && no(dflt(ln.limit, 10)) && no(ln.start)));
+  return { errs: e, time, again: !time && k !== "touch" && !(e && no(ln.limit)), def: e && k === "memory" ? 15 : e && k === "board" ? 5 : 3, sec: 60 };
+}
 const gameGated = k => ["lock", "radio", "rune", "cook"].includes(k);
 // рисование знака: готовые контуры, точки 0…100 в квадрате
 const RUNES = (() => {
@@ -313,6 +327,11 @@ function hackWords(l) {
   return { pw, len, count, lang, mine, dict, skipped: own.filter(w => w.length !== len), total: Math.min(count, mine.length + dict.length + (pw ? 1 : 0)) };
 }
 // трудность взлома и поиска волны: числа, которые подставляет готовый набор
+// цель в «Слежке»: человек в шляпе спиной и лицом (300×760)
+const STALK_ART = {
+  back: '<defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="50" y1="0" x2="250" y2="0"><stop offset="0" stop-color="#1c202b"/><stop offset="0.5" stop-color="#3a4152"/><stop offset="1" stop-color="#1c202b"/></linearGradient></defs><path d="M 96 748 L 112 470 L 188 470 L 204 748 Z" fill="#12141b"/><path d="M 78 196 Q 150 150 222 196 L 246 520 Q 150 556 54 520 Z" fill="url(#a)"/><path d="M 80 200 Q 40 330 58 450 L 84 450 L 96 260 Z M 220 200 Q 260 330 242 450 L 216 450 L 204 260 Z" fill="#1a1d27"/><path d="M 150 200 L 150 536" stroke="#1a1d27" stroke-width="4"/><path d="M 108 190 Q 150 168 192 190 L 196 152 Q 150 136 104 152 Z" fill="#1a1d27"/><circle cx="150" cy="106" r="48" fill="#241f22"/><path d="M 70 92 Q 150 118 230 92 Q 214 74 196 72 Q 192 24 150 22 Q 108 24 104 72 Q 86 74 70 92 Z" fill="#171a22"/>',
+  face: '<defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="50" y1="0" x2="250" y2="0"><stop offset="0" stop-color="#1c202b"/><stop offset="0.5" stop-color="#3a4152"/><stop offset="1" stop-color="#1c202b"/></linearGradient></defs><path d="M 96 748 L 112 470 L 188 470 L 204 748 Z" fill="#12141b"/><path d="M 78 196 Q 150 150 222 196 L 246 520 Q 150 556 54 520 Z" fill="url(#a)"/><path d="M 80 200 Q 40 330 58 450 L 84 450 L 96 260 Z M 220 200 Q 260 330 242 450 L 216 450 L 204 260 Z" fill="#1a1d27"/><path d="M 122 176 L 150 330 L 178 176 Z" fill="#c9cdd8"/><path d="M 150 190 L 140 208 L 150 316 L 160 208 Z" fill="#7a2b2b"/><path d="M 108 190 L 150 330 L 118 300 Z M 192 190 L 150 330 L 182 300 Z" fill="#141722"/><circle cx="150" cy="112" r="46" fill="#d8b094"/><path d="M 126 112 L 142 116 M 174 112 L 158 116" stroke="#1a1416" stroke-width="7" stroke-linecap="round"/><path d="M 136 138 L 164 138" stroke="#7d4b3d" stroke-width="5" stroke-linecap="round"/><path d="M 70 92 Q 150 118 230 92 Q 214 74 196 72 Q 192 24 150 22 Q 108 24 104 72 Q 86 74 70 92 Z" fill="#171a22"/>',
+};
 const HACK_KINDS = [["round", "Круговой"], ["pins", "Штифты"], ["term", "Компьютер"]];
 const RADIO_KINDS = [["dial", "Радио"], ["signal", "Сигнал"]];
 // окно подтверждения: тексты Ren'Py (gui.*) по-русски и свой вид
@@ -2094,12 +2113,15 @@ function generate(project) {
   // бросок: итог в vne_won, точнее — в vne_rl_res (2 и -1 — критические)
   const rollCall = r => ["$ vne_mg_begin()", `call screen vne_mg_roll(${rolls.indexOf(r)}, snd=${r.sound === false ? "False" : "True"}, bg=${r.bg ? py(r.bg) : "None"})`, "$ vne_mg_end()", "$ vne_rl_res = _return", "$ vne_won = _return > 0"];
   const mgOn = allLines.some(l => l.type === "game") || rollUsed || giftUsed;
+  let mgSkipSfx = () => "";
   if (mgOn) {
     out.push("default vne_won = False");
     out.push("");
     const MG = uiConf(project, "mg", MG_DEFAULTS), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
     const mgFrom = out.length;
     const ownKinds = MG_LOOK_KINDS.map(([k]) => k).filter(k => ((MG.kinds || {})[k] || {}).own);
+    const skipSfx = l => { const k = l.kind === "puzzle" && l.mode === "torn" ? "torn" : l.kind || "code"; return ownKinds.includes(k) ? "_" + k : ""; };
+    mgSkipSfx = skipSfx;
   const mgFonts = [], mgFont = f => { if (!mgFonts.includes(f)) mgFonts.push(f); return "vne_mg_f" + mgFonts.indexOf(f); };
     const mgStyles = (sfx, M) => {
       const c = k => /^#[0-9a-f]{6}$/i.test(M[k] || "") ? M[k] : MG_DEFAULTS[k];
@@ -3047,7 +3069,7 @@ init python:
     // ---- взлом, поиск волны, кликер, касания: подключаются, только если такие игры есть в сюжете ----
     const mgAll = scenes.flatMap(s => (s.lines || []).filter(l => l.type === "game"));
     const lockUsed = mgAll.some(l => l.kind === "lock"), radioUsed = mgAll.some(l => l.kind === "radio");
-    const mashUsed = mgAll.some(l => l.kind === "mash"), touchUsed = mgAll.some(l => l.kind === "touch");
+    const mashUsed = mgAll.some(l => l.kind === "mash"), touchUsed = mgAll.some(l => l.kind === "touch"), stalkUsed = mgAll.some(l => l.kind === "stalk");
     const TOUCH = 'renpy.variant("touch")';
     const lightUsed = mgAll.some(l => (l.kind === "find" || l.kind === "search") && l.light), runeUsed = mgAll.some(l => l.kind === "rune"), cookUsed = mgAll.some(l => l.kind === "cook");
     const giftChars = chars.filter(c => allLines.some(l => l.type === "gift" && l.char === c.id));
@@ -3063,7 +3085,7 @@ init python:
       const dc = String(r.dc ?? "").trim() === "" ? (die === "pct" ? 50 : die === "2d6" ? 8 : 12) : Math.round(num(r.dc));
       return `(${T(r.name || "Проверка")}, ${py(die)}, ${dc}, [${mods.join(", ")}], ${py(["adv", "dis"].includes(r.adv) ? r.adv : "none")}, ${r.crit === false ? "False" : "True"})`;
     };
-    if (lockUsed || radioUsed || mashUsed || touchUsed || lightUsed || runeUsed || cookUsed || rollUsed) {
+    if (lockUsed || radioUsed || mashUsed || touchUsed || stalkUsed || lightUsed || runeUsed || cookUsed || rollUsed) {
       out.push(...String.raw`
 init python:
     import math as vne_math
@@ -3153,6 +3175,7 @@ init python:
         st['until'] = now + 0.8
         st['flash'] = 'bad'
         if st['item']: vne_take(st['item'], 1)
+        st['fails'] = st.get('fails', 0) + 1
         if st['picks'] is not None:
             st['picks'] -= 1
             if st['picks'] <= 0: st['lost'] = True
@@ -3397,6 +3420,7 @@ init python:
             vne_mg_snd(st, 'ok')
         else:
             st['rows'][i][4] = False
+            st['fails'] = st.get('fails', 0) + 1
             st['log'] = (st['log'] + [(w, vne_tr_same(w, st['pw']))])[-7:]
             vne_mg_snd(st, 'deny')
             if st['tries'] is not None:
@@ -3754,6 +3778,127 @@ init python:
         'if cancel and not (st["done"] or st["lost"]):', '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96']) emit(1, l);
       out.push("");
     }
+    if (stalkUsed) {
+      out.push(...String.raw`
+init python:
+    VNE_SL = {
+        'back': vne_svg('sl_back', 300, 760, '${STALK_ART.back}'),
+        'face': vne_svg('sl_face', 300, 760, '${STALK_ART.face}'),
+    }
+    VNE_SL_NEAR, VNE_SL_FAR = 0.05, 0.34
+    def vne_sl_new(mode, secs, every, warn, look, mistakes, feint, lag, limit, snd):
+        # p — где игрок, q — где цель (доли пути); цель проходит путь за secs секунд
+        return {'mode': mode, 'v': 1.0 / max(2.0, secs), 'every': every, 'warn': warn, 'look': look, 'max': mistakes, 'feint': feint, 'lag': lag and mode == 'follow', 'limit': limit, 'left': limit, 'snd': snd,
+            'p': 0.0, 'q': 0.17, 'go': False, 'on': False, 'c': 0.0, 'at': 0.0, 'until': every * 0.7, 'ph': 'walk', 'face': 0.0, 'bob': 0.0, 'step': 0.0, 'errs': 0, 'far': False, 'why': '', 'done': False, 'lost': False}
+    def vne_sl_go(st, on):
+        st['go'] = on
+        if on and not st['on']:
+            st['on'] = True
+            renpy.restart_interaction()
+    def vne_sl_turn(st):
+        import random
+        p = st['ph']
+        if p == 'walk': n, t = 'warn', st['warn']
+        elif p == 'warn' and not (st['feint'] and random.random() < 0.35): n, t = 'look', st['look'] * random.uniform(0.7, 1.4)
+        else: n, t = 'walk', st['every'] * random.uniform(0.5, 1.4)
+        if n == 'warn': vne_mg_snd(st, 'pin')
+        st['ph'], st['at'], st['until'] = n, st['c'], st['c'] + t
+    def vne_sl_tick(st):
+        import time
+        # игра стояла (меню паузы): отпускание кнопки могло пройти мимо
+        if time.time() - st.get('wall', time.time()) > 0.4: st['go'] = False
+        now, dt = vne_mg_step(st)
+        turn = 1.0 if st['ph'] in ('look', 'seen') or st['why'] == 'seen' else 0.0
+        st['face'] += max(-dt * 6, min(dt * 6, turn - st['face']))
+        if st['done'] or st['lost'] or not st['on']: return
+        st['c'] += dt
+        if st['c'] >= st['until']: vne_sl_turn(st)
+        go = st['go'] and st['ph'] != 'seen'
+        if go and st['ph'] == 'look' and st['c'] > st['at'] + 0.25:
+            st['errs'] += 1
+            vne_mg_snd(st, 'deny')
+            st['ph'], st['at'], st['until'] = 'seen', st['c'], st['c'] + 1.2
+            if st['errs'] > st['max']: st['lost'], st['why'] = True, 'seen'
+            renpy.restart_interaction()
+            return
+        if st['mode'] == 'follow' and st['ph'] == 'walk': st['q'] += st['v'] * dt
+        if go:
+            st['p'] += st['v'] * dt * (1.3 if st['mode'] == 'follow' else 1.0)
+            if st['mode'] == 'follow': st['p'] = min(st['p'], st['q'] - VNE_SL_NEAR)
+            st['bob'] += dt
+            st['step'] += dt
+            if st['step'] >= 0.45:
+                st['step'] = 0.0
+                if st['ph'] != 'warn': vne_mg_snd(st, 'step')
+        gap = st['q'] - st['p']
+        far = st['lag'] and gap > VNE_SL_FAR * 0.7
+        if st['lag'] and gap > VNE_SL_FAR: st['lost'], st['why'] = True, 'lag'
+        elif (st['q'] if st['mode'] == 'follow' else st['p']) >= 1.0:
+            st['done'] = True
+            vne_mg_snd(st, 'ok')
+        if far != st['far'] or st['done'] or st['lost']:
+            st['far'] = far
+            renpy.restart_interaction()
+    class VNEStalkView(VNEMgView):
+        tick = staticmethod(vne_sl_tick)
+        def __init__(self, st, cols, imgs=(None, None), half=False, bg=None, **kw):
+            super(VNEStalkView, self).__init__(st, cols, **kw)
+            f, b = imgs
+            self.half, self.bg = half, bg
+            self.front = f or VNE_SL['face']
+            # картинки спиной нет — та же картинка тёмным силуэтом
+            self.back = b or (Transform(f, matrixcolor=TintMatrix("#12141c")) if f else VNE_SL['back'])
+        def act(self, ev, x, y, pg):
+            if (ev.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP) and ev.button == 1) or self.key(ev, 'SPACE', 'RETURN', 'UP', 'w'):
+                vne_sl_go(self.st, ev.type in (pg.MOUSEBUTTONDOWN, pg.KEYDOWN))
+                return True
+        def render(self, w, h, at, sat):
+            st, (acc, ok, bad, wh) = self.st, self.cols
+            W, H = config.screen_width, config.screen_height
+            rv = renpy.Render(W, H)
+            k = 1.0 - (st['q'] - st['p'] - VNE_SL_NEAR) / (VNE_SL_FAR - VNE_SL_NEAR) if st['mode'] == 'follow' else st['p']
+            k, sway = max(0.0, min(1.0, k)), abs(vne_math.sin(st['bob'] * 7.0)) * H * 0.006
+            if self.bg:
+                z = 1.04 + 0.16 * (st['q'] if st['mode'] == 'follow' else st['p'])
+                self.pic(rv, self.bg, W / 2.0, H / 2.0 + sway, W * z, H * z)
+            fh = H * (0.5 + 0.3 * k if self.half else 0.27 + 0.38 * k)
+            feet = H + 2 if self.half else H * (0.70 + 0.16 * k) + sway
+            c = vne_math.cos(st['face'] * vne_math.pi)
+            r = renpy.render(Transform(Transform(self.back if c > 0 else self.front, fit="contain", xysize=(int(W * 0.8), int(fh))), xzoom=max(0.06, abs(c)), subpixel=True), W, H, 0, 0)
+            hop = abs(vne_math.sin(st['c'] * 6.0)) * H * 0.006 if st['mode'] == 'follow' and st['on'] and st['ph'] == 'walk' and not self.over() else 0
+            top = feet - r.height - hop
+            rv.blit(r, (int(W / 2.0 - r.width / 2), int(top)))
+            if st['ph'] == 'look' and not self.over(): self.box(rv, bad + "1c", 0, 0, W, H)
+            if st['ph'] == 'seen' or st['why'] == 'seen': self.box(rv, bad + "40", 0, 0, W, H)
+            m = "" if st['done'] else "!" if st['ph'] in ('look', 'seen') else "?" if st['ph'] == 'warn' else ""
+            if m:
+                y, n = max(H * 0.1, top - H * 0.09), int(H * 0.08)
+                self.txt(rv, m, W / 2.0 + 3, y + 3, n, "#000000")
+                self.txt(rv, m, W / 2.0, y, n, acc if m == "?" else bad)
+            bw, bh, by = W * 0.5, H * 0.022, H * 0.845
+            bx = (W - bw) / 2
+            self.box(rv, "#0b0c10", bx - 4, by - 4, bw + 8, bh + 8)
+            if st['lag']: self.box(rv, bad + "60", bx, by, bw * max(0.0, min(1.0, st['q'] - VNE_SL_FAR)), bh)
+            self.box(rv, ok if st['done'] else bad if st['lost'] or st['far'] else acc, bx, by, bw * min(1.0, st['p']), bh)
+            if st['mode'] == 'follow': self.box(rv, wh, bx + bw * min(1.0, st['q']) - 4, by - 8, 8, bh + 16)
+            renpy.redraw(self, 0)
+            return rv`.split("\n").slice(1));
+      out.push("");
+      out.push('screen vne_mg_stalk(mode="follow", secs=12, every=3.0, warn=0.6, look=1.5, mistakes=2, feint=False, lag=True, limit=0, imgs=(None, None), half=False, snd=True, title="", cancel=True, bg=None):');
+      for (const l of ["modal True", "zorder 150",
+        "default st = vne_sl_new(mode, secs, every, warn, look, mistakes, feint, lag, limit, snd)",
+        'add VNEStalkView(st, ("#ffd27a", "#7affb0", "#ff7a7a", "#ffffff"), imgs, half, bg)',
+        'use vne_mg_top(title, st["left"] if limit and not (st["done"] or st["lost"]) else None, ("Попались: %d / %d" % (st["errs"], mistakes)) if mistakes else "")',
+        "frame:", "    xalign 0.5 yalign 0.95 padding (22, 10)", '    background Solid("#000000b0")',
+        '    if st["done"]:', '        text "Получилось!" size 26 color "#7affb0"',
+        '    elif st["lost"]:', '        text ("Цель ушла" if st["why"] == "lag" else "Вас заметили" if st["why"] == "seen" else "Время вышло") size 26 color "#ff7a7a"',
+        '    elif not st["on"]:', `        text ("Держите палец на экране — идёте, уберите — замрёте" if ${TOUCH} else "Держите кнопку мыши или пробел — идёте, отпустите — замрёте") size 24 color "#ffffff"`,
+        '    elif st["far"]:', '        text "Цель уходит — догоняйте!" size 24 color "#ff7a7a"',
+        "    else:", '        text ("Не попадайтесь на глаза и не отставайте" if st["lag"] else "Не попадайтесь на глаза") size 24 color "#ffffff"',
+        'if st["done"]:', "    timer 1.2 action Return(True)", 'if st["lost"]:', "    timer 1.4 action Return(False)",
+        'if cancel and not (st["done"] or st["lost"]):', '    textbutton "Уйти" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96']) emit(1, l);
+      out.push("");
+    }
     if (touchUsed) {
       // место: (0 имя, 1 x, 2 y, 3 w, 4 h, 5 контур, 6 реакция, 7 условие, 8 отказ, 9 что меняется, 10 что меняется при отказе, 11 картинка реакции, 12 звук, 13 главное, 14 каждый раз, 15 номер перехода)
       out.push(...String.raw`
@@ -3952,6 +4097,7 @@ init python:
             for k in range(0, n, 6): vne_rn_spark(st, st['p'][k][0], st['p'][k][1], 3, 0.35)
         else:
             vne_mg_snd(st, 'deny')
+            st['fails'] = st.get('fails', 0) + 1
             if st['tries'] is not None:
                 st['tries'] -= 1
                 if st['tries'] <= 0: st['lost'] = True
@@ -4547,6 +4693,66 @@ init python:
         'textbutton "Не дарить" style "vne_mg_btn" action Return(False) xalign 0.97 yalign 0.96']) emit(1, l);
       out.push("");
     }
+    // ---- пропуск мини-игры: кнопка поверх игры и окно «Не вышло» ----
+    const skipKinds = [...new Set(allLines.filter(l => l.type === "game" && l.skip).map(l => skipSfx(l)))], mgSkip = skipKinds.length > 0;
+    if (mgSkip) {
+      const f = MG.font ? ` font ${mgFont(MG.font)}` : "", kT = Math.max(0.5, Math.min(2, num(MG.textScale, 100) / 100)) || 1;
+      out.push("default vne_mg_fails = python_dict()"); // обычный словарь: откат назад не обнуляет счёт неудач
+      out.push("default vne_sk = None"); out.push("default vne_skipped = False");
+      out.push(...String.raw`
+init python:
+    VNE_SK_NOW = python_list([None])
+    def vne_sk_new(key, scr, n, errs, again):
+        return {'key': key, 'scr': scr, 'n': n, 'errs': errs, 'again': again, 'can': True, 'on': True, 'see': vne_mg_fails.get(key, 0) >= n if n is not None else False, 'skip': False, 'res': False}
+    def vne_sk_bad():
+        # ошибки в идущей сейчас игре: у одних игр они в st, у других — счётчик попыток на экране
+        s = renpy.get_screen(vne_sk['scr'])
+        if s is not None: VNE_SK_NOW[0] = s.scope
+        sc = VNE_SK_NOW[0] or {}
+        st = sc.get('st')
+        if isinstance(st, dict):
+            for k in ('errs', 'miss', 'fails', 'bad'):
+                if isinstance(st.get(k), int): return st[k]
+            return 0
+        return max(0, sc.get('tries', 0) - sc['left']) if isinstance(sc.get('left'), int) else 0
+    def vne_sk_show():
+        vne_sk['see'] = True
+        renpy.restart_interaction()
+    def vne_sk_tick():
+        if vne_sk['errs'] and not vne_sk['see'] and vne_mg_fails.get(vne_sk['key'], 0) + vne_sk_bad() >= vne_sk['n']: vne_sk_show()
+    def vne_sk_end(r, can=True):
+        q = vne_sk
+        if r == "vne_skip": q['on'], q['skip'] = False, True
+        elif r:
+            q['on'], q['res'] = False, r
+            vne_mg_fails.pop(q['key'], None)
+        else:
+            n = vne_sk_bad() if q['errs'] else 0
+            vne_mg_fails[q['key']] = vne_mg_fails.get(q['key'], 0) + max(1, n)
+            if q['n'] is not None and vne_mg_fails[q['key']] >= q['n']: q['see'] = True
+            # ушёл сам — не уговариваем; проиграл — предлагаем ещё раз
+            q['can'] = can
+            q['on'] = bool(q['again'] and r != "" and (can or q['see']))
+        VNE_SK_NOW[0] = None
+    def vne_sk_next(r):
+        if r != "again": vne_sk['on'], vne_sk['skip'] = False, r == "skip"
+`.split("\n").slice(1));
+      const qp = MG.quitPos === "bl" ? "xalign 0.03 yalign 0.1" : "xalign 0.03 yalign 0.96";
+      for (const k of skipKinds) {
+        const ff = k ? "" : f, tx = n => k ? n : Math.round(n * kT);
+        out.push(`screen vne_mg_skip${k}(sec=None):`);
+        for (const l of ["zorder 160", "if vne_sk['see']:", `    textbutton "Пропустить" style "vne_mg_btn" keyboard_focus False action Return("vne_skip") ${qp}`,
+          "elif sec is not None:", "    timer max(0.1, sec) action Function(vne_sk_show)", "elif vne_sk['errs']:", "    timer 0.2 repeat True action Function(vne_sk_tick, _update_screens=False)"]) emit(1, l);
+        out.push("");
+        out.push(`screen vne_mg_again${k}():`);
+        for (const l of ["modal True", "zorder 160", 'add Solid("#00000099")', "frame:", "    align (0.5, 0.5) padding (48, 36)", '    background Solid("#1e2026f2")', "    has vbox", "    spacing 24",
+          `    text "Не вышло" size ${tx(36)} color "#ffd27a" xalign 0.5${ff}`, "    hbox:", "        spacing 16 xalign 0.5",
+          "        if vne_sk['can']:", '            textbutton "Ещё раз" style "vne_mg_btn" action Return("again")',
+          "        if vne_sk['see']:", '            textbutton "Пропустить" style "vne_mg_btn" action Return("skip")',
+          '        textbutton "Сдаться" style "vne_mg_btn" action Return("stop")']) emit(1, l);
+        out.push("");
+      }
+    }
     // оформление из «Интерфейс → Мини-игры»: подменяем цвета и фоны в экранах выше
     let kind = "", MG0 = MG, inPy = false;
     const anyFont = !!MG0.font || ownKinds.some(k => mgLook(MG0, k).font), badText = new Set();
@@ -4564,10 +4770,12 @@ init python:
           return y === s ? z : `"${y}"`;
         });
       };
-      const m = /^screen vne_mg_(\w+)/.exec(l); if (m) kind = { pins: "lock", term: "lock", signal: "radio" }[m[1]] || m[1];
+      const m = /^screen vne_mg_(\w+)/.exec(l); if (m) kind = { pins: "lock", term: "lock", signal: "radio" }[m[1]] || (/^(skip|again)(_|$)/.test(m[1]) ? m[1].replace(/^(skip|again)_?/, "") || "base" : m[1]);
       const d = /^ {4}(?:class |def )?(vne_\w+|VNE\w+)/i.exec(l); if (d && !/^screen/.test(l) && inPy) kind = MG_PREFIX.find(p => p[1].test(d[1]))[0];
       if (/^\S/.test(l)) inPy = /^init/.test(l);
       if (kind === "" || /^\s*#/.test(l)) continue;
+      // «Уйти» и «Закончить обыск» — отличаем от проигрыша
+      if (mgSkip && /textbutton "(Уйти|Закончить обыск)"/.test(l)) l = l.replace("Return(False)", 'Return("")').replace("Return(done)", 'Return(done or "")');
       const MG = mgLook(MG0, kind), mc = (k) => /^#[0-9a-f]{6}$/i.test(MG[k] || "") ? MG[k] : MG_DEFAULTS[k];
       const own = ownKinds.includes(kind);
       const pbB = Math.max(0, Math.floor(num(MG.panelBorder, 24)));
@@ -4622,7 +4830,7 @@ init python:
           else l = l.replace(/"#ffffff"/g, `"${mc("text")}"`);
         } else if (inPy && /self\.txt\(rv, "Держите/.test(l)) l = l.replace("bh * 0.36)", k => scaleOf(MG) > 1 ? "bh * 0.36 / self.tsc)" : k).replace(/"#ffffff"/g, `"${mc("btnText")}"`);
         l = l.replace(/"#3d4256"/g, `"${mc("btnHover")}"`).replace(/"#2a2d38"/g, `"${mc("btn")}"`);
-        if (/cols=\("#ffffff"|self\.box\(rv, "#ffffff", bx \+ bw \* st|0\.8 else "#ffffff"/.test(l)) l = l.replace('"#ffffff"', `"${mc("text")}"`);
+        if (/cols=\("#ffffff"|add VNEStalkView\(|self\.box\(rv, "#ffffff", bx \+ bw \* st|0\.8 else "#ffffff"/.test(l)) l = l.replace('"#ffffff"', `"${mc("text")}"`);
         if (/vne_svg\('ck_(add|chop|grind|pour|stir|heat)', 64/.test(l)) l = l.replace(/"#ffffff"/g, `"${mc("btnText")}"`);
         if (vk === "board" && String((MG.images || {}).board || "").trim()) l = l.replace(/^(\s*)add Solid\("#[0-9a-f]{6}"\)$/i, (_, a) => `${a}add ${backOf("board")}`);
       }
@@ -5912,7 +6120,7 @@ init python:
           if (l.type === "jump") r.push(l.target);
           if (l.type === "phone" && l.mode !== "notify") for (const q of l.replies || []) r.push(q.target);
           if (l.type === "battle") r.push(l.win, l.lose, l.flee !== false ? l.fleeTo : null);
-          if (l.type === "game") r.push(l.win, l.lose, ...(gameGated(l.kind) ? [l.needTo] : []), ...(l.kind === "touch" ? (l.objs || []).map(o => o.goto) : []));
+          if (l.type === "game") r.push(l.win, l.lose, ...(l.skip && l.skipAs === "to" ? [l.skipTo] : []), ...(gameGated(l.kind) ? [l.needTo] : []), ...(l.kind === "touch" ? (l.objs || []).map(o => o.goto) : []));
           if (l.type === "roll") r.push(l.win, l.lose, l.critWin, l.critLose);
           if (l.type === "gift") r.push(...Object.values(l.to || {}));
           if (l.type === "choice") { for (const o of l.options || []) r.push(o.target, o.roll ? o.failTo : null); if (Number(l.timer) > 0) r.push(l.timeoutTo); }
@@ -6691,10 +6899,10 @@ init python:
           break;
         }
         case "game": {
-          const k = ["code", "find", "puzzle", "present", "board", "search", "pipes", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "touch", "rune", "cook"].includes(ln.kind) ? ln.kind : "code";
+          const k = ["code", "find", "puzzle", "present", "board", "search", "pipes", "timing", "qte", "memory", "cipher", "lock", "radio", "mash", "touch", "rune", "cook", "stalk"].includes(ln.kind) ? ln.kind : "code";
           const common = `title=${py(ln.title || "")}, cancel=${ln.cancel === false ? "False" : "True"}`;
           let call = null;
-          const need = [], gotos = [], mgStart = out.length; // условия входа и переходы прямо из игры
+          const pre = [], need = [], gotos = [], mgStart = out.length; // условия входа и переходы прямо из игры
           // мини-игра не настроена: предупреждение в редакторе и подсказка в самой игре, чтобы не проходила молча
           const skipGame = why => {
             warnings.push(`${where}: ${why} — игра пропущена.`);
@@ -6741,7 +6949,7 @@ init python:
               const w = hackWords(ln);
               if (w.total < 2) { skipGame(`во «Взломе компьютера» нужно хотя бы два слова одной длины`); break; }
               // свои слова идут первыми, остальное добираем из готовых при каждой игре заново
-              emit(1, `$ vne_words = vne_hack_words(${py(w.pw)}, [${w.mine.map(py).join(", ")}], [${w.dict.map(py).join(", ")}], ${w.count})`);
+              pre.push(`$ vne_words = vne_hack_words(${py(w.pw)}, [${w.mine.map(py).join(", ")}], [${w.dict.map(py).join(", ")}], ${w.count})`);
               call = `call screen vne_mg_term(words=vne_words, pw=${w.pw ? py(w.pw) : "vne_words[0]"}, tries=${Math.floor(N(ln.tries, 4, 0, 20))}, helps=${Math.floor(N(ln.helps, 0, 0, 10))}, limit=${Math.floor(N(ln.limit, 0, 0, 3600))}, snd=${B(ln.sound !== false)}, ${common}, ${bgArg})`;
             } else if (ln.type2 === "pins") {
               call = `call screen vne_mg_pins(n=${Math.floor(N(ln.pins, 4, 1, 8))}, window=${(N(ln.window, 350, 80, 2000) / 1000).toFixed(3)}, picks=${picks}, drop=${B(ln.drop)}, ${tail})`;
@@ -6764,6 +6972,9 @@ init python:
             }
           } else if (k === "mash") {
             call = `call screen vne_mg_mash(n=${Math.floor(N(ln.n, 25, 1, 300))}, decay=${(N(ln.decay, 12, 0, 200) / 100).toFixed(3)}, start=${(N(ln.start, 0, 0, 90) / 100).toFixed(2)}, limit=${Math.floor(N(ln.limit, 10, 0, 3600))}, img=${ln.img ? py(ln.img) : "None"}, word=${py(String(ln.word || "").trim() || (() => { const x = String(((project.ui || {}).mg || {}).texts?.mash?.["Жми!"] || "").trim(); return x || "Жми!"; })())}, snd=${ln.sound === false ? "False" : "True"}, ${common}, ${bgArg})`;
+          } else if (k === "stalk") {
+            const B = v => v ? "True" : "False", im = v => String(v || "").trim() ? py(String(v).trim()) : "None";
+            call = `call screen vne_mg_stalk(mode=${py(ln.type2 === "sneak" ? "sneak" : "follow")}, secs=${N(ln.secs, 12, 3, 120)}, every=${N(ln.every, 3, 0.5, 30)}, warn=${(N(ln.warn, 600, 100, 5000) / 1000).toFixed(2)}, look=${N(ln.look, 1.5, 0.3, 10)}, mistakes=${Math.floor(N(ln.mistakes, 2, 0, 50))}, feint=${B(ln.feint)}, lag=${B(ln.lag !== false)}, limit=${Math.floor(N(ln.limit, 0, 0, 3600))}, imgs=(${im(ln.imgFace)}, ${im(ln.imgBack)}), half=${B(ln.half)}, snd=${B(ln.sound !== false)}, ${common}, ${bgArg})`;
           } else if (k === "touch") {
             const objs = (ln.objs || []).filter(o => num(o.w) > 0 && num(o.h) > 0);
             if (!ln.bg || !objs.length) { skipGame(`в «Касаниях» нет картинки или мест`); break; }
@@ -6850,10 +7061,28 @@ init python:
             }
           }
           // на время мини-игры прячем панели HUD и нижнее меню, чтобы не налезали на игру
+          const canSkip = !!ln.skip, gs = gameSkip(ln), skipTo = canSkip && ln.skipAs === "to" && ln.skipTo ? target(ln.skipTo, where) : null;
+          if (!canSkip) for (const x of pre) emit(1, x);
           emit(1, "$ vne_mg_begin()");
-          emit(1, call);
+          if (canSkip) {
+            if (ln.skipAs === "to" && !ln.skipTo) warnings.push(`${where}: у пропуска мини-игры не выбрана сцена — пропуск засчитан как победа.`);
+            const sfx = mgSkipSfx(ln), n = gs.time ? "None" : Math.floor(N(ln.skipN, gs.def, 0, 999));
+            emit(1, `$ vne_sk = vne_sk_new(${py(labelOf[s.id] + ":" + lnIdx)}, ${py(/vne_mg_\w+/.exec(call)[0])}, ${n}, ${gs.errs ? "True" : "False"}, ${gs.again && ln.skipAgain !== false ? "True" : "False"})`);
+            emit(1, 'while vne_sk["on"]:');
+            for (const x of pre) emit(2, x);
+            emit(2, `show screen vne_mg_skip${sfx}${gs.time ? `(${Math.floor(N(ln.skipT, gs.sec, 0, 3600))})` : ""}`);
+            emit(2, call);
+            emit(2, "$ vne_sk_res = _return");
+            emit(2, `hide screen vne_mg_skip${sfx}`);
+            emit(2, `$ vne_sk_end(vne_sk_res${need.length ? `, bool(${need.join(" and ")})` : ""})`);
+            emit(2, 'if vne_sk["on"]:');
+            emit(3, `call screen vne_mg_again${sfx}`);
+            emit(3, "$ vne_sk_next(_return)");
+            emit(1, `$ vne_skipped, _return = vne_sk["skip"], ${ln.skipAs === "lose" || skipTo ? "False" : "True"} if vne_sk["skip"] else vne_sk["res"]`);
+          } else emit(1, call);
           emit(1, "$ vne_mg_end()");
           emit(1, "$ vne_won = bool(_return)");
+          if (skipTo) { emit(1, "if vne_skipped:"); emit(2, `jump ${skipTo}`); }
           if (gotos.length) emit(1, "$ vne_go = _return");
           const reward = [];
           if (ln.winStat && statVar[ln.winStat] && num(ln.winVal)) reward.push(`$ ${statVar[ln.winStat]} += ${num(ln.winVal)}`);
@@ -7221,13 +7450,13 @@ init python:
   // звуки новых мини-игр (сервер кладёт их в game/audio)
   const mgRolls = allLines.flatMap(l => l.type === "roll" ? [l] : l.type === "choice" ? (l.options || []).map(o => o.roll).filter(Boolean) : []).some(r => r.sound !== false);
   const mgUsed = scenes.flatMap(s => (s.lines || []).filter(l => l.type === "game" && l.sound !== false));
-  const sounds = [...new Set(mgUsed.flatMap(l => l.kind === "lock" ? (l.type2 === "term" ? ["key", "deny", "ok"] : ["pin", "click", "snap", "open"]) : l.kind === "radio" ? ["noise", "ok"] : l.kind === "mash" ? ["key", "ok"] : l.kind === "rune" ? ["ok", "deny"] : l.kind === "cook" ? ["key", "deny", "click", "ok", "pin"] : []).concat(mgRolls ? ["pin", "ok", "deny"] : []))];
+  const sounds = [...new Set(mgUsed.flatMap(l => l.kind === "lock" ? (l.type2 === "term" ? ["key", "deny", "ok"] : ["pin", "click", "snap", "open"]) : l.kind === "radio" ? ["noise", "ok"] : l.kind === "mash" ? ["key", "ok"] : l.kind === "stalk" ? ["step", "pin", "deny", "ok"] : l.kind === "rune" ? ["ok", "deny"] : l.kind === "cook" ? ["key", "deny", "click", "ok", "pin"] : []).concat(mgRolls ? ["pin", "ok", "deny"] : []))];
   return { blips, sounds, code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf, deadLines, openEnds };
 }
 
 const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, mgLook, MG_PARTS, MG_ARTS, MG_HAS, MG_THEMES, mgPhrases, mgPhrase, RUNES, runePts, COOK_ACTS, cookIngs, cookText, ROLL_DICE, ROLL_HOW, GIFT_DEGS, gameGated, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, gameSkip, STALK_ART, mgLook, MG_PARTS, MG_ARTS, MG_HAS, MG_THEMES, mgPhrases, mgPhrase, RUNES, runePts, COOK_ACTS, cookIngs, cookText, ROLL_DICE, ROLL_HOW, GIFT_DEGS, gameGated, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

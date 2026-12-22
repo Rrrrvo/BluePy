@@ -357,6 +357,7 @@ function storyCheck() {
         else if (k === "puzzle" && l.mode === "torn" && !(l.torn && l.torn.src === l.image)) add("error", `${n}: порванный пазл ещё не порван — откройте сцену, куски сделаются сами.`, s.id);
         if (k === "touch" && !l.bg) add("error", `${n}: в «Касаниях» не выбрана картинка.`, s.id);
         else if (k === "touch" && !(l.objs || []).length) add("error", `${n}: в «Касаниях» не отмечено ни одного места.`, s.id);
+        if (l.skip && l.skipAs === "to" && !l.skipTo) add("error", `${n}: у пропуска мини-игры не выбрана сцена.`, s.id);
         if (k === "rune" && VNGen.runePts(l).length < 2) add("error", `${n}: в «Рисовании знака» не нарисован свой знак.`, s.id);
         if (k === "cook" && !(l.steps || []).length) add("error", `${n}: в «Рецепте» нет ни одного шага.`, s.id);
         else if (k === "cook") l.steps.forEach((x, q) => { if ((VNGen.COOK_ACTS.find(a => a[0] === x.act) || [])[2] && !(l.ings || []).some(y => y.id === x.ing)) add("error", `${n}: в «Рецепте» у шага ${q + 1} не выбран продукт.`, s.id); });

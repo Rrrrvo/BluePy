@@ -510,6 +510,7 @@ function pvStep() {
         h("div", { class: "row" },
           h("button", { onclick: () => res(true) }, "✔ победа → " + (scene(l.win)?.title || "дальше")),
           h("button", { onclick: () => res(false) }, "✘ проигрыш → " + (scene(l.lose)?.title || "дальше")),
+          l.skip ? h("button", { onclick: () => l.skipAs === "to" && scene(l.skipTo) ? (PV.waiting = null, pvGo(l.skipTo, "→ " + scene(l.skipTo).title)) : res(l.skipAs !== "lose") }, "⏭ пропустил → " + (l.skipAs === "to" && scene(l.skipTo) ? scene(l.skipTo).title : l.skipAs === "lose" ? "как проигрыш" : "как победа")) : null,
           VNGen.gameGated(l.kind) && (l.need || l.pickItem || l.kind === "cook" && (l.ings || []).some(q => q.item)) ? h("button", { onclick: () => { PV.waiting = null; if (l.needTo) pvGo(l.needTo, "→ " + (scene(l.needTo)?.title || "")); else { PV.idx++; pvRun(); } } }, "🔑 условие не выполнено → " + (scene(l.needTo)?.title || "дальше")) : null,
           ...(l.kind === "touch" ? (l.objs || []).filter(o => scene(o.goto)).map(o => h("button", { onclick: () => { PV.waiting = null; pvGo(o.goto, "→ " + scene(o.goto).title); } }, `👆 ${o.name || "место"} → ${scene(o.goto).title}`)) : []))));
       return "wait";

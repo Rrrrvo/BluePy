@@ -17,6 +17,7 @@ const GAME_KINDS = {
   mash: { name: "Кликер", icon: "👊", hint: "Быстро-быстро кликать, чтобы заполнить шкалу, пока она убывает." },
   rune: { name: "Рисование знака", icon: "✨", hint: "Игрок ведёт мышкой по светящемуся контуру, как на уроке заклинаний. Чем точнее — тем выше процент." },
   cook: { name: "Рецепт", icon: "🧪", hint: "Приготовить зелье, блюдо или коктейль по шагам: положить, нарезать, растолочь, налить, помешать, нагреть." },
+  stalk: { name: "Слежка", icon: "🕵", hint: "Игрок идёт, пока цель не смотрит, и замирает, когда она оборачивается. Проследить за незнакомцем или подкрасться к охраннику." },
   touch: { name: "Касания", icon: "👆", hint: "Игрок касается разных мест на картинке: где-то будет реакция, а где-то пока нельзя — например, пока мало доверия." },
 };
 const PUZZLE_MODES = [
@@ -44,7 +45,7 @@ function gameEditor(l) {
       h("div", { class: "muted", style: "font-size:11px" }, "Экран тёмный, свет идёт за мышкой. На телефоне: первое касание светит, второе — нажимает.")) : null,
     h("div", { class: "muted", style: "font-size:11px" }, GAME_KINDS[kind].hint),
     h("label", { class: "field-label" }, kind === "present" ? "Вопрос сверху" : "Заголовок сверху (необязательно)",
-      inp(l, "title", { placeholder: { code: "Сейф в кабинете", lock: "Дверь кладовой", radio: "Поймайте волну", mash: "Выбейте дверь", rune: "Начертите знак", cook: "Сонное зелье", touch: "Погладьте кошку", find: "Найдите улики", puzzle: "Соберите письмо", search: "Обыщите кабинет", pipes: "Почините водопровод", present: "Чем вы это докажете?", board: "Что здесь связано?" }[kind] })),
+      inp(l, "title", { placeholder: { code: "Сейф в кабинете", lock: "Дверь кладовой", radio: "Поймайте волну", mash: "Выбейте дверь", stalk: "Не упустите незнакомца", rune: "Начертите знак", cook: "Сонное зелье", touch: "Погладьте кошку", find: "Найдите улики", puzzle: "Соберите письмо", search: "Обыщите кабинет", pipes: "Почините водопровод", present: "Чем вы это докажете?", board: "Что здесь связано?" }[kind] })),
   ];
   if (kind === "present") out.push(...presentFields(l));
   if (kind === "board") out.push(...boardFields(l));
@@ -62,6 +63,7 @@ function gameEditor(l) {
   if (kind === "mash") out.push(...mashFields(l));
   if (kind === "rune") out.push(...runeFields(l));
   if (kind === "cook") out.push(...cookFields(l));
+  if (kind === "stalk") out.push(...stalkFields(l));
   if (kind === "touch") out.push(...touchGameFields(l));
   out.push(...resultFields(l));
   return out;
@@ -156,9 +158,29 @@ function resultFields(l) {
   if (rew.length) rows.push(h("label", { class: "field-label" }, "Награда за победу", h("div", { class: "row" }, ...rew)));
   rows.push(h("label", { class: "chk" }, h("input", { type: "checkbox", checked: l.cancel !== false, onchange: e => { l.cancel = e.target.checked; changed(false); } }),
       l.kind === "search" ? " можно закончить обыск, не осмотрев всё (это проигрыш)" : " игрок может отказаться (кнопка «Уйти» — это проигрыш)"),
+    ...skipFields(l),
     h("div", { class: "muted", style: "font-size:11px" }, "Итог запоминается в переменной ", h("code", {}, "vne_won"),
       " (True — победа). Если сцены не выбраны, история идёт дальше по этой сцене."));
   return rows;
+}
+
+// ---- пропуск: кнопка «Пропустить» после нескольких неудач ----
+function skipFields(l) {
+  const box = h("label", { class: "chk" }, h("input", { type: "checkbox", checked: !!l.skip, onchange: e => { l.skip = e.target.checked; changed(true); } }), " можно пропустить (кнопка «Пропустить»)");
+  if (!l.skip) return [box];
+  const s = VNGen.gameSkip(l), as = ["lose", "to"].includes(l.skipAs) ? l.skipAs : "win", again = s.again && l.skipAgain !== false;
+  const text = s.time ? "Проиграть в этой игре нельзя, поэтому кнопка появляется по времени."
+    : (s.errs ? "Попытки здесь не ограничены, поэтому неудача — каждая ошибка (и выход из игры)." : "Неудача — это проигрыш или выход из игры.") +
+      (s.errs || again ? "" : " Счёт копится: кнопка появится, когда сюжет снова приведёт в эту игру.");
+  return [box, h("div", { class: "z-need" },
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr" }, s.time
+      ? numF(l, "skipT", "Через сколько секунд показать кнопку", String(s.sec), { title: "0 — сразу" })
+      : numF(l, "skipN", "После скольких неудач показать кнопку", String(s.def), { title: "0 — кнопка видна сразу" })),
+    s.again ? chkF(l, "skipAgain", "после проигрыша предлагать «Ещё раз»", true) : null,
+    h("label", { class: "field-label" }, "Пропуск считается как", h("div", { class: "seg wrap" }, ...[["win", "победа"], ["lose", "проигрыш"], ["to", "своя сцена"]].map(([v, t]) =>
+      h("button", { class: as === v ? "on" : "", onclick: () => { l.skipAs = v; changed(true); } }, t)))),
+    as === "to" ? h("label", { class: "field-label" }, "⏭ Пропустил →", sceneSelect(l, "skipTo", "— выберите сцену —")) : null,
+    h("div", { class: "muted", style: "font-size:11px" }, text, as === "win" ? " За пропуск игрок получит и награду за победу." : as === "to" ? " Награды за пропуск нет." : ""))];
 }
 
 // ---- предъявить улику: какой предмет из сумки «верный» ----

@@ -350,6 +350,7 @@ function edgesOf(s) {
     if (l.type === "game") {
       if (l.win) res.push({ to: l.win, label: "✔ " + (GAME_KINDS[l.kind]?.name || "игра"), cond: true });
       if (l.lose) res.push({ to: l.lose, label: "✘ проигрыш", cond: true });
+      if (l.skip && l.skipAs === "to" && l.skipTo) res.push({ to: l.skipTo, label: "⏭ пропустил", cond: true });
       if (VNGen.gameGated(l.kind) && l.needTo && (l.need || l.pickItem || l.kind === "cook")) res.push({ to: l.needTo, label: "🔑 нельзя", cond: true });
       if (l.kind === "touch") for (const o of l.objs || []) if (o.goto) res.push({ to: o.goto, label: "👆 " + (o.name || ""), cond: true });
     }
@@ -1332,7 +1333,7 @@ function deleteScene(id) {
   for (const x of P.scenes) for (const l of x.lines) {
     if (l.type === "jump" && l.target === id) l.target = "";
     if (l.type === "if") { if (l.then === id) l.then = ""; if (l.else === id) l.else = ""; }
-    if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.needTo === id) l.needTo = ""; for (const o of l.objs || []) if (o.goto === id) o.goto = ""; }
+    if (l.type === "game") { if (l.win === id) l.win = ""; if (l.lose === id) l.lose = ""; if (l.needTo === id) l.needTo = ""; if (l.skipTo === id) l.skipTo = ""; for (const o of l.objs || []) if (o.goto === id) o.goto = ""; }
     if (l.type === "choice" && l.timeoutTo === id) l.timeoutTo = "";
     if (l.type === "roll") for (const k of ["win", "lose", "critWin", "critLose"]) if (l[k] === id) l[k] = "";
     if (l.type === "gift") for (const k in l.to || {}) if (l.to[k] === id) l.to[k] = "";

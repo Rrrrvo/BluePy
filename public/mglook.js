@@ -46,6 +46,7 @@ function mgTry(l) {
   // только сама игра: без условий входа и переходов по сюжету
   for (const k of ["need", "pickItem", "needTo", "win", "lose", "critWin", "critLose", "winStat", "winItem"]) if (k in x) delete x[k];
   x.to = {}; x.cancel = true;
+  if (x.skipAs === "to") delete x.skipAs;
   for (const o of x.objs || []) for (const k of ["to", "target", "goto"]) if (typeof o[k] === "string") o[k] = "";
   // фон — тот, что в сцене к этому месту, иначе любой из проекта
   const s = P.scenes.find(s => s.lines.includes(l)), bg = (s && s.lines.slice(0, s.lines.indexOf(l)).findLast(q => q.type === "bg" && q.image)?.image) || mgAnyBg();
@@ -316,8 +317,17 @@ function mgPreview() {
   }
   if (onScene) {
     const box = (x, y, w, hh, done) => stage.append(abs(h("div", { style: `background:${done ? v("ok") + "50" : v("spot") + "22"};border:1px dashed ${done ? v("ok") : v("spot") + "88"};box-sizing:border-box` }), `left:${x}%;top:${y}%;width:${w}%;height:${hh}%`));
-    box(14, 40, 14, 22, true); box(55, 52, 12, 18, false);
+    if (kind !== "stalk") { box(14, 40, 14, 22, true); box(55, 52, 12, 18, false); }
     if (kind === "find") { left(W("Время: %d", 42)); stage.append(abs(h("div", { style: `display:flex;gap:${px(24)};background:${v("plate")}b0;padding:${px(8)} ${px(20)}` }, T("Кресло", 26, v("ok"), "text-decoration:line-through"), T("Костёр", 26, v("text")), T("Люстра", 26, v("text"))), "bottom:4%;left:50%;transform:translateX(-50%)")); }
+    else if (kind === "stalk") {
+      const seen = uiState.stalkPv === "face", own = imgUrlOf(seen ? g.stalkFace : g.stalkBack), fh = S * 0.55;
+      stage.append(abs(own ? h("img", { src: own, style: `height:${px(fh)};display:block` }) : svg(fh * 300 / 760, fh, "0 0 300 760", VNGen.STALK_ART[seen ? "face" : "back"]), "left:50%;bottom:22%;transform:translateX(-50%)"),
+        abs(T(seen ? "!" : "?", S * 0.08 / sc, v(seen ? "bad" : "accent"), shade), "left:0;right:0;top:12%;text-align:center"));
+      if (seen) stage.append(abs(h("div", { style: `background:${v("bad")}1c` }), "inset:0"));
+      stage.append(abs(h("div", { style: `position:relative;width:${px(GW() * 0.5)};height:${px(S * 0.022)};background:${v("display")};border:${px(4)} solid ${v("display")}` }, h("div", { style: `width:45%;height:100%;background:${v("accent")}` }), h("div", { style: `position:absolute;left:60%;top:${px(-8)};bottom:${px(-8)};width:${px(8)};background:${v("text")}` })), "left:50%;top:84%;transform:translateX(-50%)"),
+        abs(h("div", { style: `background:${v("plate")}b0;padding:${px(10)} ${px(22)}` }, T(W("Не попадайтесь на глаза и не отставайте"), 24, v("text"))), "bottom:4%;left:50%;transform:translateX(-50%)"));
+      right(W("Попались: %d / %d", 1, 2));
+    }
     else if (kind === "touch") stage.append(abs(h("div", { style: `background:${v("plate")}c8;padding:${px(14)} ${px(26)}` }, T("Имя", 26, v("accent")), T(W("Пока нельзя"), 28, v("bad"))), "bottom:4%;left:50%;transform:translateX(-50%)"));
     else {
       right(W("Осмотрено: %d / %d", 1, 2));
@@ -326,6 +336,6 @@ function mgPreview() {
   }
   if (kind !== "roll") stage.append(abs(h("div", { style: btnCss(false) }, kind === "gift" ? W("Не дарить") : kind === "search" ? String(g.finish || "").trim() || VNGen.MG_DEFAULTS.finish : String(g.quit || "").trim() || "Уйти"), kind === "gift" ? "right:3%;bottom:4%" : QP));
   // у некоторых игр несколько экранов — их видно по очереди
-  const more = { lock: ["lockPv", [["wheel", "круговой"], ["pins", "штифты"], ["term", "компьютер"]]], cook: ["cookPv", [["pot", "котёл"], ["chop", "нарезка"]]], roll: ["rollPv", [["d20", "d20"], ["2d6", "2d6"]]] }[kind];
+  const more = { lock: ["lockPv", [["wheel", "круговой"], ["pins", "штифты"], ["term", "компьютер"]]], cook: ["cookPv", [["pot", "котёл"], ["chop", "нарезка"]]], roll: ["rollPv", [["d20", "d20"], ["2d6", "2d6"]]], stalk: ["stalkPv", [["back", "спиной"], ["face", "обернулась"]]] }[kind];
   return h("div", {}, seg, more ? h("div", { class: "seg", style: "margin:4px 0 8px" }, ...more[1].map(([id, t], i) => h("button", { class: (uiState[more[0]] || more[1][0][0]) === id ? "on" : "", onclick: () => { uiState[more[0]] = id; renderUI(); } }, t))) : null, stage);
 }

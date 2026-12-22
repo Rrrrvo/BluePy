@@ -386,6 +386,24 @@ function mashFields(l) {
     l.img ? null : h("label", { class: "field-label" }, "Надпись на кнопке", inp(l, "word", { placeholder: "Жми!" })),
     soundF(l), mgBgField(l), mgNote("Мышь, палец, пробел или Enter. Выбить дверь, вырваться, не уснуть, поднять тяжесть.")];
 }
+function stalkFields(l) {
+  const sneak = l.type2 === "sneak", re = { onchange: () => changed(true) }, V = (k, d) => String(l[k] ?? "") === "" || isNaN(Number(l[k])) ? d : Number(l[k]);
+  const every = V("every", 3), look = V("look", 1.5), secs = V("secs", 12), turns = Math.max(1, Math.round(secs / Math.max(0.5, every)));
+  return [kindSeg(l, [["follow", "Идти следом"], ["sneak", "Подкрасться"]], { follow: "🚶", sneak: "🤫" }),
+    h("div", { class: "muted", style: "font-size:11px" }, sneak ? "Цель стоит на месте и время от времени оборачивается. Дошёл до неё — победа." : "Цель идёт вперёд и иногда оборачивается. Довёл её до конца пути — победа."),
+    hardSeg(l, [{ secs: 10, every: 4, warn: 900, look: 1.2, mistakes: 3, feint: false }, { secs: 12, every: 3, warn: 600, look: 1.5, mistakes: 2, feint: false }, { secs: 18, every: 2.2, warn: 380, look: 1.8, mistakes: 1, feint: true }]),
+    h("div", { class: "grid-fields", style: "grid-template-columns:1fr 1fr" },
+      numF(l, "secs", "Длина пути, с", "12", { min: "3", max: "120", title: "Сколько секунд идти, если не останавливаться", ...re }), numF(l, "every", "Поворот раз в, с", "3", { min: "0.5", max: "30", step: "0.1", title: "Примерно: каждый раз чуть по-разному", ...re }),
+      numF(l, "warn", "Предупреждение, мс", "600", { min: "100", max: "5000", step: "10", title: "Сколько висит «?» перед тем, как цель обернётся: за это время надо замереть" }), numF(l, "look", "Смотрит, с", "1.5", { min: "0.3", max: "10", step: "0.1", ...re }),
+      numF(l, "mistakes", "Можно попасться раз", "2", { title: "0 — первый же раз проигрыш" }), numF(l, "limit", "Время, с", "без лимита")),
+    h("div", { class: V("warn", 600) < 300 ? "mg-warn" : "muted", style: "font-size:11px" }, `Игра займёт примерно ${Math.round(secs + turns * (look + V("warn", 600) / 1000))} с, поворотов цели — около ${turns}.`, V("warn", 600) < 300 ? " Предупреждение очень короткое: обычному человеку нужно около 300 мс, чтобы среагировать." : ""),
+    sneak ? null : chkF(l, "lag", "можно отстать: цель ушла далеко — проигрыш", true),
+    chkF(l, "feint", "иногда только делает вид, что оборачивается"),
+    h("label", { class: "field-label" }, "Картинка цели (необяз.)", h("div", { class: "row" }, ...imageField(l, "imgFace", "пусто — человек в шляпе", stem => imgWord(stem), "sprite", true))),
+    l.imgFace ? h("label", { class: "field-label" }, "Она же со спины (необяз.)", h("div", { class: "row" }, ...imageField(l, "imgBack", "пусто — тёмный силуэт", stem => imgWord(stem), "sprite", true))) : null,
+    l.imgFace ? chkF(l, "half", "спрайт по пояс — прижать к низу экрана") : null,
+    soundF(l), mgBgField(l), mgNote("Мышь, палец, пробел, Enter или W: держать — идти, отпустить — замереть.")];
+}
 function touchGameFields(l) {
   return [
     h("label", { class: "field-label" }, "Картинка, которой касаются", h("div", { class: "row" }, ...imageField(l, "bg", "напр. cg cat", stem => "bg " + imgWord(stem), "bg", true))),
