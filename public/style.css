@@ -1022,3 +1022,7 @@ input.cond-ok { border-color: #4caf7a !important; }
 .mg-text { display: grid; gap: 2px; } .mg-text small { color: var(--muted); font-size: 11px; } .mg-text input.bad { border-color: #ff7a7a; }
 .mg-pick select { flex: 1; min-width: 0; }
 .mg-look a { color: var(--accent); }
+
+/* образцы рисованной графики мини-игр */
+.mg-artrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0 2px; }
+.mg-artrow img { height: 52px; width: auto; }

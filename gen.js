@@ -185,12 +185,17 @@ const MG_ARTS = {
     ["lockPin", "Штифты: штифт", svgOf("'pin': "), "100×220"], ["lockSpring", "Штифты: пружина", svgOf("'spring': "), "80×200"], ["lockRake", "Штифты: отмычка", svgOf("'rake': "), "1200×80, остриё справа"]],
   mash: [["mashImage", "Кнопка", svgOf("VNE_MS_BTN = "), "квадрат, надпись ляжет сверху"]],
   cook: [["cookPot", "Посуда целиком", "pot", "600×560, вместо котла и стакана"], ["cookBoard", "Разделочная доска", svgOf("VNE_CK_BOARD = "), "900×420"], ["cookKnife", "Нож", svgOf("VNE_CK_KNIFE = "), "2:7, лезвием вниз"],
-    ["cookMortar", "Ступка", svgOf("VNE_CK_MORTAR = "), "10:7"], ["cookPestle", "Пестик", svgOf("VNE_CK_PESTLE = "), "1:4,5, вертикально"], ["cookSpoon", "Ложка", svgOf("VNE_CK_SPOON = "), "1:7, вертикально"], ["cookJug", "Мерный стакан", svgOf("VNE_CK_JUG = "), "4:7, прозрачный"],
+    ["cookMortar", "Ступка", svgOf("VNE_CK_MORTAR = "), "10:7"], ["cookPestle", "Пестик", svgOf("VNE_CK_PESTLE = "), "1:4,5, вертикально"], ["cookSpoon", "Ложка", svgOf("VNE_CK_SPOON = "), "1:7, вертикально"], ["cookJug", "Мерный стакан", svgOf("VNE_CK_JUG = "), "4:7, прозрачный"], ["cookFire", "Огонь", svgOf("VNE_CK_FIRE = "), "2:1, низ ровный"],
     ["tile", "Карточка продукта", "tile", "рамка, края не искажаются"]],
   roll: [["die20", "Кубик d20", /()vne_svg\('die20'.*$()/, "квадрат, число ляжет сверху"], ["die6Image", "Кубик 2d6", /()vne_svg\('die6'.*$()/, "квадрат, число ляжет сверху"]],
   gift: [["tile", "Карточка предмета", "tile", "рамка, края не искажаются"]],
   stalk: [["stalkBack", "Цель спиной", svgOf("'back': "), "в полный рост, прозрачный фон"], ["stalkFace", "Цель смотрит на вас", svgOf("'face': "), "в полный рост, прозрачный фон"]],
 };
+// рисованный набор: файлы лежат в public/mgart, сервер кладёт использованные в game/gui/bluepy; ключ — как в MG_ARTS
+const MG_ART_DIR = "gui/bluepy/";
+const MG_DRAWN = { lockPlate: "plate", lockCore: "core", lockPick: "pick", lockPin: "pin", lockSpring: "spring", lockRake: "rake", mashImage: "button", cardBack: "back", tile: "tile",
+  cookPot: "cauldron", cookBoard: "board", cookKnife: "knife", cookMortar: "mortar_front", cookPestle: "pestle", cookSpoon: "spoon", cookJug: "jug", cookFire: "fire", die20: "d20", die6Image: "d6", stalkBack: "man_back", stalkFace: "man_face" };
+const mgArtFile = n => `${MG_ART_DIR}${n}.webp`;
 const MG_PART_KEYS = k => [...(MG_PARTS[k] || []), ...(MG_ARTS[k] || [])].map(x => x[0]);
 // что в игре есть: панель, затемнение сцены, сплошной фон
 const MG_HAS = {
@@ -224,7 +229,7 @@ function mgLook(MG, kind) {
   const K = MG.kinds || {}, own = kind === "stalk" && (K.find || {}).plate ? { plate: K.find.plate, ...K.stalk } : K[kind]; // тема могла быть выбрана до появления «Слежки»
   if (!own) return MG;
   const r = Object.assign({}, MG), det = MG_PART_KEYS(kind);
-  for (const [k, v] of Object.entries(own)) if (k !== "own" && v !== "" && v != null && (own.own || det.includes(k))) r[k] = v;
+  for (const [k, v] of Object.entries(own)) if (k !== "own" && v !== "" && v != null && (own.own || k === "art" || det.includes(k))) r[k] = v;
   if (own.own) r.images = Object.assign({}, MG.images || {}, own.backImage ? { [kind]: own.backImage } : {});
   return r;
 }
@@ -4183,6 +4188,8 @@ init python:
     }
     if (cookUsed) {
       if (!runeUsed) { out.push("default vne_score = 0"); out.push(""); }
+      // рисованная посуда: своё место отверстия и два слоя — жидкость между ними
+      const CA = mgLook(MG, "cook"), drawnCk = k => CA.art === "drawn" && !String(CA[k] || "").trim(), dPot = drawnCk("cookPot");
       out.push(...String.raw`
 init python:
     # шаг: (действие, номер продукта или None, сколько, куда мешать, подпись); продукт: (имя, картинка, предмет сумки, сколько его нужно)
@@ -4206,7 +4213,12 @@ init python:
         'glass': ((300, 130, 150, 34), vne_svg('ck_g1', 600, 560, '<ellipse cx="300" cy="130" rx="158" ry="38" fill="#c9dcf0" fill-opacity="0.35"/>'),
             vne_svg('ck_g2', 600, 560, '<path d="M 142 130 L 180 500 Q 184 524 210 524 L 390 524 Q 416 524 420 500 L 458 130" fill="#cfe2f5" fill-opacity="0.12" stroke="#dcebfa" stroke-width="8"/><path d="M 142 130 A 158 38 0 0 0 458 130" fill="none" stroke="#dcebfa" stroke-width="5"/><path d="M 186 190 L 208 470" stroke="#ffffff" stroke-opacity="0.45" stroke-width="12"/>')),
     }
-    VNE_CK_SPOON = vne_svg('ck_spoon', 60, 420, '<path d="M 24 0 L 36 0 L 38 330 L 22 330 Z" fill="#b98a55"/><ellipse cx="30" cy="370" rx="24" ry="46" fill="#a97a47"/>')
+${dPot ? `    VNE_CK_POT = {
+        'cauldron': ((300, 153, 180, 65), "gui/bluepy/cauldron.webp", "gui/bluepy/cauldron_front.webp"),
+        'pot': ((299, 202, 216, 57), "gui/bluepy/pot.webp", "gui/bluepy/pot_front.webp"),
+        'glass': ((300, 107, 167, 16), "gui/bluepy/glass.webp", Null()),
+    }
+` : ""}    VNE_CK_SPOON = vne_svg('ck_spoon', 60, 420, '<path d="M 24 0 L 36 0 L 38 330 L 22 330 Z" fill="#b98a55"/><ellipse cx="30" cy="370" rx="24" ry="46" fill="#a97a47"/>')
     VNE_CK_BOARD = vne_svg('ck_board', 900, 420, '<rect x="0" y="0" width="900" height="420" rx="36" fill="#7a5230"/><rect x="12" y="12" width="876" height="396" rx="28" fill="#c0905a"/><path d="M 20 110 L 880 100 M 20 210 L 880 222 M 20 320 L 880 312" stroke="#a87a48" stroke-width="4"/>')
     VNE_CK_KNIFE = vne_svg('ck_knife', 160, 560, '<path d="M 60 0 L 100 0 L 100 190 L 60 190 Z" fill="#5a3b22"/><path d="M 56 190 L 126 190 L 126 520 Q 60 500 56 420 Z" fill="#dfe5ee"/><path d="M 108 196 L 126 196 L 126 520 L 108 514 Z" fill="#a9b2c0"/>')
     VNE_CK_MORTAR = vne_svg('ck_mortar', 600, 420, '<ellipse cx="300" cy="70" rx="250" ry="52" fill="#3c4049"/><path d="M 50 70 A 250 52 0 0 0 550 70 Q 548 330 380 360 L 400 400 L 200 400 L 220 360 Q 52 330 50 70 Z" fill="#8c93a1"/><path d="M 50 70 A 250 52 0 0 0 550 70 L 546 104 A 246 52 0 0 1 54 104 Z" fill="#aab1bf"/>')
@@ -4216,8 +4228,9 @@ init python:
     def vne_ck_liquid(c, theme):
         cx, cy, rx, ry = VNE_CK_POT[theme][0]
         if theme == 'glass':
-            return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<path d="M 160 218 L 188 494 Q 190 512 212 512 L 388 512 Q 410 512 412 494 L 440 218 Z" fill="%s" fill-opacity="0.85"/><ellipse cx="300" cy="218" rx="140" ry="30" fill="%s"/><ellipse cx="300" cy="216" rx="126" ry="24" fill="#ffffff" fill-opacity="0.18"/>' % (c, c))
-        return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="%s"/><ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="#ffffff" fill-opacity="0.14"/>' % (cx, cy + 14, rx - 10, ry - 12, c, cx - 40, cy + 8, rx - 90, ry - 30))
+${dPot ? `            return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<path d="M 137 195 L 141 449 A 159 30 0 0 0 459 449 L 463 195 Z" fill="%s" fill-opacity="0.8"/><ellipse cx="300" cy="195" rx="163" ry="21" fill="%s"/><ellipse cx="300" cy="194" rx="150" ry="16" fill="#ffffff" fill-opacity="0.18"/>' % (c, c))
+` : String.raw`            return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<path d="M 160 218 L 188 494 Q 190 512 212 512 L 388 512 Q 410 512 412 494 L 440 218 Z" fill="%s" fill-opacity="0.85"/><ellipse cx="300" cy="218" rx="140" ry="30" fill="%s"/><ellipse cx="300" cy="216" rx="126" ry="24" fill="#ffffff" fill-opacity="0.18"/>' % (c, c))
+`}        return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="%s"/><ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="#ffffff" fill-opacity="0.14"/>' % (cx, cy + 14, rx - 10, ry - 12, c, cx - 40, cy + 8, rx - 90, ry - 30))
     def vne_ck_new(steps, ings, mistakes, minq, limit, snd):
         return {'i': 0, 'sel': None, 'bad': 0, 'max': mistakes, 'minq': minq, 'mg': None, 'q': [], 'msg': "", 'err': False, 'score': None, 'drop': [], 'clk': 0.0, 'steps': steps, 'ings': ings, 'limit': limit, 'left': limit, 'snd': snd, 'done': False, 'lost': False}
     def vne_ck_say(st, msg, err=False):
@@ -4421,7 +4434,7 @@ init python:
                     self.pic(rv, VNE_CK_KNIFE, x0 + bw * 0.72 * m['x'] - H * 0.005, ky, H * 0.09, H * 0.315)
                 elif a == 'grind':
                     s = H * 0.42
-                    self.ing(rv, m['ing'], cx, cy + s * 0.02, s * 0.36 * (1 - 0.5 * m['p']))
+${drawnCk("cookMortar") ? `                    self.pic(rv, "gui/bluepy/mortar.webp", cx, cy + s * 0.25, s, s * 0.7)\n` : ""}                    self.ing(rv, m['ing'], cx, cy + s * 0.02, s * 0.36 * (1 - 0.5 * m['p']))
                     self.pic(rv, VNE_CK_PESTLE, cx, cy - s * 0.36 + s * 0.3 * m['y'], s * 0.17, s * 0.78)
                     self.pic(rv, VNE_CK_MORTAR, cx, cy + s * 0.25, s, s * 0.7)
                 else:
@@ -4579,7 +4592,15 @@ init python:
             renpy.restart_interaction()
     def vne_rl_skip(st):
         if st['t0'] is not None and st['res'] is None: st['t0'] = -99.0
-    def vne_rl_die(die, c):
+${["die20", "die6Image"].some(k => { const A = mgLook(MG, "roll"); return A.art === "drawn" && !String(A[k] || "").trim(); }) ? `    VNE_RL_ART = {}
+    def vne_rl_art(n, c):
+        # рисованный кубик: цвет исхода светится по контуру, лишний кубик — серый
+        if (n, c) not in VNE_RL_ART:
+            f = "gui/bluepy/" + n
+            VNE_RL_ART[(n, c)] = Fixed(Transform(f + "_rim.webp", matrixcolor=TintMatrix(c)),
+                Transform(f + ".webp", matrixcolor=SaturationMatrix(0.1) * BrightnessMatrix(-0.05)) if c == "#5a6070" else Image(f + ".webp"), xysize=(400, 400))
+        return VNE_RL_ART[(n, c)]
+` : ""}    def vne_rl_die(die, c):
         c = c[:7]
         if die == '2d6': return vne_svg('die6' + c[1:], 200, 200, '<rect x="14" y="14" width="172" height="172" rx="30" fill="#f1ede2"/><rect x="14" y="14" width="172" height="172" rx="30" fill="none" stroke="%s" stroke-width="8"/>' % c)
         return vne_svg('die20' + c[1:], 200, 200, '<path d="M 100 6 L 182 53 L 182 147 L 100 194 L 18 147 L 18 53 Z" fill="#2b3350" stroke="%s" stroke-width="7"/><path d="M 100 44 L 150 132 L 50 132 Z" fill="#3a4670" stroke="%s" stroke-width="4"/><path d="M 100 6 L 100 44 M 182 53 L 100 44 L 18 53 M 182 53 L 150 132 L 182 147 M 18 53 L 50 132 L 18 147 M 50 132 L 100 194 L 150 132" fill="none" stroke="%s" stroke-width="4"/>' % (c, c, c))
@@ -4806,9 +4827,18 @@ init python:
         if (inPy && /return Text\(s, size=30, font="DejaVuSans/.test(l)) l = l.replace("size=30", `size=${Math.round(30 * k)}`).replace('"DejaVuSans.ttf"', f ? mgFont(f) : '"DejaVuSans.ttf"');
         // свои картинки вместо нарисованных
         for (const [key, , how] of MG_ARTS[vk] || []) {
-          const im = String(MG[key] || "").trim();
+          const mine = String(MG[key] || "").trim(), drawn = !mine && MG.art === "drawn";
+          const im = mine || (drawn ? mgArtFile(MG_DRAWN[key]) : "");
           if (!im) continue;
+          if (drawn && key === "tile") { l = l.replace(/Solid\("(#2a2d38|#3d4256|#3a6b4a)"\)/g, 'vne_mg_tile("$1")'); continue; } // рамка поверх цвета кнопки: слушается темы
+          if (drawn && key === "cookPot") continue; // посуда из двух слоёв — см. VNE_CK_POT
+          if (drawn && (key === "die20" || key === "die6Image")) { l = l.replace(how, (_, a) => `${a}vne_rl_art("${MG_DRAWN[key]}", c)`); continue; }
           if (how instanceof RegExp) l = l.replace(how, (_, a, z) => a + str(im) + z);
+          else if (how === "back" && drawn && /^\s*(hover_)?background Solid\("#(2a2d38|3d4256)" if not up/.test(l)) {
+            // у нарисованной карточки скруглены углы: цвет кнопки из-под неё не должен торчать
+            l = l.replace(/"#(2a2d38|3d4256)" if not up/, '("#$1" if back else "#00000000") if not up');
+            if (/hover_/.test(l)) l += "\n" + l.match(/^\s*/)[0] + 'hover_foreground (Solid("#ffffff24") if not up and not back else None)';
+          }
           else if (how === "back") l = l.replace("elif back:", "elif True:").replace("Transform(back,", `Transform(back or ${str(im)},`);
           else if (how === "tile") { const B = Math.max(0, Math.floor(num(MG.btnBorder, 12))), F = `Frame(${str(im)}, ${B}, ${B})`; l = /hover_background/.test(l) ? l.replace(/Solid\("#3d4256"\)/g, `Transform(${F}, matrixcolor=BrightnessMatrix(0.12))`) : l.replace(/Solid\("#2a2d38"\)/g, F); }
           else if (how === "pot") {
@@ -4850,6 +4880,12 @@ init python:
       l = l.replace('"Закончить обыск"', str(String(MG.finish || "").trim() || "Закончить обыск"));
       out[i] = l;
       phrase(kind);
+    }
+    if (out.slice(mgStyleEnd).some(l => l.includes("vne_mg_tile("))) {
+      emit(0, "init -5 python:");
+      emit(1, "def vne_mg_tile(c):");
+      emit(2, `return Fixed(Solid(c), Frame("${mgArtFile("tile")}", 18, 18))`);
+      emit(0, "");
     }
     if (mgFonts.length) {
       emit(0, "init -5 python:");
@@ -7451,12 +7487,13 @@ init python:
   const mgRolls = allLines.flatMap(l => l.type === "roll" ? [l] : l.type === "choice" ? (l.options || []).map(o => o.roll).filter(Boolean) : []).some(r => r.sound !== false);
   const mgUsed = scenes.flatMap(s => (s.lines || []).filter(l => l.type === "game" && l.sound !== false));
   const sounds = [...new Set(mgUsed.flatMap(l => l.kind === "lock" ? (l.type2 === "term" ? ["key", "deny", "ok"] : ["pin", "click", "snap", "open"]) : l.kind === "radio" ? ["noise", "ok"] : l.kind === "mash" ? ["key", "ok"] : l.kind === "stalk" ? ["step", "pin", "deny", "ok"] : l.kind === "rune" ? ["ok", "deny"] : l.kind === "cook" ? ["key", "deny", "click", "ok", "pin"] : []).concat(mgRolls ? ["pin", "ok", "deny"] : []))];
-  return { blips, sounds, code: out.join("\n"), warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf, deadLines, openEnds };
+  const code = out.join("\n"), mgArt = [...new Set([...code.matchAll(/"gui\/bluepy\/(\w+)\.webp"/g)].map(m => m[1]).concat(...["d20", "d6"].filter(n => code.includes(`vne_rl_art("${n}"`)).map(n => [n, n + "_rim"])))];
+  return { blips, sounds, mgArt, code, warnings, sceneLine, origin, file: OUT_FILE, labels: labelOf, deadLines, openEnds };
 }
 
 const API = { fixCond, checkCond, BATTLE_LOOK_DEFAULTS, BATTLE_HERO_DEFAULTS, BATTLE_SKILL_KINDS, BATTLE_ITEM_KINDS, generate, OUT_FILE, ident, DEFAULT_CALENDAR, ifCond, IF_OPS, bgColor, hudItems, hudConf, HUD_DEFAULTS, QUEST_STATES, itemKey, questKey, btnConf, BTN_DEFAULTS,
   PANEL_DEFAULTS, PANEL_ITEM_DEFAULTS, PANEL_POS, BUTTON_ACTIONS, legacyPanels, panelsOf,
-  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, gameSkip, STALK_ART, mgLook, MG_PARTS, MG_ARTS, MG_HAS, MG_THEMES, mgPhrases, mgPhrase, RUNES, runePts, COOK_ACTS, cookIngs, cookText, ROLL_DICE, ROLL_HOW, GIFT_DEGS, gameGated, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
+  FILTERS, sceneFilter, camOf, VIDEO_BAD, SAY_DEFAULTS, FACE_DEFAULTS, faceCrop, CHOICE_DEFAULTS, CTIMER_DEFAULTS, PHONE_DEFAULTS, PHONE_APP_GLYPH, MG_LOOK_KINDS, gameSkip, STALK_ART, mgLook, MG_PARTS, MG_ARTS, MG_DRAWN, MG_HAS, MG_THEMES, mgPhrases, mgPhrase, RUNES, runePts, COOK_ACTS, cookIngs, cookText, ROLL_DICE, ROLL_HOW, GIFT_DEGS, gameGated, SPLASH_DEFAULTS, CREDITS_DEFAULTS, uiConf, creditLines, WIN_DEFAULTS, WIN_KINDS, PREFS_ITEMS, PREFS_DEFAULTS, SAVES_DEFAULTS, MG_DEFAULTS, MG_KINDS, HACK_KINDS, RADIO_KINDS, HACK_LANGS, hackWords, CONFIRM_TEXTS, CONFIRM_DEFAULTS, NOTIFY_DEFAULTS, HISTORY_DEFAULTS, QM_ITEMS, QM_DEFAULTS, PIPE_SLOTS, PIPE_DEFAULTS };
 if (typeof module !== "undefined") module.exports = API;
 else window.VNGen = API;
 

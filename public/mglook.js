@@ -58,6 +58,14 @@ const mgLineTools = l => h("div", { class: "row z-act" },
   h("button", { class: "mini fixed", title: "Запустить только эту игру, без сцены вокруг", onclick: () => mgTry(l) }, "▶ Попробовать"),
   h("button", { class: "mini fixed", title: "Цвета, картинки и надписи этой игры", onclick: () => openMgLook(mgKindOfLine(l)) }, "🎨 Вид игры"));
 
+// ---------- рисованная графика ----------
+// адрес картинки детали: своя из проекта, иначе из рисованного набора (g — вид игры из mgLook)
+const mgArtUrl = (g, key) => imgUrlOf(g[key]) || (g.art === "drawn" && !String(g[key] || "").trim() && VNGen.MG_DRAWN[key] ? `mgart/${VNGen.MG_DRAWN[key]}.webp` : "");
+function mgArtSeg(K, one) {
+  const now = K.art || "", G = mgEdit(), opts = one ? [["", `Как у всех (${G.art === "drawn" ? "рисованная" : "простая"})`], ["plain", "Простая"], ["drawn", "🖌 Рисованная"]] : [["", "Простая"], ["drawn", "🖌 Рисованная"]];
+  return h("div", { class: "seg wrap" }, ...opts.map(([v, t]) => h("button", { class: now === v ? "on" : "", onclick: () => { if (v) K.art = v; else delete K.art; changed(true); } }, t)));
+}
+
 // ---------- форма ----------
 // раздел, который помнит, открыт он или нет
 function mgSec(id, title, kids, open = false) {
@@ -137,13 +145,17 @@ function mgSection(redraw) {
   const parts = VNGen.MG_PARTS[kind] || [], arts = VNGen.MG_ARTS[kind] || [];
   if (one && (parts.length || arts.length)) out.push(mgSec("parts", `Детали: ${mgKindName(kind)}`, [
     parts.length ? h("div", { class: "grid3" }, ...parts.map(p => mgColor(K, p[0], G[p[0]] || p[2], p[1], redraw))) : null,
-    arts.length ? h("p", { class: "hint" }, "Свои картинки вместо нарисованных. Лучше PNG с прозрачным фоном.") : null,
+    arts.length ? h("label", {}, "Графика") : null, arts.length ? mgArtSeg(K, true) : null,
+    arts.length ? h("p", { class: "hint" }, "Ниже можно поставить свои картинки — они важнее выбранной графики. Лучше PNG с прозрачным фоном.") : null,
     ...arts.map(([key, t, , size]) => h("div", { class: "row win-kind" }, h("span", { class: "fixed", style: "width:170px" }, t, h("small", { class: "muted", style: "display:block;font-size:10px" }, size)), ...imageField(K, key, "как нарисовано", () => `ui minigame ${kind} ${key.toLowerCase()}`, undefined, true))),
     kind === "memory" || kind === "lock" || kind === "mash" ? h("p", { class: "hint" }, "Если картинка выбрана в самой команде, в той игре будет она.") : null], true));
+  if (!one) out.push(mgSec("art", "Графика", [mgArtSeg(G, false),
+    h("div", { class: "mg-artrow" }, ...["plate", "cauldron", "d20", "man_face", "back", "mortar", "button"].map(n => h("img", { src: `mgart/${n}.webp`, alt: "", loading: "lazy" }))),
+    h("p", { class: "hint" }, "Рисованная меняет картинки во «Взломе», «Рецепте», «Слежке», «Мемори», «Кликере», «Проверке навыка» и рамки карточек у улик и подарков. Свои картинки важнее, а в отдельной игре можно выбрать иначе.")], true));
   if (!one) out.push(mgSec("theme", "Готовые темы", [mgThemes(kind, redraw)], true));
   else if (own) out.push(mgSec("theme", "Готовые темы и копирование", [mgThemes(kind, redraw), (() => {
     const from = VNGen.MG_LOOK_KINDS.map(x => x[0]).filter(k => k !== kind && G.kinds[k]?.own);
-    return from.length ? h("label", {}, "Взять вид у другой игры", h("select", { onchange: e => { const s = G.kinds[e.target.value], skip = new Set([...MG_PART_COLORS, ...Object.values(VNGen.MG_ARTS).flat().map(a => a[0])]); if (!s) return;
+    return from.length ? h("label", {}, "Взять вид у другой игры", h("select", { onchange: e => { const s = G.kinds[e.target.value], skip = new Set(["art", ...MG_PART_COLORS, ...Object.values(VNGen.MG_ARTS).flat().map(a => a[0])]); if (!s) return;
       for (const k of Object.keys(K)) if (!skip.has(k)) delete K[k];
       for (const [k, v] of Object.entries(s)) if (!skip.has(k)) K[k] = v;
       changed(true); toast(`Вид взят у игры «${mgKindName(e.target.value)}»`); } }, h("option", { value: "" }, "— выберите —"), ...from.map(k => h("option", { value: k }, mgKindName(k))))) : null; })()]));
@@ -218,8 +230,8 @@ function mgPreview() {
     const im = imgUrlOf(g.panelImage), B = Number(v("panelBorder")) || 0;
     return im ? `border-style:solid;border-width:${px(B)};border-image:url("${im}") ${B} fill / ${px(B)} stretch;` : `background:${v("panel")}${aH(v("panelAlpha"))};`;
   };
-  const tileCss = sel => { const im = imgUrlOf(g.tile), B = Number(v("btnBorder")) || 0; return im && !sel ? `border-style:solid;border-width:${px(B)};border-image:url("${im}") ${B} fill / ${px(B)} stretch;box-sizing:border-box;` : `background:${sel || v("btn")};`; };
-  const pic = (key, w, hh, css, alt) => { const u = imgUrlOf(g[key]); stage.append(abs(u ? h("img", { src: u, style: `width:${px(w)};height:${px(hh)}` }) : alt, css)); return !!u; };
+  const tileCss = sel => { const im = imgUrlOf(g.tile), B = Number(v("btnBorder")) || 0; if (!im && mgArtUrl(g, "tile")) return `background:${sel || v("btn")};border-style:solid;border-width:${px(18)};border-image:url("${mgArtUrl(g, "tile")}") 18 / ${px(18)} stretch;box-sizing:border-box;`; return im && !sel ? `border-style:solid;border-width:${px(B)};border-image:url("${im}") ${B} fill / ${px(B)} stretch;box-sizing:border-box;` : `background:${sel || v("btn")};`; };
+  const pic = (key, w, hh, css, alt) => { const u = mgArtUrl(g, key); stage.append(abs(u ? h("img", { src: u, style: `width:${px(w)};height:${px(hh)}` }) : alt, css)); return !!u; };
   const svg = (w, hh, vb, body, css = "") => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", vb); s.setAttribute("style", `width:${px(w)};height:${px(hh)};display:block;${css}`); s.innerHTML = body; return s; };
   const panel = (kids, css = "") => stage.append(abs(h("div", { style: panelCss() + `padding:${px(28)} ${px(36)};display:flex;flex-direction:column;gap:${px(18)};align-items:center;text-align:center;` }, ...kids), "left:50%;top:54%;transform:translate(-50%,-50%);" + css));
   const bar = (w, hh, p, color, bg = v("display")) => h("div", { style: `width:${px(w)};height:${px(hh)};background:${bg}` }, h("div", { style: `width:${p}%;height:100%;background:${color}` }));
@@ -250,7 +262,7 @@ function mgPreview() {
   }
   if (kind === "qte") { panel([T("→", 150, v("accent"), "line-height:1"), bar(360, 14, 60, v("accent")), T(W("Жмите клавишу на экране"), 22, v("muted"))]); right("2 / 5"); }
   if (kind === "memory") {
-    const back = imgUrlOf(g.cardBack);
+    const back = mgArtUrl(g, "cardBack");
     stage.append(abs(h("div", { style: `display:grid;grid-template-columns:repeat(4,${px(130)});gap:${px(14)}` }, ...Array.from({ length: 8 }, (_, i) => { const up = i === 2 || i === 5 || i === 7; return h("div", { style: `height:${px(162)};background:${i === 7 ? v("memOpen") : up ? v("memDone") : back ? `url("${back}") center/100% 100%` : v("btn")};display:flex;align-items:center;justify-content:center;font-size:${px(up ? 74 : 52)};color:${v("accent")}` }, i === 7 ? "🔑" : up ? "🍎" : back ? "" : "?"); })), "left:50%;top:56%;transform:translate(-50%,-50%)"));
     right(W("Пар: %d / %d", 1, 4));
   }
@@ -268,7 +280,7 @@ function mgPreview() {
       stage.append(abs(bar(s * 0.6, 12, 70, v("accent")), "left:50%;top:80%;transform:translateX(-50%)"));
     } else if (t === "pins") {
       const cw = S * 0.1, bh = S * 0.44;
-      stage.append(abs(h("div", { style: `background:${v("metal")};padding:${px(cw * 0.35)};display:flex;gap:${px(cw * 0.33)}` }, ...[0.2, 0.9, 0.5, 0.1].map((p, i) => { const pin = imgUrlOf(g.lockPin), sp = imgUrlOf(g.lockSpring), top = (1 - p) * 0.42;
+      stage.append(abs(h("div", { style: `background:${v("metal")};padding:${px(cw * 0.35)};display:flex;gap:${px(cw * 0.33)}` }, ...[0.2, 0.9, 0.5, 0.1].map((p, i) => { const pin = mgArtUrl(g, "lockPin"), sp = mgArtUrl(g, "lockSpring"), top = (1 - p) * 0.42;
         return h("div", { style: `position:relative;width:${px(cw * 1.12)};height:${px(bh)};background:${v("hole")}` },
           h(sp ? "img" : "div", { ...(sp ? { src: sp } : {}), style: `position:absolute;left:25%;width:50%;top:0;height:${top * 100}%;${sp ? "" : "background:repeating-linear-gradient(#aab0bd 0 2px,transparent 2px 6px)"}` }),
           h(pin ? "img" : "div", { ...(pin ? { src: pin } : {}), style: `position:absolute;left:5%;width:90%;top:${top * 100}%;height:42%;${pin ? "" : "background:linear-gradient(90deg,#7a5d2b,#f0d79d 35%,#6e5325);clip-path:polygon(0 0,100% 0,100% 72%,64% 100%,36% 100%,0 72%)"}` }), i === 1 ? h("div", { style: `position:absolute;left:0;right:0;top:0;height:${px(8)};background:${v("ok")}` }) : null); })), "left:50%;top:44%;transform:translate(-50%,-50%)"));
@@ -304,13 +316,16 @@ function mgPreview() {
       pic("cookKnife", S * 0.09, S * 0.315, "left:46%;top:44%;transform:translate(-50%,-50%)", h("div", { style: `width:${px(S * 0.045)};height:${px(S * 0.3)};background:linear-gradient(#5a3b22 40%,#dfe5ee 40%)` }));
     } else {
       pic("cookPot", S * 0.6, S * 0.56, "left:50%;top:55%;transform:translate(-50%,-50%)", h("div", { style: `width:${px(S * 0.44)};height:${px(S * 0.36)};background:linear-gradient(90deg,#22252e,#565c6b 35%,#191b22);border-radius:12% 12% 48% 48%;border-top:${px(44)} solid ${v("water")};box-sizing:border-box` }));
+      // рисованный котёл: жидкость между задним и передним слоем
+      if (!imgUrlOf(g.cookPot) && mgArtUrl(g, "cookPot")) stage.append(abs(svg(S * 0.6, S * 0.56, "0 0 600 560", `<ellipse cx="300" cy="167" rx="170" ry="53" fill="${v("water")}"/>`), "left:50%;top:55%;transform:translate(-50%,-50%)"),
+        abs(h("img", { src: "mgart/cauldron_front.webp", style: `width:${px(S * 0.6)};height:${px(S * 0.56)}` }), "left:50%;top:55%;transform:translate(-50%,-50%)"));
       stage.append(abs(h("div", { style: `position:relative;width:${px(GW() * 0.3)};height:${px(S * 0.026)};background:${v("display")}` }, h("div", { style: `position:absolute;left:55%;width:25%;top:0;bottom:0;background:${v("zone")}` }), h("div", { style: `position:absolute;left:48%;width:${px(8)};top:-20%;bottom:-20%;background:#fff` })), "left:50%;top:21%;transform:translateX(-50%)"));
     }
     stage.append(abs(h("div", { style: panelCss() + `padding:${px(16)}` }, T(W("Рецепт"), 32, v("accent")), T("1. Положить: Мята", 24, v("ok")), T("2. Нарезать: Корень", 24, v("accent")), T("3. Помешать ×3", 24, v("muted"))), "right:2%;top:19%"),
       abs(h("div", { style: `display:flex;gap:${px(10)}` }, ...["Положить", "Нарезать", "Помешать"].map((t, i) => h("div", { style: btnCss(i === 1 ? true : i === 2 ? "off" : false) }, W(t)))), "left:50%;bottom:4%;transform:translateX(-50%)"));
   }
   if (kind === "roll") {
-    const six = uiState.rollPv === "2d6", u = imgUrlOf(six ? g.die6Image : g.die20), sz = S * 0.22;
+    const six = uiState.rollPv === "2d6", u = mgArtUrl(g, six ? "die6Image" : "die20"), sz = S * 0.22;
     const die = n => h("div", { style: `position:relative;width:${px(sz)};height:${px(sz)}` }, u ? h("img", { src: u, style: "width:100%;height:100%" }) : six ? svg(sz, sz, "0 0 200 200", `<rect x="14" y="14" width="172" height="172" rx="30" fill="${v("die6")}" stroke="${v("ok")}" stroke-width="8"/>`)
       : svg(sz, sz, "0 0 200 200", `<path d="M100 6 182 53V147L100 194 18 147V53Z" fill="${v("die")}" stroke="${v("ok")}" stroke-width="7"/><path d="M100 44 150 132H50Z" fill="${v("dieMid")}" stroke="${v("ok")}" stroke-width="4"/>`), abs(T(n, six ? sz * 0.32 / sc : sz * 0.24 / sc, six ? v("die6Text") : v("dieText")), "left:0;right:0;top:50%;transform:translateY(-50%);line-height:1"));
     panel([T("Убеждение", 38, v("accent")), T(W("Сложность: %d", 12), 26, v("text")), h("div", { style: `display:flex;gap:${px(16)}` }, ...(six ? [die("5"), die("4")] : [die("15")])), T("Харизма +3", 24, v("ok")), T(W("Успех!"), 40, v("ok")), h("div", { style: btnCss(false) }, W("Бросить"))], "top:48%");
@@ -320,7 +335,7 @@ function mgPreview() {
     if (kind !== "stalk") { box(14, 40, 14, 22, true); box(55, 52, 12, 18, false); }
     if (kind === "find") { left(W("Время: %d", 42)); stage.append(abs(h("div", { style: `display:flex;gap:${px(24)};background:${v("plate")}b0;padding:${px(8)} ${px(20)}` }, T("Кресло", 26, v("ok"), "text-decoration:line-through"), T("Костёр", 26, v("text")), T("Люстра", 26, v("text"))), "bottom:4%;left:50%;transform:translateX(-50%)")); }
     else if (kind === "stalk") {
-      const seen = uiState.stalkPv === "face", own = imgUrlOf(seen ? g.stalkFace : g.stalkBack), fh = S * 0.55;
+      const seen = uiState.stalkPv === "face", own = mgArtUrl(g, seen ? "stalkFace" : "stalkBack"), fh = S * 0.55;
       stage.append(abs(own ? h("img", { src: own, style: `height:${px(fh)};display:block` }) : svg(fh * 300 / 760, fh, "0 0 300 760", VNGen.STALK_ART[seen ? "face" : "back"]), "left:50%;bottom:22%;transform:translateX(-50%)"),
         abs(T(seen ? "!" : "?", S * 0.08 / sc, v(seen ? "bad" : "accent"), shade), "left:0;right:0;top:12%;text-align:center"));
       if (seen) stage.append(abs(h("div", { style: `background:${v("bad")}1c` }), "inset:0"));
