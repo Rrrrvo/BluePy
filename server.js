@@ -11,7 +11,7 @@ const { generate, OUT_FILE } = require("./gen");
 const PORT = Number(process.env.PORT) || 4317;
 // Версия программы. Новую версию выкладывают в GitHub Releases с тегом vX.Y.Z и файлом BluePy.exe —
 // при запуске редактор сам её найдёт и предложит обновиться.
-const APP_VERSION = "1.9.30";
+const APP_VERSION = "1.9.31";
 const UPDATE_API = process.env.VNE_UPDATE_API || "https://api.github.com/repos/Rrrrvo/BluePy/releases/latest";
 // Запуск из собранного BluePy.exe: интерфейс лежит внутри exe, настройки и данные — рядом с ним
 let SEA = null;

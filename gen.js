@@ -185,7 +185,7 @@ const MG_ARTS = {
     ["lockPin", "Штифты: штифт", svgOf("'pin': "), "100×220"], ["lockSpring", "Штифты: пружина", svgOf("'spring': "), "80×200"], ["lockRake", "Штифты: отмычка", svgOf("'rake': "), "1200×80, остриё справа"]],
   mash: [["mashImage", "Кнопка", svgOf("VNE_MS_BTN = "), "квадрат, надпись ляжет сверху"]],
   cook: [["cookPot", "Посуда целиком", "pot", "600×560, вместо котла и стакана"], ["cookBoard", "Разделочная доска", svgOf("VNE_CK_BOARD = "), "900×420"], ["cookKnife", "Нож", svgOf("VNE_CK_KNIFE = "), "2:7, лезвием вниз"],
-    ["cookMortar", "Ступка", svgOf("VNE_CK_MORTAR = "), "10:7"], ["cookPestle", "Пестик", svgOf("VNE_CK_PESTLE = "), "1:4,5, вертикально"], ["cookSpoon", "Ложка", svgOf("VNE_CK_SPOON = "), "1:7, вертикально"], ["cookJug", "Мерный стакан", svgOf("VNE_CK_JUG = "), "4:7, прозрачный"], ["cookFire", "Огонь", svgOf("VNE_CK_FIRE = "), "2:1, низ ровный"],
+    ["cookMortar", "Ступка", svgOf("VNE_CK_MORTAR = "), "10:7"], ["cookPestle", "Пестик", svgOf("VNE_CK_PESTLE = "), "1:4,5, вертикально"], ["cookSpoon", "Ложка", svgOf("VNE_CK_SPOON = "), "1:7, вертикально"], ["cookJug", "Мерный стакан", svgOf("VNE_CK_JUG = "), "4:7, прозрачный"], ["cookFire", "Огонь", svgOf("VNE_CK_FIRE = "), "2:1, низ ровный"], ["cookLogs", "Дрова", svgOf("VNE_CK_LOGS = "), "4:1"],
     ["tile", "Карточка продукта", "tile", "рамка, края не искажаются"]],
   roll: [["die20", "Кубик d20", /()vne_svg\('die20'.*$()/, "квадрат, число ляжет сверху"], ["die6Image", "Кубик 2d6", /()vne_svg\('die6'.*$()/, "квадрат, число ляжет сверху"]],
   gift: [["tile", "Карточка предмета", "tile", "рамка, края не искажаются"]],
@@ -194,7 +194,7 @@ const MG_ARTS = {
 // рисованный набор: файлы лежат в public/mgart, сервер кладёт использованные в game/gui/bluepy; ключ — как в MG_ARTS
 const MG_ART_DIR = "gui/bluepy/";
 const MG_DRAWN = { lockPlate: "plate", lockCore: "core", lockPick: "pick", lockPin: "pin", lockSpring: "spring", lockRake: "rake", mashImage: "button", cardBack: "back", tile: "tile",
-  cookPot: "cauldron", cookBoard: "board", cookKnife: "knife", cookMortar: "mortar_front", cookPestle: "pestle", cookSpoon: "spoon", cookJug: "jug", cookFire: "fire", die20: "d20", die6Image: "d6", stalkBack: "man_back", stalkFace: "man_face" };
+  cookPot: "cauldron", cookBoard: "board", cookKnife: "knife", cookMortar: "mortar_front", cookPestle: "pestle", cookSpoon: "spoon", cookJug: "jug", cookFire: "fire", cookLogs: "logs", die20: "d20", die6Image: "d6", stalkBack: "man_back", stalkFace: "man_face" };
 const mgArtFile = n => `${MG_ART_DIR}${n}.webp`;
 const MG_PART_KEYS = k => [...(MG_PARTS[k] || []), ...(MG_ARTS[k] || [])].map(x => x[0]);
 // что в игре есть: панель, затемнение сцены, сплошной фон
@@ -4216,15 +4216,18 @@ init python:
 ${dPot ? `    VNE_CK_POT = {
         'cauldron': ((300, 153, 180, 65), "gui/bluepy/cauldron.webp", "gui/bluepy/cauldron_front.webp"),
         'pot': ((299, 202, 216, 57), "gui/bluepy/pot.webp", "gui/bluepy/pot_front.webp"),
-        'glass': ((300, 107, 167, 16), "gui/bluepy/glass.webp", Null()),
+        'glass': ((300, 107, 167, 16), "gui/bluepy/glass.webp", "gui/bluepy/glass_front.webp"),
     }
 ` : ""}    VNE_CK_SPOON = vne_svg('ck_spoon', 60, 420, '<path d="M 24 0 L 36 0 L 38 330 L 22 330 Z" fill="#b98a55"/><ellipse cx="30" cy="370" rx="24" ry="46" fill="#a97a47"/>')
     VNE_CK_BOARD = vne_svg('ck_board', 900, 420, '<rect x="0" y="0" width="900" height="420" rx="36" fill="#7a5230"/><rect x="12" y="12" width="876" height="396" rx="28" fill="#c0905a"/><path d="M 20 110 L 880 100 M 20 210 L 880 222 M 20 320 L 880 312" stroke="#a87a48" stroke-width="4"/>')
     VNE_CK_KNIFE = vne_svg('ck_knife', 160, 560, '<path d="M 60 0 L 100 0 L 100 190 L 60 190 Z" fill="#5a3b22"/><path d="M 56 190 L 126 190 L 126 520 Q 60 500 56 420 Z" fill="#dfe5ee"/><path d="M 108 196 L 126 196 L 126 520 L 108 514 Z" fill="#a9b2c0"/>')
-    VNE_CK_MORTAR = vne_svg('ck_mortar', 600, 420, '<ellipse cx="300" cy="70" rx="250" ry="52" fill="#3c4049"/><path d="M 50 70 A 250 52 0 0 0 550 70 Q 548 330 380 360 L 400 400 L 200 400 L 220 360 Q 52 330 50 70 Z" fill="#8c93a1"/><path d="M 50 70 A 250 52 0 0 0 550 70 L 546 104 A 246 52 0 0 1 54 104 Z" fill="#aab1bf"/>')
+    VNE_CK_MORTAR = vne_svg('ck_mortar', 600, 420, '<path d="M 50 70 A 250 52 0 0 0 550 70 Q 548 330 380 360 L 400 400 L 200 400 L 220 360 Q 52 330 50 70 Z" fill="#8c93a1"/><path d="M 50 70 A 250 52 0 0 0 550 70 L 546 104 A 246 52 0 0 1 54 104 Z" fill="#aab1bf"/>')
+    VNE_CK_HOLE = vne_svg('ck_hole', 600, 420, '<ellipse cx="300" cy="70" rx="250" ry="52" fill="#3c4049"/>')
     VNE_CK_PESTLE = vne_svg('ck_pestle', 100, 460, '<path d="M 36 0 L 64 0 L 68 330 L 32 330 Z" fill="#b8bfcc"/><ellipse cx="50" cy="380" rx="40" ry="72" fill="#d2d8e2"/>')
     VNE_CK_JUG = vne_svg('ck_jug', 300, 520, '<path d="M 30 10 L 270 10 L 250 480 Q 248 510 220 510 L 80 510 Q 52 510 50 480 Z" fill="#cfe2f5" fill-opacity="0.15" stroke="#dcebfa" stroke-width="8"/>')
     VNE_CK_FIRE = vne_svg('ck_fire', 300, 160, '<path d="M 10 160 Q 0 100 40 60 Q 50 100 74 96 Q 80 40 130 6 Q 130 60 164 78 Q 190 60 190 30 Q 240 80 226 112 Q 254 104 260 80 Q 300 120 290 160 Z" fill="#ff8a3d"/><path d="M 60 160 Q 60 120 92 110 Q 110 130 120 120 Q 126 90 150 74 Q 160 110 184 122 Q 200 124 206 116 Q 240 136 236 160 Z" fill="#ffd66b"/>')
+    VNE_CK_LOGS = vne_svg('ck_logs', 560, 130, '<path d="M 40 118 L 520 118" stroke="#ff7a2d" stroke-width="16"/><path d="M 34 96 L 330 66" stroke="#2a1a10" stroke-width="58" stroke-linecap="round"/><path d="M 34 96 L 330 66" stroke="#5e3b22" stroke-width="48" stroke-linecap="round"/><path d="M 526 96 L 250 70" stroke="#2a1a10" stroke-width="58" stroke-linecap="round"/><path d="M 526 96 L 250 70" stroke="#6e4728" stroke-width="48" stroke-linecap="round"/><circle cx="34" cy="96" r="18" fill="#c0905a"/><circle cx="526" cy="96" r="18" fill="#c0905a"/><path d="M 120 84 L 220 74 M 330 76 L 430 86" stroke="#ff9d4d" stroke-width="5" stroke-linecap="round"/>')
+    VNE_CK_RING = vne_svg('ck_ring', 140, 44, '<ellipse cx="70" cy="22" rx="64" ry="18" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="4"/><ellipse cx="70" cy="22" rx="38" ry="10" fill="#000000" fill-opacity="0.16"/>')
     def vne_ck_liquid(c, theme):
         cx, cy, rx, ry = VNE_CK_POT[theme][0]
         if theme == 'glass':
@@ -4404,6 +4407,19 @@ ${dPot ? `            return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<p
             else:
                 self.pic(rv, vne_dot(VNE_CK_HUES[k % 8]), cx, cy, s * 0.8, s * 0.8)
                 self.txt(rv, n[:1].upper(), cx, cy - s * 0.26, int(s * 0.42), "#ffffff")
+        def spoon(self, rv, ex, ey, tx, ty, deep, w, alpha):
+            # (ex, ey) — где ложка входит в воду, (tx, ty) — конец ручки; погружённая часть бледная
+            n = vne_math.hypot(tx - ex, ty - ey)
+            ux, uy = (tx - ex) / n, (ty - ey) / n
+            mx, my, size = ex + ux * (n - deep) / 2, ey + uy * (n - deep) / 2, int(n + deep)
+            for under in (True, False):
+                r = renpy.render(Transform(VNE_CK_SPOON, xysize=(int(w), size), rotate=vne_math.degrees(vne_math.atan2(ux, -uy)), subpixel=True, alpha=alpha if under else 1.0), size * 2, size * 2, 0, 0)
+                rw, rh = int(r.width), int(r.height)
+                x, y = int(mx - r.width / 2), int(my - r.height / 2)
+                cut = max(1, min(rh - 1, int(ey) - y))
+                if under: rv.blit(r.subsurface((0, cut, rw, rh - cut)), (x, y + cut))
+                else: rv.blit(r.subsurface((0, 0, rw, cut)), (x, y))
+                if under: self.pic(rv, VNE_CK_RING, ex, ey, w * 1.9, w * 0.6)
         def bar(self, rv, v, y, color, zone=None):
             W, H = config.screen_width, config.screen_height
             bw, bh, x = W * 0.3, H * 0.026, W * 0.35
@@ -4434,8 +4450,8 @@ ${dPot ? `            return vne_svg('ck_l%s_%s' % (theme, c[1:]), 600, 560, '<p
                     self.pic(rv, VNE_CK_KNIFE, x0 + bw * 0.72 * m['x'] - H * 0.005, ky, H * 0.09, H * 0.315)
                 elif a == 'grind':
                     s = H * 0.42
-${drawnCk("cookMortar") ? `                    self.pic(rv, "gui/bluepy/mortar.webp", cx, cy + s * 0.25, s, s * 0.7)\n` : ""}                    self.ing(rv, m['ing'], cx, cy + s * 0.02, s * 0.36 * (1 - 0.5 * m['p']))
-                    self.pic(rv, VNE_CK_PESTLE, cx, cy - s * 0.36 + s * 0.3 * m['y'], s * 0.17, s * 0.78)
+${drawnCk("cookMortar") ? `                    self.pic(rv, "gui/bluepy/mortar.webp", cx, cy + s * 0.25, s, s * 0.7)\n` : String(CA.cookMortar || "").trim() ? "" : "                    self.pic(rv, VNE_CK_HOLE, cx, cy + s * 0.25, s, s * 0.7)\n"}                    self.ing(rv, m['ing'], cx, cy + s * 0.05, s * 0.3 * (1 - 0.5 * m['p']))
+                    self.pic(rv, VNE_CK_PESTLE, cx, cy - s * 0.28 + s * 0.27 * m['y'], s * 0.15, s * 0.64)
                     self.pic(rv, VNE_CK_MORTAR, cx, cy + s * 0.25, s, s * 0.7)
                 else:
                     jw, jh = H * 0.24, H * 0.42
@@ -4454,7 +4470,8 @@ ${drawnCk("cookMortar") ? `                    self.pic(rv, "gui/bluepy/mortar.w
                 def lay(d): self.pic(rv, d, gx + 300 * k, gy + 280 * k + lift, 600 * k, 560 * k)
                 if a == 'heat':
                     f = 0.35 + m['v'] * 0.8 + 0.06 * vne_math.sin(now * 17)
-                    self.pic(rv, VNE_CK_FIRE, gx + 300 * k, gy + 540 * k - 60 * k * f, 330 * k, 160 * k * f)
+                    fh = 230 * k * f
+                    self.pic(rv, VNE_CK_FIRE, gx + 300 * k, gy + 572 * k - fh / 2, 420 * k, fh)
                 lay(back)
                 t = min(1.0, (st['i'] + (m['p'] if m else 0)) / float(len(st['steps'])))
                 lq = 88 if self.theme == 'glass' else 14
@@ -4463,11 +4480,13 @@ ${drawnCk("cookMortar") ? `                    self.pic(rv, "gui/bluepy/mortar.w
                     for j in range(7):
                         ph = (now * (0.7 + j * 0.13) + j * 0.37) % 1.0
                         bs = H * 0.02 * (0.4 + ph)
-                        self.pic(rv, vne_dot("#ffffff"), gx + (cx + rx * 0.7 * vne_math.cos(j * 2.4)) * k, gy + (cy + lq - 30 * ph + ry * 0.4 * vne_math.sin(j * 2.4)) * k, bs * 0.5, bs * 0.5)
+                        self.pic(rv, vne_dot("#ffffff"), gx + (cx + rx * 0.7 * vne_math.cos(j * 2.4)) * k, gy + (cy + lq - 8 * ph + ry * 0.4 * vne_math.sin(j * 2.4)) * k, bs * 0.5, bs * 0.5)
                 if a == 'stir':
                     an = m.get('ang', m['x']) if not m['hold'] else m['x']
                     bx, by = gx + (cx + rx * 0.55 * vne_math.cos(an)) * k, gy + (cy + lq + ry * 0.45 * vne_math.sin(an)) * k
-                    self.pic(rv, VNE_CK_SPOON, bx, by - 150 * k, 54 * k, 378 * k)
+                    # ручка сходится к руке над посудой; в стакане ложка видна сквозь воду
+                    near = 0.8 if self.theme == 'glass' else 0.4
+                    self.spoon(rv, bx, by, gx + (cx + rx * 0.55 * near * vne_math.cos(an) + rx * 0.12) * k, gy - 6 * k, (165 if self.theme == 'glass' else 42) * k, 52 * k, 0.55 if self.theme == 'glass' else 0.22)
                 if a == 'add':
                     p = m['p']
                     if p < 0.8: self.ing(rv, m['ing'], gx + cx * k, gy + (cy + lq) * k - H * 0.28 * (1 - (p / 0.8) ** 2), H * 0.13)
@@ -4476,6 +4495,11 @@ ${drawnCk("cookMortar") ? `                    self.pic(rv, "gui/bluepy/mortar.w
                             q = (p - 0.8) / 0.2
                             self.pic(rv, vne_dot(self.mix(t)), gx + (cx + (j - 2.5) * 46 * (0.6 + q)) * k, gy + (cy + lq - 90 * vne_math.sin(q * 3.14)) * k, H * 0.014, H * 0.014)
                 lay(front)
+                if a == 'heat':
+                    # языки пламени перед посудой и дрова
+                    fh = 120 * k * (f + 0.05 * vne_math.sin(now * 11 + 1))
+                    self.pic(rv, Transform(VNE_CK_FIRE, xzoom=-1.0), gx + 300 * k, gy + 572 * k - fh / 2, 300 * k, fh)
+                    self.pic(rv, VNE_CK_LOGS, gx + 300 * k, gy + 550 * k, 450 * k, 92 * k)
                 if st['done']:
                     for j in range(3): self.pic(rv, vne_glow(ok), gx + cx * k, gy + (cy + lq) * k, H * 0.5, H * 0.24)
             if m and a != 'add':
